@@ -1,0 +1,203 @@
+package desu.inugram.ui.privatenet
+
+import android.text.InputType
+import android.view.View
+import android.widget.EditText
+import desu.inugram.helpers.InuUtils
+import desu.inugram.helpers.privatenet.PnClient
+import desu.inugram.ui.settings.SettingsPageActivity
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.LocaleController
+import org.telegram.messenger.R
+import org.telegram.ui.ActionBar.AlertDialog
+import org.telegram.ui.Cells.NotificationsCheckCell
+import org.telegram.ui.Components.BulletinFactory
+import org.telegram.ui.Components.UItem
+import org.telegram.ui.Components.UniversalAdapter
+
+/**
+ * Entry page of the private network: server address, sign-in with a
+ * server-issued code, profile (number/username/name), and the door to the
+ * chats screen. Arabic-first strings like the rest of aboOthmanGram.
+ */
+class PnLoginActivity : SettingsPageActivity(), PnClient.Events {
+
+    override fun getTitle(): CharSequence = LocaleController.getString(R.string.InuPnTitle)
+
+    override fun onResume() {
+        super.onResume()
+        PnClient.listener = this
+        PnClient.connect()
+        listView?.adapter?.update(true)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (PnClient.listener === this) PnClient.listener = null
+    }
+
+    override fun onConnectionChanged(connected: Boolean) {
+        listView?.adapter?.update(true)
+    }
+
+    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
+        val me = PnClient.me
+        items.add(UItem.asHeader(LocaleController.getString(R.string.InuPnServer)))
+        items.add(
+            mkSubPageButton(
+                BUTTON_SERVER,
+                LocaleController.getString(R.string.InuPnServerAddress),
+                PnClient.serverUrl.ifEmpty { LocaleController.getString(R.string.InuPnServerNotSet) },
+            )
+        )
+        items.add(
+            mkTwoLineCheckItem(
+                TOGGLE_STATUS,
+                R.string.InuPnConnection,
+                if (PnClient.isConnected) R.string.InuPnConnected else R.string.InuPnDisconnected,
+                PnClient.isConnected,
+            )
+        )
+        items.add(UItem.asShadow(null))
+
+        if (me == null) {
+            items.add(UItem.asHeader(LocaleController.getString(R.string.InuPnSignIn)))
+            items.add(UItem.asButton(BUTTON_SIGNIN, LocaleController.getString(R.string.InuPnSignInNew)))
+            items.add(UItem.asButton(BUTTON_SIGNIN_EXISTING, LocaleController.getString(R.string.InuPnSignInExisting)))
+            items.add(UItem.asShadow(LocaleController.getString(R.string.InuPnSignInInfo)))
+        } else {
+            items.add(UItem.asHeader(LocaleController.getString(R.string.InuPnAccount)))
+            items.add(mkSubPageButton(BUTTON_NAME, LocaleController.getString(R.string.InuPnName), me.name))
+            items.add(
+                mkSubPageButton(
+                    BUTTON_USERNAME,
+                    LocaleController.getString(R.string.InuPnUsername),
+                    me.username?.let { "@$it" } ?: LocaleController.getString(R.string.InuPnNotSet),
+                )
+            )
+            items.add(mkSubPageButton(BUTTON_NUMBER, LocaleController.getString(R.string.InuPnNumber), "#" + me.number))
+            if (PnClient.isAdmin) {
+                items.add(UItem.asShadow(LocaleController.getString(R.string.InuPnAdminNote)))
+            } else {
+                items.add(UItem.asShadow(null))
+            }
+            items.add(UItem.asButton(BUTTON_CHATS, LocaleController.getString(R.string.InuPnOpenChats)))
+            items.add(UItem.asButton(BUTTON_SIGNOUT, LocaleController.getString(R.string.InuPnSignOut)))
+        }
+    }
+
+    private fun askText(titleRes: Int, initial: String, inputType: Int, cb: (String) -> Unit) {
+        val ctx = parentActivity ?: return
+        val edit = EditText(ctx)
+        edit.setText(initial)
+        edit.inputType = inputType
+        edit.setSelection(edit.text.length)
+        AlertDialog.Builder(ctx)
+            .setTitle(LocaleController.getString(titleRes))
+            .setView(edit)
+            .setPositiveButton(LocaleController.getString(R.string.OK)) { _, _ -> cb(edit.text.toString().trim()) }
+            .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+            .show()
+    }
+
+    private fun toast(text: String) {
+        try {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, text).show()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun signInFlow(askNumber: Boolean) {
+        if (PnClient.serverUrl.isEmpty()) {
+            toast(LocaleController.getString(R.string.InuPnServerNotSet))
+            return
+        }
+        PnClient.connect()
+        if (askNumber) {
+            askText(R.string.InuPnNumberPrompt, "", InputType.TYPE_CLASS_PHONE) { number -> requestCode(number) }
+        } else {
+            requestCode("")
+        }
+    }
+
+    private fun requestCode(number: String) {
+        val params = if (number.isEmpty()) emptyMap() else mapOf("number" to number)
+        PnClient.request("auth.request_code", params) { res ->
+            AndroidUtilities.runOnUIThread {
+                if (!PnClient.ok(res)) {
+                    toast(PnClient.errorCode(res))
+                    return@runOnUIThread
+                }
+                val code = res.get("code").asString
+                val assigned = res.get("number").asString
+                askText(R.string.InuPnNamePrompt, "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS) { name ->
+                    PnClient.request("auth.sign_in", mapOf("number" to assigned, "code" to code, "name" to name)) { signIn ->
+                        AndroidUtilities.runOnUIThread {
+                            if (PnClient.ok(signIn)) {
+                                PnClient.saveSessionFromResponse(signIn)
+                                toast(LocaleController.getString(R.string.InuPnSignedIn))
+                                listView?.adapter?.update(true)
+                            } else {
+                                toast(PnClient.errorCode(signIn))
+                            }
+                        }
+                    }
+                }
+                // Show the code in the dialog title so he sees it; the flow
+                // uses it directly, no SMS exists on this network.
+                toast(LocaleController.formatString(R.string.InuPnCodeIs, code))
+            }
+        }
+    }
+
+    override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
+        when (item.id) {
+            BUTTON_SERVER -> askText(R.string.InuPnServerAddress, PnClient.serverUrl, InputType.TYPE_TEXT_VARIATION_URI) { url ->
+                PnClient.serverUrl = url
+                PnClient.disconnect()
+                PnClient.connect()
+                listView?.adapter?.update(true)
+            }
+            TOGGLE_STATUS -> {
+                if (PnClient.isConnected) PnClient.disconnect() else PnClient.connect()
+                (view as? NotificationsCheckCell)?.isChecked = PnClient.isConnected
+                listView?.adapter?.update(true)
+            }
+            BUTTON_SIGNIN -> signInFlow(askNumber = false)
+            BUTTON_SIGNIN_EXISTING -> signInFlow(askNumber = true)
+            BUTTON_NAME -> askText(R.string.InuPnNamePrompt, PnClient.me?.name ?: "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS) { name ->
+                PnClient.request("user.set_name", mapOf("name" to name)) { }
+                listView?.adapter?.update(true)
+            }
+            BUTTON_USERNAME -> askText(R.string.InuPnUsernamePrompt, PnClient.me?.username ?: "", InputType.TYPE_CLASS_TEXT) { uname ->
+                PnClient.request("user.set_username", mapOf("username" to uname.removePrefix("@"))) { res ->
+                    AndroidUtilities.runOnUIThread {
+                        if (PnClient.ok(res)) {
+                            PnClient.refreshMe(uname)
+                            listView?.adapter?.update(true)
+                        } else {
+                            toast(PnClient.errorCode(res))
+                        }
+                    }
+                }
+            }
+            BUTTON_CHATS -> presentFragment(PnChatsActivity())
+            BUTTON_SIGNOUT -> {
+                PnClient.signOut()
+                listView?.adapter?.update(true)
+            }
+        }
+    }
+
+    companion object {
+        private val BUTTON_SERVER = InuUtils.generateId()
+        private val TOGGLE_STATUS = InuUtils.generateId()
+        private val BUTTON_SIGNIN = InuUtils.generateId()
+        private val BUTTON_SIGNIN_EXISTING = InuUtils.generateId()
+        private val BUTTON_NAME = InuUtils.generateId()
+        private val BUTTON_USERNAME = InuUtils.generateId()
+        private val BUTTON_NUMBER = InuUtils.generateId()
+        private val BUTTON_CHATS = InuUtils.generateId()
+        private val BUTTON_SIGNOUT = InuUtils.generateId()
+    }
+}

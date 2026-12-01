@@ -6,6 +6,7 @@ import android.widget.EditText
 import desu.inugram.SearchRegistry
 import desu.inugram.helpers.InuUtils
 import desu.inugram.helpers.SafeModeHelper
+import desu.inugram.ui.privatenet.PnLoginActivity
 import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.R
@@ -83,6 +84,9 @@ class InuSettingsActivity : SettingsPageActivity() {
         items.add(mkSubPageButton(BUTTON_ACCT_BACKUP, R.drawable.entiny_profile_accounts, LocaleController.getString(R.string.InuAcctBackupTitle)))
         items.add(UItem.asShadow(null))
 
+        items.add(mkSubPageButton(BUTTON_PRIVATENET, R.drawable.entiny_network_notifications, LocaleController.getString(R.string.InuPnTitle)))
+        items.add(UItem.asShadow(null))
+
         val whatsNewTitle = LocaleController.getString(R.string.InuWhatsNew)
         items.add(mkSubPageButton(BUTTON_WHATS_NEW, R.drawable.entiny_sparkles, SettingsBadge.title(whatsNewTitle, isNew = NewFeatureBadges.active)))
         items.add(UItem.asShadow(null))
@@ -133,6 +137,7 @@ class InuSettingsActivity : SettingsPageActivity() {
             CAT_SYSTEM -> presentFragment(SchemaPageActivity(Schemas.SYSTEM))
             BUTTON_WHATS_NEW -> presentFragment(WhatsNewActivity())
             BUTTON_ACCT_BACKUP -> presentFragment(AccountBackupActivity())
+            BUTTON_PRIVATENET -> presentFragment(PnLoginActivity())
             CAT_ABOUT -> presentFragment(AdditionalSettingsActivity())
             // #if PLUGINS
             BUTTON_PLUGINS -> presentFragment(PluginsActivity())
@@ -158,6 +163,7 @@ class InuSettingsActivity : SettingsPageActivity() {
         private val CAT_ABOUT = InuUtils.generateId()
         private val BUTTON_WHATS_NEW = InuUtils.generateId()
         private val BUTTON_ACCT_BACKUP = InuUtils.generateId()
+        private val BUTTON_PRIVATENET = InuUtils.generateId()
 
         @JvmField
         val PAGE = SearchRegistry.Page(
@@ -170,6 +176,7 @@ class InuSettingsActivity : SettingsPageActivity() {
                 SearchRegistry.Entry("plugins-open", R.string.InuPlugins, BUTTON_PLUGINS),
                 SearchRegistry.Entry("whats-new", R.string.InuWhatsNew, BUTTON_WHATS_NEW),
                 SearchRegistry.Entry("account-backup", R.string.InuAcctBackupTitle, BUTTON_ACCT_BACKUP),
+                SearchRegistry.Entry("private-network", R.string.InuPnTitle, BUTTON_PRIVATENET),
             ),
         )
     }

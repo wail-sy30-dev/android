@@ -1,0 +1,212 @@
+package desu.inugram.helpers.privatenet
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import org.telegram.messenger.ApplicationLoader
+
+/**
+ * Local store for the aboOthmanGram private network: message history and
+ * channel membership, kept on device so chats open instantly and offline
+ * history works. The server remains the source of truth; this is a cache
+ * that msg.history / channel.history responses and live events feed.
+ */
+object PnStore {
+
+    private const val DB_NAME = "aboothmangram_privatenet.db"
+    private const val DB_VERSION = 1
+
+    private val db: SQLiteDatabase by lazy {
+        Helper(ApplicationLoader.applicationContext).writableDatabase
+    }
+
+    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, DB_NAME, null, DB_VERSION) {
+        override fun onCreate(db: SQLiteDatabase) {
+            db.execSQL(
+                """CREATE TABLE messages (
+                     id INTEGER PRIMARY KEY,
+                     peer_type TEXT NOT NULL,          -- 'user' or 'channel'
+                     peer_id INTEGER NOT NULL,         -- other user id, or channel id
+                     from_id INTEGER NOT NULL,
+                     to_id INTEGER NOT NULL,
+                     text TEXT NOT NULL,
+                     ts INTEGER NOT NULL,
+                     mine INTEGER NOT NULL DEFAULT 0
+                   )"""
+            )
+            db.execSQL("CREATE INDEX idx_messages_peer ON messages (peer_type, peer_id, id)")
+            db.execSQL(
+                """CREATE TABLE channels (
+                     id INTEGER PRIMARY KEY,
+                     title TEXT NOT NULL,
+                     username TEXT NOT NULL UNIQUE,
+                     role TEXT
+                   )"""
+            )
+            db.execSQL(
+                """CREATE TABLE users (
+                     id INTEGER PRIMARY KEY,
+                     number TEXT NOT NULL,
+                     name TEXT NOT NULL,
+                     username TEXT
+                   )"""
+            )
+        }
+
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    }
+
+    data class StoredMessage(
+        val id: Long, val peerType: String, val peerId: Long,
+        val fromId: Long, val toId: Long, val text: String, val ts: Long, val mine: Boolean,
+    )
+
+    data class Conversation(
+        val peerType: String, val peerId: Long, val lastText: String, val lastTs: Long,
+        val title: String, val username: String?,
+    )
+
+    // ---- writes ----
+
+    @Synchronized
+    fun saveUser(u: PnClient.PnUser) {
+        val v = ContentValues()
+        v.put("id", u.id)
+        v.put("number", u.number)
+        v.put("name", u.name)
+        v.put("username", u.username)
+        db.insertWithOnConflict("users", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    @Synchronized
+    fun saveChannel(ch: PnClient.PnChannel) {
+        val v = ContentValues()
+        v.put("id", ch.id)
+        v.put("title", ch.title)
+        v.put("username", ch.username)
+        v.put("role", ch.role)
+        db.insertWithOnConflict("channels", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    @Synchronized
+    fun removeChannel(channelId: Long) {
+        db.delete("channels", "id = ?", arrayOf(channelId.toString()))
+    }
+
+    @Synchronized
+    fun saveMessage(msg: PnClient.PnMessage) {
+        val myId = PnClient.me?.id ?: -1
+        val peerType: String
+        val peerId: Long
+        if (msg.channelId != 0L) {
+            peerType = "channel"
+            peerId = msg.channelId
+        } else {
+            peerType = "user"
+            peerId = if (msg.fromId == myId) msg.toId else msg.fromId
+        }
+        val v = ContentValues()
+        v.put("id", msg.id)
+        v.put("peer_type", peerType)
+        v.put("peer_id", peerId)
+        v.put("from_id", msg.fromId)
+        v.put("to_id", msg.toId)
+        v.put("text", msg.text)
+        v.put("ts", msg.ts)
+        v.put("mine", if (msg.fromId == myId) 1 else 0)
+        db.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_IGNORE)
+        msg.from?.let { saveUser(it) }
+    }
+
+    // ---- reads ----
+
+    fun history(peerType: String, peerId: Long, limit: Int = 50, beforeId: Long = 0): List<StoredMessage> {
+        val args = mutableListOf(peerType, peerId.toString())
+        var where = "peer_type = ? AND peer_id = ?"
+        if (beforeId > 0) {
+            where += " AND id < ?"
+            args.add(beforeId.toString())
+        }
+        val out = ArrayList<StoredMessage>()
+        db.rawQuery(
+            "SELECT * FROM messages WHERE $where ORDER BY id DESC LIMIT ?",
+            (args + limit.toString()).toTypedArray(),
+        ).use { c ->
+            while (c.moveToNext()) out.add(readMessage(c))
+        }
+        return out.reversed()
+    }
+
+    fun conversations(): List<Conversation> {
+        val out = ArrayList<Conversation>()
+        db.rawQuery(
+            """SELECT m.peer_type, m.peer_id, m.text, m.ts
+               FROM messages m
+               INNER JOIN (
+                 SELECT peer_type, peer_id, MAX(id) AS max_id FROM messages GROUP BY peer_type, peer_id
+               ) last ON last.max_id = m.id
+               ORDER BY m.ts DESC""",
+            null,
+        ).use { c ->
+            while (c.moveToNext()) {
+                val peerType = c.getString(0)
+                val peerId = c.getLong(1)
+                val (title, username) = when (peerType) {
+                    "channel" -> channelTitle(peerId) to channelUsername(peerId)
+                    else -> userTitle(peerId) to userUsername(peerId)
+                }
+                out.add(Conversation(peerType, peerId, c.getString(2), c.getLong(3), title, username))
+            }
+        }
+        return out
+    }
+
+    fun userTitle(userId: Long): String =
+        db.rawQuery("SELECT name, number FROM users WHERE id = ?", arrayOf(userId.toString())).use { c ->
+            if (c.moveToFirst()) c.getString(0).ifEmpty { "#" + c.getString(1) } else "#$userId"
+        }
+
+    fun userUsername(userId: Long): String? =
+        db.rawQuery("SELECT username FROM users WHERE id = ?", arrayOf(userId.toString())).use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+
+    fun channelTitle(channelId: Long): String =
+        db.rawQuery("SELECT title FROM channels WHERE id = ?", arrayOf(channelId.toString())).use { c ->
+            if (c.moveToFirst()) c.getString(0) else "#$channelId"
+        }
+
+    fun channelUsername(channelId: Long): String? =
+        db.rawQuery("SELECT username FROM channels WHERE id = ?", arrayOf(channelId.toString())).use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+
+    fun myChannels(): List<PnClient.PnChannel> {
+        val out = ArrayList<PnClient.PnChannel>()
+        db.rawQuery("SELECT id, title, username, role FROM channels ORDER BY title", null).use { c ->
+            while (c.moveToNext()) {
+                out.add(PnClient.PnChannel(c.getLong(0), c.getString(1), c.getString(2), c.getString(3)))
+            }
+        }
+        return out
+    }
+
+    @Synchronized
+    fun clearAll() {
+        db.execSQL("DELETE FROM messages")
+        db.execSQL("DELETE FROM channels")
+        db.execSQL("DELETE FROM users")
+    }
+
+    private fun readMessage(c: android.database.Cursor) = StoredMessage(
+        id = c.getLong(c.getColumnIndexOrThrow("id")),
+        peerType = c.getString(c.getColumnIndexOrThrow("peer_type")),
+        peerId = c.getLong(c.getColumnIndexOrThrow("peer_id")),
+        fromId = c.getLong(c.getColumnIndexOrThrow("from_id")),
+        toId = c.getLong(c.getColumnIndexOrThrow("to_id")),
+        text = c.getString(c.getColumnIndexOrThrow("text")),
+        ts = c.getLong(c.getColumnIndexOrThrow("ts")),
+        mine = c.getInt(c.getColumnIndexOrThrow("mine")) == 1,
+    )
+}

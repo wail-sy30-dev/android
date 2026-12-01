@@ -103,6 +103,22 @@ object PnClient {
         main.postDelayed({ if (!manualClose && ws == null) connect() }, delayMs)
     }
 
+    /** Persist token + profile from a successful auth.sign_in response. */
+    fun saveSessionFromResponse(res: JsonObject) {
+        if (!ok(res)) return
+        res.get("token")?.asString?.let { token = it }
+        me = parseUser(res.getAsJsonObject("user"))
+        isAdmin = res.get("is_admin")?.asBoolean ?: false
+    }
+
+    /** Update the cached profile after user.set_username / user.set_name. */
+    fun refreshMe(username: String? = null, name: String? = null) {
+        me = me?.copy(
+            username = username ?: me?.username,
+            name = name ?: me?.name ?: "",
+        )
+    }
+
     private fun handleResume(res: JsonObject) {
         if (res.get("ok").asBoolean) {
             me = parseUser(res.getAsJsonObject("user"))
