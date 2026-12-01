@@ -96,18 +96,30 @@ object PnApi {
                     else -> return false
                 }
                 if (sid <= 0) return false
-                val uname = PnStore.userUsername(sid)
-                val full = TLRPC.TL_userFull()
-                full.id = PnVirtualAccount.ID_BASE + sid
-                val user = PnBridge.makeUser(sid, PnStore.userTitle(sid), uname, "")
-                full.user = user
-                full.about = if (uname != null) "@$uname" else ""
-                full.notify_settings = TLRPC.TL_peerNotifySettings()
-                full.settings = TLRPC.TL_peerSettings()
-                val r = TLRPC.TL_users_userFull()
-                r.full_user = full
-                r.users.add(user)
-                reply(onComplete, ts, r, null)
+                PnClient.requestWhenReady("user.get", mapOf("ids" to listOf(sid))) { res ->
+                    var about = ""
+                    var uname = PnStore.userUsername(sid)
+                    var title = PnStore.userTitle(sid)
+                    if (PnClient.ok(res)) {
+                        val u = res.getAsJsonArray("users")?.firstOrNull()?.asJsonObject
+                        if (u != null) {
+                            about = u.get("about")?.takeIf { !it.isJsonNull }?.asString ?: ""
+                            u.get("username")?.takeIf { !it.isJsonNull }?.asString?.let { uname = it }
+                            u.get("name")?.takeIf { !it.isJsonNull }?.asString?.let { if (it.isNotEmpty()) title = it }
+                        }
+                    }
+                    val full = TLRPC.TL_userFull()
+                    full.id = PnVirtualAccount.ID_BASE + sid
+                    val user = PnBridge.makeUser(sid, title, uname, "")
+                    full.user = user
+                    full.about = about
+                    full.notify_settings = TLRPC.TL_peerNotifySettings()
+                    full.settings = TLRPC.TL_peerSettings()
+                    val r = TLRPC.TL_users_userFull()
+                    r.full_user = full
+                    r.users.add(user)
+                    reply(onComplete, ts, r, null)
+                }
                 return true
             }
             is TLRPC.TL_channels_getFullChannel -> {
@@ -143,18 +155,37 @@ object PnApi {
             }
             is TL_account.updateProfile -> {
                 val name = ((req.first_name ?: "") + " " + (req.last_name ?: "")).trim()
-                if (name.isEmpty()) {
+                val aboutSet = (req.flags and 4) != 0
+                val doName = name.isNotEmpty()
+                if (!aboutSet && !doName) {
                     reply(onComplete, ts, selfUser(), null)
                     return true
                 }
-                PnClient.requestWhenReady("user.set_name", mapOf("name" to name)) { res ->
-                    if (PnClient.ok(res)) {
-                        PnClient.refreshMe(name = name)
-                        PnVirtualAccount.ensure()
-                        reply(onComplete, ts, selfUser(), null)
-                    } else {
-                        reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                fun finish() {
+                    PnVirtualAccount.ensure()
+                    reply(onComplete, ts, selfUser(), null)
+                }
+                fun doNameStep() {
+                    if (!doName) { finish(); return }
+                    PnClient.requestWhenReady("user.set_name", mapOf("name" to name)) { res ->
+                        if (PnClient.ok(res)) {
+                            PnClient.refreshMe(name = name)
+                            finish()
+                        } else {
+                            reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                        }
                     }
+                }
+                if (aboutSet) {
+                    PnClient.requestWhenReady("user.set_about", mapOf("about" to (req.about ?: ""))) { res ->
+                        if (PnClient.ok(res)) {
+                            doNameStep()
+                        } else {
+                            reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                        }
+                    }
+                } else {
+                    doNameStep()
                 }
                 return true
             }
