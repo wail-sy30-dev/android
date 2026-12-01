@@ -4,7 +4,7 @@ Date: Tue, 1 Dec 2026 22:20:00 +0300
 Subject: privatenet: virtual account never uses MTProto
 
 ---
- .../java/org/telegram/tgnet/ConnectionsManager.java | 10 +++++++++
+ .../java/org/telegram/tgnet/ConnectionsManager.java | 10 ++++++++++
  1 file changed, 10 insertions(+)
 
 --- a/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
@@ -28,6 +28,7 @@ Subject: privatenet: virtual account never uses MTProto
 +        if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
 +            userId = 0;
 +            enablePushConnection = false;
++            desu.inugram.helpers.privatenet.PnVirtualAccount.onVirtualInit();
 +        }
          final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
          final ProxySettings proxySettings = ProxySettings.fromSharedPreferences(preferences);
