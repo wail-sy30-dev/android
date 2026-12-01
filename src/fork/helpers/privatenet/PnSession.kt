@@ -105,7 +105,9 @@ class PnSession(var slot: Int) {
             override fun onOpen() {
                 reconnectAttempts = 0
                 main.post { PnCtx.with(this@PnSession) { listener?.onConnectionChanged(true) } }
-                token?.let { t -> request("auth.resume", mapOf("token" to t)) { res -> handleResume(res) } }
+                val t = token
+                if (t != null) request("auth.resume", mapOf("token" to t)) { res -> handleResume(res) }
+                else main.post { setReady(true) } // no account yet: the open socket is enough for auth.request_code / auth.sign_in
             }
 
             override fun onMessage(text: String) = dispatch(text)
