@@ -9,19 +9,19 @@ Subject: privatenet: virtual account never uses MTProto
 
 --- a/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
 +++ b/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
-@@ -420,6 +420,11 @@
+@@ -446,6 +446,11 @@ public class ConnectionsManager extends BaseController {
      }
  
-     private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
+     public void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
 +        // entiny: private-network virtual account never talks MTProto
 +        if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
 +            desu.inugram.helpers.privatenet.PnVirtualAccount.handleRequest(object, onComplete, onCompleteTimestamp);
 +            return;
 +        }
-         if (BuildVars.LOGS_ENABLED) {
-             FileLog.d("send request " + object + " with token = " + requestToken);
+         if (desu.inugram.helpers.translate.TranslationProviderHelper.maybeTranslate(currentAccount, requestToken, object, onComplete, onCompleteTimestamp)) {
+             return;
          }
-@@ -670,6 +675,11 @@
+@@ -723,6 +728,11 @@ public class ConnectionsManager extends BaseController {
      }
  
      public void init(int version, int layer, int apiId, String deviceModel, String systemVersion, String appVersion, String langCode, String systemLangCode, String configPath, String logPath, String regId, String cFingerprint, int timezoneOffset, long userId, boolean userPremium, boolean enablePushConnection) {
@@ -30,6 +30,6 @@ Subject: privatenet: virtual account never uses MTProto
 +            enablePushConnection = false;
 +            desu.inugram.helpers.privatenet.PnVirtualAccount.onVirtualInit();
 +        }
-         final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-         final ProxySettings proxySettings = ProxySettings.fromSharedPreferences(preferences);
-         if (preferences.getBoolean("proxy_enabled", false) && proxySettings.isValid()) {
+         desu.inugram.helpers.spoof.DeviceIdentityProvider.begin(currentAccount, userId);
+         deviceModel = desu.inugram.helpers.spoof.DeviceIdentityProvider.deviceModel(deviceModel);
+         systemVersion = desu.inugram.helpers.spoof.DeviceIdentityProvider.systemVersion(systemVersion);
