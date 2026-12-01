@@ -112,6 +112,7 @@ object PnClient {
         res.get("token")?.asString?.let { token = it }
         me = parseUser(res.getAsJsonObject("user"))
         isAdmin = res.get("is_admin")?.asBoolean ?: false
+        PnVirtualAccount.ensure()
     }
 
     /** Update the cached profile after user.set_username / user.set_name. */
@@ -126,6 +127,7 @@ object PnClient {
         if (res.get("ok").asBoolean) {
             me = parseUser(res.getAsJsonObject("user"))
             isAdmin = res.get("is_admin")?.asBoolean ?: false
+            PnVirtualAccount.ensure()
         } else if (res.getAsJsonObject("error")?.get("code")?.asString == "bad_token") {
             token = null // session gone; UI should offer sign-in again
         }

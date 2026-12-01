@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 22:20:00 +0300
+Subject: privatenet: virtual account never uses MTProto
+
+---
+ .../java/org/telegram/tgnet/ConnectionsManager.java | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+--- a/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
++++ b/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
+@@ -420,6 +420,11 @@
+     }
+ 
+     private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
++        // entiny: private-network virtual account never talks MTProto
++        if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
++            desu.inugram.helpers.privatenet.PnVirtualAccount.failRequest(onComplete, onCompleteTimestamp);
++            return;
++        }
+         if (BuildVars.LOGS_ENABLED) {
+             FileLog.d("send request " + object + " with token = " + requestToken);
+         }
+@@ -670,6 +675,10 @@
+     }
+ 
+     public void init(int version, int layer, int apiId, String deviceModel, String systemVersion, String appVersion, String langCode, String systemLangCode, String configPath, String logPath, String regId, String cFingerprint, int timezoneOffset, long userId, boolean userPremium, boolean enablePushConnection) {
++        if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
++            userId = 0;
++            enablePushConnection = false;
++        }
+         final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
+         final ProxySettings proxySettings = ProxySettings.fromSharedPreferences(preferences);
+         if (preferences.getBoolean("proxy_enabled", false) && proxySettings.isValid()) {
