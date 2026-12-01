@@ -130,22 +130,56 @@ class PnLoginActivity : SettingsPageActivity(), PnClient.Events {
                 }
                 val code = res.get("code").asString
                 val assigned = res.get("number").asString
-                askText(R.string.InuPnNamePrompt, "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS) { name ->
-                    PnClient.request("auth.sign_in", mapOf("number" to assigned, "code" to code, "name" to name)) { signIn ->
-                        AndroidUtilities.runOnUIThread {
-                            if (PnClient.ok(signIn)) {
-                                PnClient.saveSessionFromResponse(signIn)
-                                toast(LocaleController.getString(R.string.InuPnSignedIn))
-                                listView?.adapter?.update(true)
-                            } else {
-                                toast(PnClient.errorCode(signIn))
-                            }
-                        }
+                val isNew = res.get("is_new").asBoolean
+                // Show the code so he sees it; the flow uses it directly, no
+                // SMS exists on this network. The PIN is the real credential.
+                toast(LocaleController.formatString(R.string.InuPnCodeIs, code))
+                if (isNew) {
+                    askText(R.string.InuPnNamePrompt, "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS) { name ->
+                        askPin(true) { pin -> signIn(assigned, code, name, pin) }
+                    }
+                } else {
+                    askPin(false) { pin -> signIn(assigned, code, null, pin) }
+                }
+            }
+        }
+    }
+
+    private fun askPin(isNew: Boolean, cb: (String) -> Unit) {
+        askText(
+            if (isNew) R.string.InuPnPinPromptNew else R.string.InuPnPinPrompt,
+            "",
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD,
+        ) { pin ->
+            if (!pin.matches(Regex("\\d{4,8}"))) {
+                toast(LocaleController.getString(R.string.InuPnWeakPin))
+                askPin(isNew, cb)
+            } else {
+                cb(pin)
+            }
+        }
+    }
+
+    private fun signIn(number: String, code: String, name: String?, pin: String) {
+        val params = mutableMapOf("number" to number, "code" to code, "pin" to pin)
+        if (name != null) params["name"] = name
+        PnClient.request("auth.sign_in", params) { res ->
+            AndroidUtilities.runOnUIThread {
+                if (PnClient.ok(res)) {
+                    PnClient.saveSessionFromResponse(res)
+                    toast(LocaleController.getString(R.string.InuPnSignedIn))
+                    listView?.adapter?.update(true)
+                } else {
+                    val errCode = PnClient.errorCode(res)
+                    if (errCode == "wrong_pin" || errCode == "pin_required") {
+                        // The code is consumed on every attempt: start over
+                        // with a fresh code and ask for the PIN again.
+                        toast(LocaleController.getString(R.string.InuPnWrongPin))
+                        requestCode(number)
+                    } else {
+                        toast(errCode)
                     }
                 }
-                // Show the code in the dialog title so he sees it; the flow
-                // uses it directly, no SMS exists on this network.
-                toast(LocaleController.formatString(R.string.InuPnCodeIs, code))
             }
         }
     }

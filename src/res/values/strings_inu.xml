@@ -2528,4 +2528,8 @@
     <string name="InuPnYou">You</string>
     <string name="InuPnNoMessages">No messages yet.</string>
     <string name="InuPnAbuOthmanServer">Abu Othman server</string>
+    <string name="InuPnPinPromptNew">Choose a PIN (4-8 digits). It protects your account on this network.</string>
+    <string name="InuPnPinPrompt">Account PIN</string>
+    <string name="InuPnWeakPin">PIN must be 4-8 digits</string>
+    <string name="InuPnWrongPin">Wrong PIN, trying a fresh code</string>
 </resources>
