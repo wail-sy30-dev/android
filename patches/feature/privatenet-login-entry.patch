@@ -5,7 +5,7 @@ Subject: privatenet: "Abu Othman server" checkbox on the login phone screen
 
 ---
  .../main/java/org/telegram/ui/LoginActivity.java   | 19 +++++++++++++++++++
- 1 file changed, 19 insertions(+)
+ 1 file changed, 16 insertions(+)
 
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
 index 0000000..0000000 100644
@@ -38,14 +38,11 @@ index 0000000..0000000 100644
              if (bottomMargin > 0 && !AndroidUtilities.isSmallScreen()) {
                  Space bottomSpacer = new Space(context);
                  bottomSpacer.setMinimumHeight(AndroidUtilities.dp(bottomMargin));
-@@ -2792,6 +2805,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
+@@ -2792,6 +2805,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                  onFieldError(phoneOutlineView, false);
                  return;
              }
-+            if (abuOthmanServer) {
-+                presentFragment(new desu.inugram.ui.privatenet.PnLoginActivity((codeField.getText().toString() + phoneField.getText().toString()).replaceAll("\\D", "")));
-+                return;
-+            }
++            if (abuOthmanServer) desu.inugram.helpers.privatenet.PnVirtualAccount.beginPending(currentAccount); else desu.inugram.helpers.privatenet.PnVirtualAccount.endPending(currentAccount);
              String phoneNumber = "+" + codeField.getText() + " " + phoneField.getText();
              if (!confirmedNumber) {
                  if (AndroidUtilities.displaySize.x > AndroidUtilities.displaySize.y && !isCustomKeyboardVisible() && sizeNotifierFrameLayout.measureKeyboardHeight() > AndroidUtilities.dp(20)) {

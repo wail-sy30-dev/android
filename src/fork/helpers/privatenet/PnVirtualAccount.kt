@@ -60,11 +60,40 @@ object PnVirtualAccount {
     @JvmStatic
     fun virtualSlot(): Int = PnCtx.slot
 
+    /** Slots where the stock login screen runs against our server (box ticked). */
+    private val pending = HashMap<Int, PnSession>()
+
+    @JvmStatic
+    @Synchronized
+    fun beginPending(account: Int) {
+        load()
+        if (sessions.containsKey(account) || pending.containsKey(account)) return
+        pending[account] = PnSession(-1)
+    }
+
+    @JvmStatic
+    @Synchronized
+    fun endPending(account: Int) {
+        pending.remove(account)?.disconnect()
+    }
+
+    @Synchronized
+    fun pendingFor(account: Int): PnSession? = pending[account]
+
+    /** A pending login succeeded: the session becomes the account of this slot. */
+    @Synchronized
+    fun adopt(account: Int, sess: PnSession) {
+        pending.remove(account)
+        sess.bindSlot(account)
+        sessions[account] = sess
+        saveSlots()
+    }
+
     @JvmStatic
     @Synchronized
     fun isVirtual(account: Int): Boolean {
         load()
-        return sessions.containsKey(account)
+        return sessions.containsKey(account) || pending.containsKey(account)
     }
 
     @Synchronized
@@ -93,6 +122,15 @@ object PnVirtualAccount {
 
     @JvmStatic
     fun handleRequest(account: Int, req: org.telegram.tgnet.TLObject?, onComplete: RequestDelegate?, onCompleteTs: RequestDelegateTimestamp?) {
+        val ps = pendingFor(account)
+        if (ps != null) {
+            try {
+                if (req != null && PnStockLogin.handle(account, ps, req, onComplete, onCompleteTs)) return
+            } catch (_: Throwable) {
+            }
+            failRequest(onComplete, onCompleteTs)
+            return
+        }
         val s = sessionFor(account)
         if (s != null) {
             try {

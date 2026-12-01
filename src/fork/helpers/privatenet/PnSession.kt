@@ -90,6 +90,12 @@ class PnSession(var slot: Int) {
 
     val isSignedIn: Boolean get() = token != null
 
+    // pending stock-login state (see PnStockLogin)
+    var loginCode: String? = null
+    var loginNumber: String = ""
+    var loginIsNew: Boolean = false
+    var loginName: String = ""
+
     // ---- connection ----
 
     fun connect() {
