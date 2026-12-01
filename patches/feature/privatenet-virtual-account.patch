@@ -7,21 +7,22 @@ Subject: privatenet: virtual account never uses MTProto
  .../java/org/telegram/tgnet/ConnectionsManager.java | 10 ++++++++++
  1 file changed, 10 insertions(+)
 
+
 --- a/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
 +++ b/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
-@@ -446,6 +446,11 @@ public class ConnectionsManager extends BaseController {
-     }
- 
-     public void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
+@@ -455,6 +455,11 @@
+         if (BuildVars.LOGS_ENABLED) {
+             FileLog.d("send request " + object + " with token = " + requestToken);
+         }
 +        // entiny: private-network virtual account never talks MTProto
 +        if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
 +            desu.inugram.helpers.privatenet.PnVirtualAccount.handleRequest(object, onComplete, onCompleteTimestamp);
 +            return;
 +        }
-         if (desu.inugram.helpers.translate.TranslationProviderHelper.maybeTranslate(currentAccount, requestToken, object, onComplete, onCompleteTimestamp)) {
+         if (desu.inugram.helpers.ai.AiComposeHelper.maybeCompose(currentAccount, requestToken, object, onComplete, onCompleteTimestamp)) {
              return;
          }
-@@ -723,6 +728,11 @@ public class ConnectionsManager extends BaseController {
+@@ -723,6 +728,11 @@
      }
  
      public void init(int version, int layer, int apiId, String deviceModel, String systemVersion, String appVersion, String langCode, String systemLangCode, String configPath, String logPath, String regId, String cFingerprint, int timezoneOffset, long userId, boolean userPremium, boolean enablePushConnection) {
