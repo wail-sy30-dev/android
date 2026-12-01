@@ -33,9 +33,9 @@ object PnStockLogin {
         }
     }
 
-    private fun sentCode(): TLRPC.auth_SentCode {
+    private fun sentCode(len: Int): TLRPC.auth_SentCode {
         val t = TLRPC.TL_auth_sentCodeTypeApp()
-        t.length = 6
+        t.length = len
         val r = TLRPC.TL_auth_sentCode()
         r.type = t
         r.phone_code_hash = "pn"
@@ -95,7 +95,7 @@ object PnStockLogin {
             sess.loginNumber = res.get("number").asString
             sess.loginIsNew = res.get("is_new").asBoolean
             showBanner(LocaleController.formatString(R.string.InuPnCodeIs, code))
-            done(cb, ts, sentCode(), null)
+            done(cb, ts, sentCode(code.length), null)
         }
     }
 
