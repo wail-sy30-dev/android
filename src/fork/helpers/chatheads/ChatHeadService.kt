@@ -1,5 +1,6 @@
 package desu.inugram.helpers.chatheads
 
+import android.app.ActivityOptions
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
@@ -21,6 +23,7 @@ import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.AndroidUtilities.dp
 import org.telegram.messenger.LocaleController
 import org.telegram.messenger.R
+import org.telegram.ui.LaunchActivity
 
 class ChatHeadService : Service() {
     companion object {
@@ -64,6 +67,7 @@ class ChatHeadService : Service() {
     }
 
     fun shutdown() {
+        instance = null
         collapsePanel()
         for (view in heads.values) {
             removeViewQuietly(view)
@@ -156,24 +160,33 @@ class ChatHeadService : Service() {
 
     fun expandPanel(head: ChatHeadsHelper.HeadSpec) {
         collapsePanel()
-        val panel = FloatingChatView(this, head)
-        panel.onClose = { collapsePanel() }
         val metrics = resources.displayMetrics
-        val params = WindowManager.LayoutParams(
-            Math.min(metrics.widthPixels - dp(24f), dp(380f)),
-            (metrics.heightPixels * 0.62f).toInt(),
-            overlayType(),
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
-            PixelFormat.TRANSLUCENT,
-        )
-        params.gravity = Gravity.CENTER
-        params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        try {
-            windowManager.addView(panel, params)
-            panelView = panel
-        } catch (e: Throwable) {
-            // entiny: overlay revoked between check and add
+        val width = Math.min(metrics.widthPixels - dp(24f), dp(400f))
+        val height = (metrics.heightPixels * 0.7f).toInt()
+        val left = (metrics.widthPixels - width) / 2
+        val top = (metrics.heightPixels - height) / 3
+        val intent = Intent(this, LaunchActivity::class.java).apply {
+            action = "com.tmessages.openchat" + Math.random() + Int.MAX_VALUE
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra("userId", head.dialogId)
+            putExtra("currentAccount", head.account)
         }
+        val options = ActivityOptions.makeBasic()
+        options.setLaunchBounds(Rect(left, top, left + width, top + height))
+        try {
+            // entiny: freeform windowing mode only takes effect on devices with freeform enabled
+            ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(options, 5)
+        } catch (e: Throwable) {
+        }
+        try {
+            startActivity(intent, options.toBundle())
+        } catch (e: Throwable) {
+            try {
+                startActivity(intent)
+            } catch (e2: Throwable) {
+            }
+        }
+        ChatHeadsHelper.dismissHead(head.account, head.dialogId)
     }
 
     fun collapsePanel() {

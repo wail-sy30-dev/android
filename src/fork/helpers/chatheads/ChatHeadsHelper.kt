@@ -112,6 +112,10 @@ object ChatHeadsHelper {
                 heads.add(HeadSpec(account, dialogId, lastId, messages.toList()))
             }
         }
+        // entiny: only the sender who wrote last gets a bubble
+        val newest = heads.maxByOrNull { h -> h.messages.maxOf { it.messageOwner?.date ?: 0 } }
+        heads.clear()
+        if (newest != null) heads.add(newest)
         lastHeads = heads
         val service = ChatHeadService.instance
         if (heads.isEmpty()) {
