@@ -41,10 +41,8 @@ object PnClient {
         ApplicationLoader.applicationContext.getSharedPreferences("aboOthmanGram_privatenet", Context.MODE_PRIVATE)
     }
 
-    companion object {
-        /** Live aboOthmanGram server (Cloudflare Workers edition). */
-        const val DEFAULT_SERVER_URL = "wss://aboothmangram-server.aboothmangram.workers.dev"
-    }
+    /** Live aboOthmanGram server (Cloudflare Workers edition). */
+    const val DEFAULT_SERVER_URL = "wss://aboothmangram-server.aboothmangram.workers.dev"
     private val main = Handler(Looper.getMainLooper())
 
     private var ws: PnWs? = null
