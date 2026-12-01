@@ -1,0 +1,201 @@
+package desu.inugram.helpers.privatenet
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import com.google.gson.Gson
+import com.google.gson.JsonObject
+import org.telegram.messenger.ApplicationLoader
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Protocol layer over PnWs for the aboOthmanGram private network.
+ * Speaks the JSON protocol documented in the server's PROTOCOL.md:
+ * requests carry an incrementing id, responses echo it, events arrive
+ * without one. Persists the server URL and session token so a reconnect
+ * resumes silently with auth.resume.
+ */
+object PnClient {
+
+    data class PnUser(val id: Long, val number: String, val name: String, val username: String?)
+    data class PnMessage(val id: Long, val fromId: Long, val toId: Long, val channelId: Long, val text: String, val ts: Long, val from: PnUser?)
+    data class PnChannel(val id: Long, val title: String, val username: String, val role: String?)
+
+    interface Events {
+        fun onNewMessage(msg: PnMessage) {}
+        fun onNewChannelMessage(msg: PnMessage, channel: PnChannel) {}
+        fun onConnectionChanged(connected: Boolean) {}
+    }
+
+    var listener: Events? = null
+
+    var me: PnUser? = null
+        private set
+    var isAdmin: Boolean = false
+        private set
+    val isConnected: Boolean get() = ws != null
+
+    private val gson = Gson()
+    private val prefs by lazy {
+        ApplicationLoader.applicationContext.getSharedPreferences("aboOthmanGram_privatenet", Context.MODE_PRIVATE)
+    }
+    private val main = Handler(Looper.getMainLooper())
+
+    private var ws: PnWs? = null
+    private val nextId = AtomicInteger(1)
+    private val pending = ConcurrentHashMap<Int, (JsonObject) -> Unit>()
+    private var reconnectAttempts = 0
+    private var manualClose = false
+
+    var serverUrl: String
+        get() = prefs.getString("server_url", "") ?: ""
+        set(v) = prefs.edit().putString("server_url", v).apply()
+
+    private var token: String?
+        get() = prefs.getString("token", null)
+        set(v) = prefs.edit().putString("token", v).apply()
+
+    val isSignedIn: Boolean get() = token != null
+
+    // ---- connection ----
+
+    fun connect() {
+        if (ws != null || serverUrl.isEmpty()) return
+        manualClose = false
+        val socket = PnWs(serverUrl, object : PnWs.Listener {
+            override fun onOpen() {
+                reconnectAttempts = 0
+                main.post { listener?.onConnectionChanged(true) }
+                token?.let { t -> request("auth.resume", mapOf("token" to t)) { res -> handleResume(res) } }
+            }
+
+            override fun onMessage(text: String) = dispatch(text)
+
+            override fun onClosed(reason: String) {
+                ws = null
+                for ((_, cb) in pending) cb(errObj("disconnected"))
+                pending.clear()
+                main.post { listener?.onConnectionChanged(false) }
+                if (!manualClose) scheduleReconnect()
+            }
+        })
+        ws = socket
+        socket.connect()
+    }
+
+    fun disconnect() {
+        manualClose = true
+        ws?.close()
+        ws = null
+    }
+
+    fun signOut() {
+        token = null
+        me = null
+        isAdmin = false
+        disconnect()
+    }
+
+    private fun scheduleReconnect() {
+        reconnectAttempts++
+        val delayMs = minOf(30_000L, 1000L shl minOf(reconnectAttempts, 5))
+        main.postDelayed({ if (!manualClose && ws == null) connect() }, delayMs)
+    }
+
+    private fun handleResume(res: JsonObject) {
+        if (res.get("ok").asBoolean) {
+            me = parseUser(res.getAsJsonObject("user"))
+            isAdmin = res.get("is_admin")?.asBoolean ?: false
+        } else if (res.getAsJsonObject("error")?.get("code")?.asString == "bad_token") {
+            token = null // session gone; UI should offer sign-in again
+        }
+    }
+
+    // ---- requests ----
+
+    fun request(type: String, params: Map<String, Any?> = emptyMap(), cb: (JsonObject) -> Unit) {
+        val socket = ws
+        if (socket == null) {
+            cb(errObj("not_connected"))
+            return
+        }
+        val id = nextId.getAndIncrement()
+        pending[id] = cb
+        val obj = JsonObject()
+        obj.addProperty("id", id)
+        obj.addProperty("type", type)
+        for ((k, v) in params) {
+            when (v) {
+                is String -> obj.addProperty(k, v)
+                is Number -> obj.addProperty(k, v)
+                is Boolean -> obj.addProperty(k, v)
+                null -> obj.add(k, null)
+                else -> obj.addProperty(k, v.toString())
+            }
+        }
+        socket.send(obj.toString())
+    }
+
+    private fun dispatch(text: String) {
+        val obj = try {
+            gson.fromJson(text, JsonObject::class.java)
+        } catch (_: Exception) {
+            return
+        }
+        if (obj.has("event")) {
+            main.post { deliverEvent(obj) }
+            return
+        }
+        val id = obj.get("id")?.asInt ?: return
+        pending.remove(id)?.invoke(obj)
+    }
+
+    private fun deliverEvent(obj: JsonObject) {
+        val l = listener ?: return
+        when (obj.get("event").asString) {
+            "msg.new" -> l.onNewMessage(parseMessage(obj.getAsJsonObject("message")))
+            "channel.msg.new" -> {
+                val ch = obj.getAsJsonObject("channel")
+                l.onNewChannelMessage(
+                    parseMessage(obj.getAsJsonObject("message")),
+                    PnChannel(ch.get("id").asLong, ch.get("title").asString, ch.get("username").asString, null),
+                )
+            }
+        }
+    }
+
+    // ---- parsing helpers (also used by UI screens) ----
+
+    fun parseUser(o: JsonObject?): PnUser? {
+        if (o == null) return null
+        return PnUser(
+            id = o.get("id").asLong,
+            number = o.get("number")?.asString ?: "",
+            name = o.get("name")?.asString ?: "",
+            username = if (o.has("username") && !o.get("username").isJsonNull) o.get("username").asString else null,
+        )
+    }
+
+    fun parseMessage(o: JsonObject): PnMessage = PnMessage(
+        id = o.get("id").asLong,
+        fromId = o.get("from_id")?.asLong ?: 0,
+        toId = o.get("to_id")?.asLong ?: 0,
+        channelId = o.get("channel_id")?.asLong ?: 0,
+        text = o.get("text")?.asString ?: "",
+        ts = o.get("ts")?.asLong ?: 0,
+        from = parseUser(o.getAsJsonObject("from")),
+    )
+
+    fun ok(res: JsonObject): Boolean = res.get("ok")?.asBoolean ?: false
+    fun errorCode(res: JsonObject): String = res.getAsJsonObject("error")?.get("code")?.asString ?: "unknown"
+
+    private fun errObj(code: String): JsonObject {
+        val e = JsonObject()
+        e.addProperty("code", code)
+        val o = JsonObject()
+        o.addProperty("ok", false)
+        o.add("error", e)
+        return o
+    }
+}
