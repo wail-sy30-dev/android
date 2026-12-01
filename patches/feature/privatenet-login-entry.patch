@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Tue, 1 Dec 2026 20:21:00 +0300
+Subject: privatenet: "Abu Othman server" entry on the login phone screen
+
+---
+ .../main/java/org/telegram/ui/LoginActivity.java   | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+--- a/TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java	2026-12-01 20:21:02.206228696 +0300
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java	2026-12-01 20:21:02.214228770 +0300
+@@ -2538,6 +2538,20 @@
+                 });
+             }
+ 
++            // entiny: Abu Othman private server entry
++            if (activityMode == MODE_LOGIN) {
++                TextView aboOthmanServerButton = new TextView(context);
++                aboOthmanServerButton.setText(getString(R.string.InuPnAbuOthmanServer));
++                aboOthmanServerButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
++                aboOthmanServerButton.setTypeface(AndroidUtilities.bold());
++                aboOthmanServerButton.setGravity(Gravity.CENTER);
++                aboOthmanServerButton.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
++                aboOthmanServerButton.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(12));
++                aboOthmanServerButton.setBackground(Theme.getRoundRectSelectorDrawable(AndroidUtilities.dp(6), Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4)));
++                aboOthmanServerButton.setOnClickListener(v -> presentFragment(new desu.inugram.ui.privatenet.PnLoginActivity()));
++                addView(aboOthmanServerButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 12, 16, 0));
++            }
++
+             if (bottomMargin > 0 && !AndroidUtilities.isSmallScreen()) {
+                 Space bottomSpacer = new Space(context);
+                 bottomSpacer.setMinimumHeight(AndroidUtilities.dp(bottomMargin));

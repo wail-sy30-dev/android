@@ -2527,4 +2527,5 @@
     <string name="InuPnSend">Send</string>
     <string name="InuPnYou">You</string>
     <string name="InuPnNoMessages">No messages yet.</string>
+    <string name="InuPnAbuOthmanServer">Abu Othman server</string>
 </resources>

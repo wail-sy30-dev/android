@@ -2491,4 +2491,5 @@
     <string name="InuPnSend">إرسال</string>
     <string name="InuPnYou">أنت</string>
     <string name="InuPnNoMessages">لا رسائل بعد.</string>
+    <string name="InuPnAbuOthmanServer">سيرفر ابو عثمان</string>
 </resources>
