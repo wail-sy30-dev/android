@@ -20,7 +20,9 @@ import org.telegram.ui.Components.UniversalAdapter
  * server-issued code, profile (number/username/name), and the door to the
  * chats screen. Arabic-first strings like the rest of aboOthmanGram.
  */
-class PnLoginActivity : SettingsPageActivity(), PnClient.Events {
+class PnLoginActivity @JvmOverloads constructor(private val startNumber: String? = null) : SettingsPageActivity(), PnClient.Events {
+
+    private var started = false
 
     override fun getTitle(): CharSequence = LocaleController.getString(R.string.InuPnTitle)
 
@@ -29,6 +31,10 @@ class PnLoginActivity : SettingsPageActivity(), PnClient.Events {
         PnClient.listener = this
         PnClient.connect()
         listView?.adapter?.update(true)
+        if (!started && startNumber != null && startNumber.length >= 3 && PnClient.me == null) {
+            started = true
+            requestCode(startNumber)
+        }
     }
 
     override fun onPause() {
@@ -122,7 +128,7 @@ class PnLoginActivity : SettingsPageActivity(), PnClient.Events {
 
     private fun requestCode(number: String) {
         val params = if (number.isEmpty()) emptyMap() else mapOf("number" to number)
-        PnClient.request("auth.request_code", params) { res ->
+        PnClient.requestWhenReady("auth.request_code", params) { res ->
             AndroidUtilities.runOnUIThread {
                 if (!PnClient.ok(res)) {
                     toast(PnClient.errorCode(res))
@@ -193,7 +199,7 @@ class PnLoginActivity : SettingsPageActivity(), PnClient.Events {
     private fun signIn(number: String, code: String, name: String?, pin: String) {
         val params = mutableMapOf("number" to number, "code" to code, "pin" to pin)
         if (name != null) params["name"] = name
-        PnClient.request("auth.sign_in", params) { res ->
+        PnClient.requestWhenReady("auth.sign_in", params) { res ->
             AndroidUtilities.runOnUIThread {
                 if (PnClient.ok(res)) {
                     PnClient.saveSessionFromResponse(res)
