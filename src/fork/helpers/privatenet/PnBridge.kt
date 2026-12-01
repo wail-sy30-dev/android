@@ -1,0 +1,113 @@
+package desu.inugram.helpers.privatenet
+
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.MessagesController
+import org.telegram.tgnet.TLRPC
+
+/**
+ * Feeds the private-network chat list into the native dialogs of the virtual
+ * account: stored conversations are turned into TLRPC dialogs/messages/users
+ * and pushed through the stock dialog loader.
+ */
+object PnBridge {
+
+    const val CHANNEL_ID_BASE = 7_800_000_000L
+
+    @Volatile private var started = false
+    private var pendingSync = false
+
+    fun start() {
+        if (started) return
+        started = true
+        AndroidUtilities.runOnUIThread { PnClient.connect() }
+    }
+
+    fun userPeerId(serverUserId: Long) = PnVirtualAccount.ID_BASE + serverUserId
+    fun channelChatId(serverChannelId: Long) = CHANNEL_ID_BASE + serverChannelId
+
+    /** Debounced: rebuild the native chat list from the local store. */
+    fun sync() {
+        if (PnVirtualAccount.virtualSlot() < 0) return
+        if (pendingSync) return
+        pendingSync = true
+        AndroidUtilities.runOnUIThread({
+            pendingSync = false
+            try {
+                doSync()
+            } catch (_: Throwable) {
+            }
+        }, 250)
+    }
+
+    private fun doSync() {
+        val slot = PnVirtualAccount.virtualSlot()
+        if (slot < 0) return
+        val res = TLRPC.TL_messages_dialogs()
+        val seenUsers = HashSet<Long>()
+        val me = PnClient.me
+        if (me != null) {
+            res.users.add(makeUser(me.id, me.name.ifEmpty { "#" + me.number }, me.username, me.number))
+            seenUsers.add(me.id)
+        }
+        for (c in PnStore.conversations()) {
+            val last = PnStore.history(c.peerType, c.peerId, 1).lastOrNull() ?: continue
+            val isChannel = c.peerType == "channel"
+            val dialogId: Long
+            val peer: TLRPC.Peer
+            if (isChannel) {
+                val chatId = channelChatId(c.peerId)
+                dialogId = -chatId
+                peer = TLRPC.TL_peerChannel().also { it.channel_id = chatId }
+                val ch = TLRPC.TL_channel()
+                ch.id = chatId
+                ch.title = c.title
+                ch.username = c.username
+                ch.broadcast = true
+                ch.photo = TLRPC.TL_chatPhotoEmpty()
+                ch.date = (System.currentTimeMillis() / 1000).toInt()
+                res.chats.add(ch)
+            } else {
+                dialogId = userPeerId(c.peerId)
+                peer = TLRPC.TL_peerUser().also { it.user_id = dialogId }
+                if (seenUsers.add(c.peerId)) {
+                    res.users.add(makeUser(c.peerId, c.title, c.username, ""))
+                }
+            }
+            val msg = TLRPC.TL_message()
+            msg.id = last.id.toInt()
+            msg.date = last.ts.toInt()
+            msg.message = last.text
+            msg.out = last.mine
+            msg.media = TLRPC.TL_messageMediaEmpty()
+            msg.peer_id = peer
+            msg.dialog_id = dialogId
+            msg.from_id = TLRPC.TL_peerUser().also { it.user_id = userPeerId(last.fromId) }
+            msg.flags = msg.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
+            res.messages.add(msg)
+            val d = TLRPC.TL_dialog()
+            d.id = dialogId
+            d.peer = peer
+            d.top_message = msg.id
+            d.last_message_date = msg.date
+            d.unread_count = 0
+            d.read_inbox_max_id = msg.id
+            d.read_outbox_max_id = msg.id
+            d.notify_settings = TLRPC.TL_peerNotifySettings()
+            res.dialogs.add(d)
+        }
+        res.count = res.dialogs.size
+        if (res.dialogs.isEmpty()) return
+        MessagesController.getInstance(slot)
+            .processLoadedDialogs(res, null, null, 0, 0, res.dialogs.size, 3, false, false, false)
+    }
+
+    private fun makeUser(serverId: Long, name: String, username: String?, phone: String): TLRPC.User {
+        val u = TLRPC.TL_user()
+        u.id = userPeerId(serverId)
+        u.first_name = name
+        u.last_name = ""
+        u.username = username
+        u.phone = phone
+        return u
+    }
+}

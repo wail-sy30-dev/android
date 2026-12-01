@@ -4,8 +4,8 @@ Date: Tue, 1 Dec 2026 22:20:00 +0300
 Subject: privatenet: virtual account never uses MTProto
 
 ---
- .../java/org/telegram/tgnet/ConnectionsManager.java | 9 +++++++++
- 1 file changed, 9 insertions(+)
+ .../java/org/telegram/tgnet/ConnectionsManager.java | 10 +++++++++
+ 1 file changed, 10 insertions(+)
 
 --- a/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
 +++ b/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
@@ -21,7 +21,7 @@ Subject: privatenet: virtual account never uses MTProto
          if (BuildVars.LOGS_ENABLED) {
              FileLog.d("send request " + object + " with token = " + requestToken);
          }
-@@ -670,6 +675,10 @@
+@@ -670,6 +675,11 @@
      }
  
      public void init(int version, int layer, int apiId, String deviceModel, String systemVersion, String appVersion, String langCode, String systemLangCode, String configPath, String logPath, String regId, String cFingerprint, int timezoneOffset, long userId, boolean userPremium, boolean enablePushConnection) {

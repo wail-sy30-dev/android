@@ -128,6 +128,7 @@ object PnClient {
             me = parseUser(res.getAsJsonObject("user"))
             isAdmin = res.get("is_admin")?.asBoolean ?: false
             PnVirtualAccount.ensure()
+            PnBridge.sync()
         } else if (res.getAsJsonObject("error")?.get("code")?.asString == "bad_token") {
             token = null // session gone; UI should offer sign-in again
         }
@@ -173,15 +174,22 @@ object PnClient {
     }
 
     private fun deliverEvent(obj: JsonObject) {
-        val l = listener ?: return
+        val l = listener
         when (obj.get("event").asString) {
-            "msg.new" -> l.onNewMessage(parseMessage(obj.getAsJsonObject("message")))
+            "msg.new" -> {
+                val m = parseMessage(obj.getAsJsonObject("message"))
+                PnStore.saveMessage(m)
+                l?.onNewMessage(m)
+                PnBridge.sync()
+            }
             "channel.msg.new" -> {
                 val ch = obj.getAsJsonObject("channel")
-                l.onNewChannelMessage(
-                    parseMessage(obj.getAsJsonObject("message")),
-                    PnChannel(ch.get("id").asLong, ch.get("title").asString, ch.get("username").asString, null),
-                )
+                val m = parseMessage(obj.getAsJsonObject("message"))
+                val c = PnChannel(ch.get("id").asLong, ch.get("title").asString, ch.get("username").asString, null)
+                PnStore.saveChannel(c)
+                PnStore.saveMessage(m)
+                l?.onNewChannelMessage(m, c)
+                PnBridge.sync()
             }
         }
     }

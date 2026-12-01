@@ -35,6 +35,9 @@ object PnVirtualAccount {
     fun isVirtual(account: Int): Boolean = account == virtualSlot()
 
     @JvmStatic
+    fun onVirtualInit() = PnBridge.start()
+
+    @JvmStatic
     fun failRequest(onComplete: RequestDelegate?, onCompleteTs: RequestDelegateTimestamp?) {
         val err = TLRPC.TL_error()
         err.code = 500
