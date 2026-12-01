@@ -36,6 +36,42 @@ object PnClient {
         private set
     val isConnected: Boolean get() = ws != null
 
+    /** True once the socket is open and the session token was accepted. */
+    @Volatile
+    var isReady: Boolean = false
+        private set
+    private val waiting = java.util.ArrayList<Runnable>()
+
+    /** Run [cb] with the response once the session is ready (connects if needed); fails after ~15 s. */
+    fun requestWhenReady(type: String, params: Map<String, Any?> = emptyMap(), cb: (JsonObject) -> Unit) {
+        if (isReady) {
+            request(type, params, cb)
+            return
+        }
+        var fired = false
+        val run = Runnable {
+            if (fired) return@Runnable
+            fired = true
+            if (isReady) request(type, params, cb) else cb(errObj("not_connected"))
+        }
+        main.post {
+            synchronized(waiting) { waiting.add(run) }
+            connect()
+            main.postDelayed({
+                synchronized(waiting) { waiting.remove(run) }
+                run.run()
+            }, 15_000)
+        }
+    }
+
+    private fun setReady(v: Boolean) {
+        isReady = v
+        if (v) {
+            val list = synchronized(waiting) { ArrayList(waiting).also { waiting.clear() } }
+            for (r in list) main.post(r)
+        }
+    }
+
     private val gson = Gson()
     private val prefs by lazy {
         ApplicationLoader.applicationContext.getSharedPreferences("aboOthmanGram_privatenet", Context.MODE_PRIVATE)
@@ -77,6 +113,7 @@ object PnClient {
 
             override fun onClosed(reason: String) {
                 ws = null
+                isReady = false
                 for ((_, cb) in pending) cb(errObj("disconnected"))
                 pending.clear()
                 main.post { listener?.onConnectionChanged(false) }
@@ -97,6 +134,7 @@ object PnClient {
         token = null
         me = null
         isAdmin = false
+        isReady = false
         disconnect()
     }
 
@@ -113,6 +151,7 @@ object PnClient {
         me = parseUser(res.getAsJsonObject("user"))
         isAdmin = res.get("is_admin")?.asBoolean ?: false
         PnVirtualAccount.ensure()
+        setReady(true)
     }
 
     /** Update the cached profile after user.set_username / user.set_name. */
@@ -129,6 +168,7 @@ object PnClient {
             isAdmin = res.get("is_admin")?.asBoolean ?: false
             PnVirtualAccount.ensure()
             PnBridge.sync()
+            setReady(true)
         } else if (res.getAsJsonObject("error")?.get("code")?.asString == "bad_token") {
             token = null // session gone; UI should offer sign-in again
         }

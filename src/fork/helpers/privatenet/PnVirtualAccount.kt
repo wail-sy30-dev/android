@@ -55,7 +55,7 @@ object PnVirtualAccount {
     @JvmStatic
     fun failRequest(onComplete: RequestDelegate?, onCompleteTs: RequestDelegateTimestamp?) {
         val err = TLRPC.TL_error()
-        err.code = 500
+        err.code = 406
         err.text = "PN_VIRTUAL_ACCOUNT"
         AndroidUtilities.runOnUIThread {
             onComplete?.run(null, err)

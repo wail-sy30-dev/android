@@ -99,7 +99,7 @@ object PnBridge {
         }
         val msg = TLRPC.TL_message()
         msg.id = m.id.toInt()
-        msg.date = m.ts.toInt()
+        msg.date = (m.ts / 1000).toInt()
         msg.message = m.text
         msg.out = m.mine
         msg.unread = unread
@@ -168,6 +168,7 @@ object PnBridge {
         u.last_name = ""
         u.username = username
         u.phone = phone
+        u.status = TLRPC.TL_userStatusRecently()
         return u
     }
 }
