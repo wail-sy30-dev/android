@@ -209,7 +209,12 @@ object PnApi {
     private fun parseChannels(res: JsonObject): List<PnClient.PnChannel> =
         res.getAsJsonArray("channels")?.map {
             val o = it.asJsonObject
-            PnClient.PnChannel(o.get("id").asLong, o.get("title").asString, o.get("username").asString, null)
+            PnClient.PnChannel(
+                o.get("id").asLong,
+                o.get("title")?.takeIf { !it.isJsonNull }?.asString ?: "",
+                o.get("username")?.takeIf { !it.isJsonNull }?.asString ?: "",
+                null,
+            )
         } ?: emptyList()
 
     private fun parseUsers(res: JsonObject): List<PnClient.PnUser> =

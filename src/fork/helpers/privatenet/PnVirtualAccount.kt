@@ -27,7 +27,13 @@ object PnVirtualAccount {
 
     @JvmStatic
     fun virtualSlot(): Int {
-        if (slot == -2) slot = prefs().getInt(KEY_SLOT, -1)
+        if (slot == -2) {
+            slot = try {
+                prefs().getInt(KEY_SLOT, -1)
+            } catch (_: Throwable) {
+                return -1
+            }
+        }
         return slot
     }
 
@@ -39,7 +45,10 @@ object PnVirtualAccount {
 
     @JvmStatic
     fun handleRequest(req: org.telegram.tgnet.TLObject?, onComplete: RequestDelegate?, onCompleteTs: RequestDelegateTimestamp?) {
-        if (req != null && PnApi.handle(req, onComplete, onCompleteTs)) return
+        try {
+            if (req != null && PnApi.handle(req, onComplete, onCompleteTs)) return
+        } catch (_: Throwable) {
+        }
         failRequest(onComplete, onCompleteTs)
     }
 
