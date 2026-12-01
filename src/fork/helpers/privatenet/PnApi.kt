@@ -62,6 +62,27 @@ object PnApi {
                 reply(onComplete, ts, r, null)
                 return true
             }
+            is TLRPC.TL_contacts_search -> {
+                search(req.q ?: "", onComplete, ts)
+                return true
+            }
+            is TLRPC.TL_contacts_resolveUsername -> {
+                resolveUsername(req.username ?: "", onComplete, ts)
+                return true
+            }
+            is TLRPC.TL_channels_joinChannel -> {
+                val ic = req.channel as? TLRPC.TL_inputChannel ?: return false
+                val sid = ic.channel_id - PnBridge.CHANNEL_ID_BASE
+                val uname = PnStore.channelUsername(sid) ?: return false
+                PnClient.request("channel.join", mapOf("channel" to "@$uname")) { res ->
+                    if (PnClient.ok(res)) {
+                        reply(onComplete, ts, TLRPC.TL_updates(), null)
+                    } else {
+                        reply(onComplete, ts, null, error(PnClient.errorCode(res)))
+                    }
+                }
+                return true
+            }
             is TLRPC.TL_channels_readHistory -> {
                 reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
                 return true
@@ -144,6 +165,78 @@ object PnApi {
             PnClient.request("channel.post", mapOf("channel" to peer.id, "text" to text), done)
         } else {
             PnClient.request("msg.send", mapOf("to" to peer.id, "text" to text), done)
+        }
+    }
+
+    private fun peerUser(id: Long) = TLRPC.TL_peerUser().also { it.user_id = PnVirtualAccount.ID_BASE + id }
+    private fun peerChannel(id: Long) = TLRPC.TL_peerChannel().also { it.channel_id = PnBridge.CHANNEL_ID_BASE + id }
+
+    private fun parseChannels(res: JsonObject): List<PnClient.PnChannel> =
+        res.getAsJsonArray("channels")?.map {
+            val o = it.asJsonObject
+            PnClient.PnChannel(o.get("id").asLong, o.get("title").asString, o.get("username").asString, null)
+        } ?: emptyList()
+
+    private fun parseUsers(res: JsonObject): List<PnClient.PnUser> =
+        res.getAsJsonArray("users")?.mapNotNull { PnClient.parseUser(it.asJsonObject) } ?: emptyList()
+
+    private fun search(q: String, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {
+        val query = q.removePrefix("@").trim()
+        val out = TLRPC.TL_contacts_found()
+        if (query.length < 2 || !PnClient.isConnected) {
+            reply(onComplete, ts, out, null)
+            return
+        }
+        PnClient.request("user.search", mapOf("query" to query)) { ur ->
+            PnClient.request("channel.search", mapOf("query" to query)) { cr ->
+                if (PnClient.ok(ur)) {
+                    for (u in parseUsers(ur)) {
+                        if (u.id == PnClient.me?.id) continue
+                        PnStore.saveUser(u)
+                        out.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { "#" + u.number }, u.username, ""))
+                        out.results.add(peerUser(u.id))
+                    }
+                }
+                if (PnClient.ok(cr)) {
+                    for (c in parseChannels(cr)) {
+                        PnStore.saveChannel(c)
+                        out.chats.add(PnBridge.makeChannel(c.id, c.title, c.username))
+                        out.results.add(peerChannel(c.id))
+                    }
+                }
+                reply(onComplete, ts, out, null)
+            }
+        }
+    }
+
+    private fun resolveUsername(name: String, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {
+        val uname = name.removePrefix("@").trim()
+        if (uname.isEmpty() || !PnClient.isConnected) {
+            reply(onComplete, ts, null, error("USERNAME_NOT_OCCUPIED"))
+            return
+        }
+        PnClient.request("user.search", mapOf("query" to uname)) { ur ->
+            val u = if (PnClient.ok(ur)) parseUsers(ur).firstOrNull { it.username.equals(uname, true) } else null
+            if (u != null) {
+                PnStore.saveUser(u)
+                val r = TLRPC.TL_contacts_resolvedPeer()
+                r.peer = peerUser(u.id)
+                r.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { "#" + u.number }, u.username, ""))
+                reply(onComplete, ts, r, null)
+            } else {
+                PnClient.request("channel.search", mapOf("query" to uname)) { cr ->
+                    val c = if (PnClient.ok(cr)) parseChannels(cr).firstOrNull { it.username.equals(uname, true) } else null
+                    if (c != null) {
+                        PnStore.saveChannel(c)
+                        val r = TLRPC.TL_contacts_resolvedPeer()
+                        r.peer = peerChannel(c.id)
+                        r.chats.add(PnBridge.makeChannel(c.id, c.title, c.username))
+                        reply(onComplete, ts, r, null)
+                    } else {
+                        reply(onComplete, ts, null, error("USERNAME_NOT_OCCUPIED"))
+                    }
+                }
+            }
         }
     }
 }
