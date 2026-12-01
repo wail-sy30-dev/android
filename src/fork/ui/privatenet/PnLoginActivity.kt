@@ -5,6 +5,10 @@ import android.view.View
 import android.widget.EditText
 import desu.inugram.helpers.InuUtils
 import desu.inugram.helpers.privatenet.PnClient
+import desu.inugram.helpers.privatenet.PnCtx
+import desu.inugram.helpers.privatenet.PnSession
+import desu.inugram.helpers.privatenet.PnVirtualAccount
+import org.telegram.messenger.UserConfig
 import desu.inugram.ui.settings.SettingsPageActivity
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
@@ -24,22 +28,29 @@ class PnLoginActivity @JvmOverloads constructor(private val startNumber: String?
 
     private var started = false
 
+    /** The server account this screen works on: the selected one, or a pending sign-in. */
+    private val sess: PnSession = if (startNumber != null) PnSession(-1)
+        else PnVirtualAccount.sessionFor(UserConfig.selectedAccount) ?: PnSession(-1)
+
+
     override fun getTitle(): CharSequence = LocaleController.getString(R.string.InuPnTitle)
 
     override fun onResume() {
         super.onResume()
+        PnCtx.cur = sess
         PnClient.listener = this
         PnClient.connect()
         listView?.adapter?.update(true)
-        if (!started && startNumber != null && startNumber.length >= 3 && PnClient.me == null) {
+        if (!started && startNumber != null && PnClient.me == null) {
             started = true
-            requestCode(startNumber)
+            if (startNumber.length >= 3) requestCode(startNumber) else signInFlow(askNumber = true)
         }
     }
 
     override fun onPause() {
         super.onPause()
-        if (PnClient.listener === this) PnClient.listener = null
+        PnCtx.with(sess) { if (PnClient.listener === this) PnClient.listener = null }
+        PnCtx.cur = PnVirtualAccount.sessionFor(UserConfig.selectedAccount) ?: PnCtx.cur
     }
 
     override fun onConnectionChanged(connected: Boolean) {
@@ -88,6 +99,7 @@ class PnLoginActivity @JvmOverloads constructor(private val startNumber: String?
                 items.add(UItem.asShadow(null))
             }
             items.add(UItem.asButton(BUTTON_CHATS, LocaleController.getString(R.string.InuPnOpenChats)))
+            if (PnVirtualAccount.hasFreeSlot()) items.add(UItem.asButton(BUTTON_ADD, LocaleController.getString(R.string.InuPnAddAccount)))
             items.add(UItem.asButton(BUTTON_SIGNOUT, LocaleController.getString(R.string.InuPnSignOut)))
         }
     }
@@ -202,9 +214,29 @@ class PnLoginActivity @JvmOverloads constructor(private val startNumber: String?
         PnClient.requestWhenReady("auth.sign_in", params) { res ->
             AndroidUtilities.runOnUIThread {
                 if (PnClient.ok(res)) {
+                    val uid = PnClient.parseUser(res.getAsJsonObject("user"))?.id
+                    val dup = uid?.let { PnVirtualAccount.findByServerUserId(it) }
+                    if (dup != null && dup !== sess) {
+                        toast(LocaleController.getString(R.string.InuPnAlreadyAdded))
+                        return@runOnUIThread
+                    }
+                    if (sess.slot < 0 && !PnVirtualAccount.hasFreeSlot()) {
+                        toast(LocaleController.getString(R.string.InuPnNoSlot))
+                        return@runOnUIThread
+                    }
+                    PnCtx.cur = sess
                     PnClient.saveSessionFromResponse(res)
                     toast(LocaleController.getString(R.string.InuPnSignedIn))
-                    listView?.adapter?.update(true)
+                    if (sess.slot >= 0 && startNumber != null) {
+                        val slot = sess.slot
+                        finishFragment()
+                        try {
+                            org.telegram.ui.LaunchActivity.instance?.switchToAccount(slot, true)
+                        } catch (_: Throwable) {
+                        }
+                    } else {
+                        listView?.adapter?.update(true)
+                    }
                 } else {
                     val errCode = PnClient.errorCode(res)
                     if (errCode == "wrong_pin" || errCode == "pin_required") {
@@ -252,9 +284,10 @@ class PnLoginActivity @JvmOverloads constructor(private val startNumber: String?
                 }
             }
             BUTTON_CHATS -> presentFragment(PnChatsActivity())
+            BUTTON_ADD -> presentFragment(PnLoginActivity(""))
             BUTTON_SIGNOUT -> {
-                PnClient.signOut()
-                listView?.adapter?.update(true)
+                PnVirtualAccount.remove(sess)
+                finishFragment()
             }
         }
     }
@@ -269,5 +302,6 @@ class PnLoginActivity @JvmOverloads constructor(private val startNumber: String?
         private val BUTTON_NUMBER = InuUtils.generateId()
         private val BUTTON_CHATS = InuUtils.generateId()
         private val BUTTON_SIGNOUT = InuUtils.generateId()
+        private val BUTTON_ADD = InuUtils.generateId()
     }
 }

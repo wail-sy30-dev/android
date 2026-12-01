@@ -43,6 +43,7 @@ class PnChatActivity(
 
     override fun onResume() {
         super.onResume()
+        desu.inugram.helpers.privatenet.PnVirtualAccount.sessionFor(org.telegram.messenger.UserConfig.selectedAccount)?.let { desu.inugram.helpers.privatenet.PnCtx.cur = it }
         PnClient.listener = this
         PnClient.connect()
         loadFromServer()

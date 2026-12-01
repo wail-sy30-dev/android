@@ -13,27 +13,21 @@ object PnBridge {
 
     const val CHANNEL_ID_BASE = 7_800_000_000L
 
-    @Volatile private var started = false
-    private var pendingSync = false
-
-    fun start() {
-        if (started) return
-        started = true
-        AndroidUtilities.runOnUIThread { PnClient.connect() }
-    }
+    private val pendingSlots = HashSet<Int>()
 
     fun userPeerId(serverUserId: Long) = PnVirtualAccount.ID_BASE + serverUserId
     fun channelChatId(serverChannelId: Long) = CHANNEL_ID_BASE + serverChannelId
 
-    /** Debounced: rebuild the native chat list from the local store. */
+    /** Debounced per account: rebuild the native chat list from the local store. */
     fun sync() {
-        if (PnVirtualAccount.virtualSlot() < 0) return
-        if (pendingSync) return
-        pendingSync = true
+        val sess = PnCtx.cur
+        val slot = sess.slot
+        if (slot < 0) return
+        if (!pendingSlots.add(slot)) return
         AndroidUtilities.runOnUIThread({
-            pendingSync = false
+            pendingSlots.remove(slot)
             try {
-                doSync()
+                PnCtx.with(sess) { doSync() }
             } catch (_: Throwable) {
             }
         }, 250)

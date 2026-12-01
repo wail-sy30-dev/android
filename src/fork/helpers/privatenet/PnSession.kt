@@ -1,0 +1,290 @@
+package desu.inugram.helpers.privatenet
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import com.google.gson.Gson
+import com.google.gson.JsonObject
+import org.telegram.messenger.ApplicationLoader
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Protocol layer over PnWs for the aboOthmanGram private network.
+ * Speaks the JSON protocol documented in the server's PROTOCOL.md:
+ * requests carry an incrementing id, responses echo it, events arrive
+ * without one. Persists the server URL and session token so a reconnect
+ * resumes silently with auth.resume.
+ */
+class PnSession(var slot: Int) {
+
+    var listener: PnClient.Events? = null
+
+    var me: PnClient.PnUser? = null
+        private set
+    var isAdmin: Boolean = false
+        private set
+    val isConnected: Boolean get() = ws != null
+
+    /** True once the socket is open and the session token was accepted. */
+    @Volatile
+    var isReady: Boolean = false
+        private set
+    private val waiting = java.util.ArrayList<Runnable>()
+
+    /** Run [cb] with the response once the session is ready (connects if needed); fails after ~15 s. */
+    fun requestWhenReady(type: String, params: Map<String, Any?> = emptyMap(), cb: (JsonObject) -> Unit) {
+        if (isReady) {
+            request(type, params, cb)
+            return
+        }
+        var fired = false
+        val run = Runnable {
+            if (fired) return@Runnable
+            fired = true
+            if (isReady) request(type, params, cb) else cb(errObj("not_connected"))
+        }
+        main.post {
+            synchronized(waiting) { waiting.add(run) }
+            connect()
+            main.postDelayed({
+                synchronized(waiting) { waiting.remove(run) }
+                run.run()
+            }, 15_000)
+        }
+    }
+
+    private fun setReady(v: Boolean) {
+        isReady = v
+        if (v) {
+            val list = synchronized(waiting) { ArrayList(waiting).also { waiting.clear() } }
+            for (r in list) main.post(r)
+        }
+    }
+
+    private val gson = Gson()
+    private val prefs = PnClient.prefs
+    private val main = Handler(Looper.getMainLooper())
+
+    private var ws: PnWs? = null
+    private val nextId = AtomicInteger(1)
+    private val pending = ConcurrentHashMap<Int, (JsonObject) -> Unit>()
+    private var reconnectAttempts = 0
+    private var manualClose = false
+
+    private val serverUrl: String get() = PnClient.serverUrl
+
+    private var tokenMem: String? = if (slot >= 0) prefs.getString("acct_${slot}_token", null) else null
+    var token: String?
+        get() = tokenMem
+        set(v) {
+            tokenMem = v
+            if (slot >= 0) prefs.edit().putString("acct_${slot}_token", v).apply()
+        }
+
+    /** Give a pending (just signed in) session its account slot and persist its token. */
+    fun bindSlot(newSlot: Int) {
+        slot = newSlot
+        token = tokenMem
+    }
+
+    val isSignedIn: Boolean get() = token != null
+
+    // ---- connection ----
+
+    fun connect() {
+        if (ws != null || serverUrl.isEmpty()) return
+        manualClose = false
+        val socket = PnWs(serverUrl, object : PnWs.Listener {
+            override fun onOpen() {
+                reconnectAttempts = 0
+                main.post { PnCtx.with(this@PnSession) { listener?.onConnectionChanged(true) } }
+                token?.let { t -> request("auth.resume", mapOf("token" to t)) { res -> handleResume(res) } }
+            }
+
+            override fun onMessage(text: String) = dispatch(text)
+
+            override fun onClosed(reason: String) {
+                ws = null
+                isReady = false
+                for ((_, cb) in pending) cb(errObj("disconnected"))
+                pending.clear()
+                main.post { PnCtx.with(this@PnSession) { listener?.onConnectionChanged(false) } }
+                if (!manualClose) scheduleReconnect()
+            }
+        })
+        ws = socket
+        socket.connect()
+    }
+
+    fun disconnect() {
+        manualClose = true
+        ws?.close()
+        ws = null
+    }
+
+    fun signOut() {
+        tokenMem = null
+        if (slot >= 0) prefs.edit().remove("acct_${slot}_token").apply()
+        me = null
+        isAdmin = false
+        isReady = false
+        disconnect()
+    }
+
+    private fun scheduleReconnect() {
+        reconnectAttempts++
+        val delayMs = minOf(30_000L, 1000L shl minOf(reconnectAttempts, 5))
+        main.postDelayed({ if (!manualClose && ws == null) connect() }, delayMs)
+    }
+
+    /** Persist token + profile from a successful auth.sign_in response. */
+    fun saveSessionFromResponse(res: JsonObject) {
+        if (!PnClient.ok(res)) return
+        res.get("token")?.asString?.let { token = it }
+        me = PnClient.parseUser(res.getAsJsonObject("user"))
+        isAdmin = res.get("is_admin")?.asBoolean ?: false
+        PnVirtualAccount.ensure()
+        setReady(true)
+        syncFromServer()
+    }
+
+    /** Update the cached profile after user.set_username / user.set_name. */
+    fun refreshMe(username: String? = null, name: String? = null) {
+        me = me?.copy(
+            username = username ?: me?.username,
+            name = name ?: me?.name ?: "",
+        )
+    }
+
+    private fun handleResume(res: JsonObject) {
+        if (res.get("ok").asBoolean) {
+            me = PnClient.parseUser(res.getAsJsonObject("user"))
+            isAdmin = res.get("is_admin")?.asBoolean ?: false
+            PnVirtualAccount.ensure()
+            setReady(true)
+            syncFromServer()
+        } else if (res.getAsJsonObject("error")?.get("code")?.asString == "bad_token") {
+            token = null // session gone; UI should offer sign-in again
+        }
+    }
+
+    // ---- requests ----
+
+    fun request(type: String, params: Map<String, Any?> = emptyMap(), cb: (JsonObject) -> Unit) {
+        val socket = ws
+        if (socket == null) {
+            cb(errObj("not_connected"))
+            return
+        }
+        val id = nextId.getAndIncrement()
+        val wrapped: (JsonObject) -> Unit = { r -> main.post { PnCtx.with(this) { cb(r) } } }
+        pending[id] = wrapped
+        val obj = JsonObject()
+        obj.addProperty("id", id)
+        obj.addProperty("type", type)
+        for ((k, v) in params) {
+            when (v) {
+                is String -> obj.addProperty(k, v)
+                is Number -> obj.addProperty(k, v)
+                is Boolean -> obj.addProperty(k, v)
+                null -> obj.add(k, null)
+                else -> obj.addProperty(k, v.toString())
+            }
+        }
+        socket.send(obj.toString())
+    }
+
+    private fun dispatch(text: String) {
+        val obj = try {
+            gson.fromJson(text, JsonObject::class.java)
+        } catch (_: Exception) {
+            return
+        }
+        if (obj.has("event")) {
+            main.post { PnCtx.with(this) { deliverEvent(obj) } }
+            return
+        }
+        val id = obj.get("id")?.asInt ?: return
+        pending.remove(id)?.invoke(obj)
+    }
+
+    private fun deliverEvent(obj: JsonObject) {
+        val l = listener
+        when (obj.get("event").asString) {
+            "msg.new" -> {
+                val m = PnClient.parseMessage(obj.getAsJsonObject("message"))
+                m.from?.let { u -> PnStore.saveUser(u) }
+                PnStore.saveMessage(m)
+                l?.onNewMessage(m)
+                PnBridge.onIncoming(m)
+            }
+            "channel.msg.new" -> {
+                val ch = obj.getAsJsonObject("channel")
+                val m = PnClient.parseMessage(obj.getAsJsonObject("message"))
+                val c = PnClient.parseChannel(ch)
+                PnStore.saveChannel(c)
+                PnStore.saveMessage(m)
+                l?.onNewChannelMessage(m, c)
+                PnBridge.onIncoming(m)
+            }
+            "channel.updated" -> {
+                val c = PnClient.parseChannel(obj.getAsJsonObject("channel"))
+                PnStore.saveChannel(c)
+                PnBridge.onChannelChanged(c.id)
+            }
+            "channel.deleted" -> {
+                val id = obj.getAsJsonObject("channel").get("id").asLong
+                PnStore.removeChannel(id)
+                PnBridge.sync()
+            }
+        }
+    }
+
+    /** Pull the chat list from the server so a fresh install or second device has every chat. */
+    fun syncFromServer() {
+        request("msg.dialogs") { res ->
+            if (PnClient.ok(res)) {
+                res.getAsJsonArray("messages")?.forEach {
+                    val o = it.asJsonObject
+                    PnClient.parseUser(o.getAsJsonObject("to"))?.let { u -> PnStore.saveUser(u) }
+                    PnClient.parseUser(o.getAsJsonObject("from"))?.let { u -> PnStore.saveUser(u) }
+                    PnStore.saveMessage(PnClient.parseMessage(o))
+                }
+            }
+            request("channel.my") { cr ->
+                val chans = ArrayList<PnClient.PnChannel>()
+                if (PnClient.ok(cr)) {
+                    cr.getAsJsonArray("channels")?.forEach {
+                        val c = PnClient.parseChannel(it.asJsonObject)
+                        PnStore.saveChannel(c)
+                        chans.add(c)
+                    }
+                }
+                if (chans.isEmpty()) {
+                    PnBridge.sync()
+                    return@request
+                }
+                var left = chans.size
+                for (c in chans) {
+                    request("channel.history", mapOf("channel" to c.id, "limit" to 1)) { hr ->
+                        if (PnClient.ok(hr)) hr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) }
+                        left--
+                        if (left == 0) PnBridge.sync()
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- parsing helpers (also used by UI screens) ----
+
+    private fun errObj(code: String): JsonObject {
+        val e = JsonObject()
+        e.addProperty("code", code)
+        val o = JsonObject()
+        o.addProperty("ok", false)
+        o.add("error", e)
+        return o
+    }
+}

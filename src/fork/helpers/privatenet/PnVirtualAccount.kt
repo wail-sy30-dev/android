@@ -10,44 +10,95 @@ import org.telegram.tgnet.RequestDelegateTimestamp
 import org.telegram.tgnet.TLRPC
 
 /**
- * A normal Telegram account slot backed by the private server instead of
- * MTProto. The slot shows in the account switcher; every MTProto request on
- * it is failed locally (see the ConnectionsManager hook).
+ * Normal Telegram account slots backed by the private server instead of
+ * MTProto. Every server account owns one slot (and one PnSession); each shows
+ * in the account switcher and every MTProto request on it is answered locally
+ * (see the ConnectionsManager hook).
  */
 object PnVirtualAccount {
 
     const val ID_BASE = 7_700_000_000L
     private const val PREFS = "aboothmangram_pn_virtual"
     private const val KEY_SLOT = "slot"
+    private const val KEY_SLOTS = "slots"
 
-    @Volatile
-    private var slot = -2
+    private val sessions = LinkedHashMap<Int, PnSession>()
+    private var loaded = false
 
     private fun prefs() = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    @JvmStatic
-    fun virtualSlot(): Int {
-        if (slot == -2) {
-            slot = try {
-                prefs().getInt(KEY_SLOT, -1)
-            } catch (_: Throwable) {
-                return -1
+    @Synchronized
+    private fun load() {
+        if (loaded) return
+        loaded = true
+        try {
+            val p = prefs()
+            val set = HashSet(p.getStringSet(KEY_SLOTS, emptySet()) ?: emptySet())
+            // Migrate the single-account layout: one slot, one global token.
+            val legacySlot = p.getInt(KEY_SLOT, -1)
+            if (legacySlot >= 0 && !set.contains(legacySlot.toString())) {
+                val legacyToken = PnClient.prefs.getString("token", null)
+                if (legacyToken != null) {
+                    PnClient.prefs.edit().putString("acct_${legacySlot}_token", legacyToken).apply()
+                    set.add(legacySlot.toString())
+                }
+                p.edit().remove(KEY_SLOT).putStringSet(KEY_SLOTS, set).apply()
             }
+            for (str in set) {
+                val slot = str.toIntOrNull() ?: continue
+                sessions[slot] = PnSession(slot)
+            }
+        } catch (_: Throwable) {
         }
-        return slot
+    }
+
+    private fun saveSlots() {
+        prefs().edit().putStringSet(KEY_SLOTS, sessions.keys.map { it.toString() }.toSet()).commit()
+    }
+
+    /** Slot of the account in the current context (-1 for a pending sign-in). */
+    @JvmStatic
+    fun virtualSlot(): Int = PnCtx.slot
+
+    @JvmStatic
+    @Synchronized
+    fun isVirtual(account: Int): Boolean {
+        load()
+        return sessions.containsKey(account)
+    }
+
+    @Synchronized
+    fun sessionFor(slot: Int): PnSession? {
+        load()
+        return sessions[slot]
+    }
+
+    @Synchronized
+    fun allSessions(): List<PnSession> {
+        load()
+        return ArrayList(sessions.values)
+    }
+
+    @Synchronized
+    fun findByServerUserId(id: Long): PnSession? {
+        load()
+        return sessions.values.firstOrNull { it.me?.id == id }
     }
 
     @JvmStatic
-    fun isVirtual(account: Int): Boolean = account == virtualSlot()
+    fun onVirtualInit(account: Int) {
+        val s = sessionFor(account) ?: return
+        AndroidUtilities.runOnUIThread { PnCtx.with(s) { s.connect() } }
+    }
 
     @JvmStatic
-    fun onVirtualInit() = PnBridge.start()
-
-    @JvmStatic
-    fun handleRequest(req: org.telegram.tgnet.TLObject?, onComplete: RequestDelegate?, onCompleteTs: RequestDelegateTimestamp?) {
-        try {
-            if (req != null && PnApi.handle(req, onComplete, onCompleteTs)) return
-        } catch (_: Throwable) {
+    fun handleRequest(account: Int, req: org.telegram.tgnet.TLObject?, onComplete: RequestDelegate?, onCompleteTs: RequestDelegateTimestamp?) {
+        val s = sessionFor(account)
+        if (s != null) {
+            try {
+                if (req != null && PnCtx.with(s) { PnApi.handle(req, onComplete, onCompleteTs) }) return
+            } catch (_: Throwable) {
+            }
         }
         failRequest(onComplete, onCompleteTs)
     }
@@ -63,17 +114,50 @@ object PnVirtualAccount {
         }
     }
 
-    /** Create or refresh the switcher entry from the signed-in private-network profile. */
-    fun ensure() {
-        val me = PnClient.me ?: return
-        AndroidUtilities.runOnUIThread {
-            var s = virtualSlot()
-            if (s < 0) {
-                s = (0 until UserConfig.MAX_ACCOUNT_COUNT).firstOrNull { !UserConfig.getInstance(it).isClientActivated }
-                    ?: return@runOnUIThread
-                slot = s
-                prefs().edit().putInt(KEY_SLOT, s).commit()
+    /** Give a free Telegram slot to a freshly signed-in session. Returns false when all slots are used. */
+    @Synchronized
+    private fun register(sess: PnSession): Boolean {
+        load()
+        val s = (0 until UserConfig.MAX_ACCOUNT_COUNT).firstOrNull {
+            !sessions.containsKey(it) && !UserConfig.getInstance(it).isClientActivated
+        } ?: return false
+        sess.bindSlot(s)
+        sessions[s] = sess
+        saveSlots()
+        return true
+    }
+
+    /** True if a new server account can still be added. */
+    fun hasFreeSlot(): Boolean = (0 until UserConfig.MAX_ACCOUNT_COUNT).any {
+        !isVirtual(it) && !UserConfig.getInstance(it).isClientActivated
+    }
+
+    /** Sign the account out: forget the session and clear its Telegram slot. */
+    fun remove(sess: PnSession) {
+        val slot = sess.slot
+        PnCtx.with(sess) { sess.signOut() }
+        synchronized(this) {
+            sessions.remove(slot)
+            saveSlots()
+        }
+        if (slot >= 0) {
+            AndroidUtilities.runOnUIThread {
+                try {
+                    UserConfig.getInstance(slot).clearConfig()
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainUserInfoChanged)
+                } catch (_: Throwable) {
+                }
             }
+        }
+    }
+
+    /** Create or refresh the switcher entry of the CURRENT account from its signed-in profile. */
+    fun ensure() {
+        val sess = PnCtx.cur
+        val me = sess.me ?: return
+        if (sess.slot < 0 && !register(sess)) return
+        val s = sess.slot
+        AndroidUtilities.runOnUIThread {
             val user = TLRPC.TL_user()
             user.id = ID_BASE + me.id
             user.first_name = me.name.ifEmpty { "#" + me.number }

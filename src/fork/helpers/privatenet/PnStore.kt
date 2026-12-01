@@ -14,14 +14,22 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_NAME = "aboothmangram_privatenet.db"
     private const val DB_VERSION = 2
 
-    private val db: SQLiteDatabase by lazy {
-        Helper(ApplicationLoader.applicationContext).writableDatabase
-    }
+    /** One database per account slot so accounts never mix. */
+    private val dbs = HashMap<Int, SQLiteDatabase>()
 
-    private class Helper(ctx: Context) : SQLiteOpenHelper(ctx, DB_NAME, null, DB_VERSION) {
+    private val db: SQLiteDatabase
+        get() {
+            val slot = PnCtx.slot
+            synchronized(dbs) {
+                return dbs.getOrPut(slot) {
+                    Helper(ApplicationLoader.applicationContext, "aboothmangram_pn_acct_$slot.db").writableDatabase
+                }
+            }
+        }
+
+    private class Helper(ctx: Context, name: String) : SQLiteOpenHelper(ctx, name, null, DB_VERSION) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(
                 """CREATE TABLE messages (

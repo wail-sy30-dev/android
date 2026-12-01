@@ -2506,6 +2506,9 @@
     <string name="InuPnCodeSent">Code sent</string>
     <string name="InuPnCodePrompt">Enter the code</string>
     <string name="InuPnCodeWrong">Wrong code</string>
+    <string name="InuPnAlreadyAdded">This account is already added</string>
+    <string name="InuPnNoSlot">Maximum number of accounts reached</string>
+    <string name="InuPnAddAccount">Add another account</string>
     <string name="InuPnCodeIs">Code: %1$s</string>
     <string name="InuPnSignedIn">Signed in</string>
     <string name="InuPnAccount">Account</string>
