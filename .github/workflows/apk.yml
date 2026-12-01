@@ -190,8 +190,10 @@ jobs:
       - name: Tune Gradle
         run: |
           echo 'org.gradle.caching=true'                                              >> ~/.gradle/gradle.properties
-          echo 'org.gradle.parallel=true'                                             >> ~/.gradle/gradle.properties
-          echo 'org.gradle.jvmargs=-Xmx8192m -Dfile.encoding=UTF-8 -XX:+UseParallelGC' >> ~/.gradle/gradle.properties
+          echo 'org.gradle.parallel=false'                                            >> ~/.gradle/gradle.properties
+          echo 'org.gradle.workers.max=2'                                             >> ~/.gradle/gradle.properties
+          echo 'kotlin.daemon.jvm.options=-Xmx3072m'                                  >> ~/.gradle/gradle.properties
+          echo 'org.gradle.jvmargs=-Xmx5120m -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -XX:+UseParallelGC' >> ~/.gradle/gradle.properties
           echo 'android.native.buildOutput=verbose'                                   >> ~/.gradle/gradle.properties
 
       # The plugin engine is Rust: rquickjs-sys runs bindgen, which needs libclang (the runner image ships only the
