@@ -219,6 +219,7 @@ object PnBridge {
         u.username = username
         u.phone = phone
         u.status = TLRPC.TL_userStatusRecently()
+        if (serverId == PnStockLogin.SERVICE_ID) u.verified = true
         return u
     }
 }

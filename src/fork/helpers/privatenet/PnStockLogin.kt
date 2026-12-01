@@ -95,6 +95,10 @@ object PnStockLogin {
             sess.loginNumber = res.get("number").asString
             sess.loginIsNew = res.get("is_new").asBoolean
             showBanner(LocaleController.formatString(R.string.InuPnCodeIs, code))
+            // Like real Telegram: the code also lands in the "Telegram" service chat of any account already signed in.
+            for (other in PnVirtualAccount.allSessions()) {
+                if (other.me != null && other.me?.number != sess.loginNumber) serviceMessage(other, code)
+            }
             done(cb, ts, sentCode(code.length), null)
         }
     }
@@ -120,6 +124,7 @@ object PnStockLogin {
             }
             PnVirtualAccount.adopt(account, sess)
             PnCtx.with(sess) { sess.saveSessionFromResponse(res) }
+            serviceMessage(sess, "welcome")
             val me = sess.me
             val shown = if (me == null) "" else me.name.ifEmpty { "#" + me.number }
             val u = PnBridge.makeUser(me?.id ?: 0, shown, me?.username, me?.number ?: "")
@@ -127,6 +132,32 @@ object PnStockLogin {
             val auth = TLRPC.TL_auth_authorization()
             auth.user = u
             done(cb, ts, auth, null)
+        }
+    }
+
+    const val SERVICE_ID = 777000L
+
+    /** A message from the local verified "Telegram" service chat (code = login code, or "welcome"). */
+    fun serviceMessage(target: PnSession, code: String) {
+        try {
+            PnCtx.with(target) {
+                val me = PnClient.me ?: return@with
+                val ar = java.util.Locale.getDefault().language == "ar"
+                val text = if (code == "welcome") {
+                    if (ar) "مرحباً بك في الشبكة الخاصة. ستصلك رموز تسجيل الدخول هنا." else "Welcome to the private network. Your login codes arrive here."
+                } else if (ar) {
+                    "رمز الدخول: $code. لا تعطِ هذا الرمز لأي شخص!\nيمكن استخدام هذا الرمز لتسجيل الدخول إلى حسابك. لا نطلب منك الرمز لأي سبب آخر."
+                } else {
+                    "Login code: $code. Do not give this code to anyone, even if they say they are from Telegram!\nThis code can be used to log in to your account. We never ask it for anything else."
+                }
+                val svc = PnClient.PnUser(SERVICE_ID, "", "Telegram", null)
+                val id = 1_500_000_000L + (System.currentTimeMillis() / 1000) % 600_000_000L
+                val m = PnClient.PnMessage(id, SERVICE_ID, me.id, 0L, text, System.currentTimeMillis(), svc)
+                PnStore.saveUser(svc)
+                PnStore.saveMessage(m)
+                PnBridge.onIncoming(m)
+            }
+        } catch (_: Throwable) {
         }
     }
 
