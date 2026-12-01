@@ -1235,6 +1235,24 @@ val MEMORY_TRIM = BoolItem("memory_trim", true)
     @JvmField
     val CHAT_HEADS = BoolItem("chat_heads", false)
 
+    @JvmField
+    val ACCT_BACKUP_ALL = IntItem("acct_backup_all", 0)
+
+    @JvmField
+    val ACCT_BACKUP_PRIVATE = IntItem("acct_backup_private", 3)
+
+    @JvmField
+    val ACCT_BACKUP_GROUPS = IntItem("acct_backup_groups", 3)
+
+    @JvmField
+    val ACCT_BACKUP_CHANNELS = IntItem("acct_backup_channels", 3)
+
+    @JvmField
+    val ACCT_BACKUP_AUTO = BoolItem("acct_backup_auto", true)
+
+    @JvmField
+    val ACCT_BACKUP_MEDIA_LIMIT = IntItem("acct_backup_media_limit", 50)
+
     // entiny: unix seconds when bubbles were switched on; only messages newer than this get a bubble
     @JvmField
     val CHAT_HEADS_ENABLED_AT = IntItem("chat_heads_enabled_at", 0)

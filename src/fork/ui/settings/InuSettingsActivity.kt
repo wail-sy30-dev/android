@@ -80,6 +80,9 @@ class InuSettingsActivity : SettingsPageActivity() {
         items.add(UItem.asCustomShadow(createHeaderView()))
         items.add(UItem.asShadow(null))
 
+        items.add(mkSubPageButton(BUTTON_ACCT_BACKUP, R.drawable.entiny_profile_accounts, LocaleController.getString(R.string.InuAcctBackupTitle)))
+        items.add(UItem.asShadow(null))
+
         val whatsNewTitle = LocaleController.getString(R.string.InuWhatsNew)
         items.add(mkSubPageButton(BUTTON_WHATS_NEW, R.drawable.entiny_sparkles, SettingsBadge.title(whatsNewTitle, isNew = NewFeatureBadges.active)))
         items.add(UItem.asShadow(null))
@@ -129,6 +132,7 @@ class InuSettingsActivity : SettingsPageActivity() {
             CAT_ANNOYANCES -> presentFragment(SchemaPageActivity(Schemas.ANNOYANCES))
             CAT_SYSTEM -> presentFragment(SchemaPageActivity(Schemas.SYSTEM))
             BUTTON_WHATS_NEW -> presentFragment(WhatsNewActivity())
+            BUTTON_ACCT_BACKUP -> presentFragment(AccountBackupActivity())
             CAT_ABOUT -> presentFragment(AdditionalSettingsActivity())
             // #if PLUGINS
             BUTTON_PLUGINS -> presentFragment(PluginsActivity())
@@ -153,6 +157,7 @@ class InuSettingsActivity : SettingsPageActivity() {
         private val BUTTON_PLUGINS = InuUtils.generateId()
         private val CAT_ABOUT = InuUtils.generateId()
         private val BUTTON_WHATS_NEW = InuUtils.generateId()
+        private val BUTTON_ACCT_BACKUP = InuUtils.generateId()
 
         @JvmField
         val PAGE = SearchRegistry.Page(
@@ -164,6 +169,7 @@ class InuSettingsActivity : SettingsPageActivity() {
                 SearchRegistry.Entry("ai-settings-open", R.string.InuAiAndTranslator, BUTTON_AI),
                 SearchRegistry.Entry("plugins-open", R.string.InuPlugins, BUTTON_PLUGINS),
                 SearchRegistry.Entry("whats-new", R.string.InuWhatsNew, BUTTON_WHATS_NEW),
+                SearchRegistry.Entry("account-backup", R.string.InuAcctBackupTitle, BUTTON_ACCT_BACKUP),
             ),
         )
     }

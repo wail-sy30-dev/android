@@ -151,7 +151,7 @@
     <string name="InuAppIconDescBlush">Мягкий розовый, переходящий в жёлтый</string>
     <string name="InuAppIconDescConstellation">Звёзды, соединённые сигналом</string>
     <string name="InuAppIconDescCrimson">Кровавая луна над сумерками сакуры</string>
-    <string name="InuAppIconDescDefault">Классическая тарелка entinyGram</string>
+    <string name="InuAppIconDescDefault">Классическая тарелка aboOthmanGram</string>
     <string name="InuAppIconDescDish">Только тарелка, ничего лишнего</string>
     <string name="InuAppIconDescGold">Сплошное золотое покрытие</string>
     <string name="InuAppIconDescGoogle26">Глянцевый синий на мягком белом</string>
@@ -174,7 +174,7 @@
     <string name="InuAppIconInuTribute">Дань Inu</string>
     <string name="InuAppIconInverse">Инверсия</string>
     <string name="InuAppIconJungle">Джунгли</string>
-    <string name="InuAppIconLicenseConcept">Концепт иконки от **entinyGram**</string>
+    <string name="InuAppIconLicenseConcept">Концепт иконки от **aboOthmanGram**</string>
     <string name="InuAppIconLicenseInugram">Временная иконка, не стесняйтесь предложить лучше</string>
     <string name="InuAppIconLicenseTelegram">Иконка от **Telegram**. Все права защищены.</string>
     <string name="InuAppIconLunar">Лунная</string>
@@ -182,7 +182,7 @@
     <string name="InuAppIconMono">Моно</string>
     <string name="InuAppIconNothing">Nothing</string>
     <string name="InuAppIconNoxSky">Nox Sky</string>
-    <string name="InuAppIconOldEntinygram">Старый entinyGram</string>
+    <string name="InuAppIconOldEntinygram">Старый aboOthmanGram</string>
     <string name="InuAppIconOrbit">Орбита</string>
     <string name="InuAppIconOsu">osu!</string>
     <string name="InuAppIconRadar">Радар</string>
@@ -247,7 +247,7 @@
     <string name="InuAutoTranslateAll">Автоперевод во всех чатах</string>
     <string name="InuAutoTranslateAllInfo">Включает перевод чата по умолчанию везде; выключение в конкретном чате запоминается.</string>
     <string name="InuAutoUpdateCheck">Проверять обновления</string>
-    <string name="InuAutoUpdateCheckInfo">Периодически проверять канал entinyGram CI на наличие новых релизов и предлагать их загрузку.</string>
+    <string name="InuAutoUpdateCheckInfo">Периодически проверять канал aboOthmanGram CI на наличие новых релизов и предлагать их загрузку.</string>
     <string name="InuAvailableFonts">Доступные шрифты</string>
     <string name="InuAvatarCorners">Скругление аватарок</string>
     <string name="InuAvatarCornersLeft">Прямые</string>
@@ -273,7 +273,7 @@
     <string name="InuBackupImportSheetTitle">Вы уверены, что хотите применить эти настройки?</string>
     <string name="InuBackupImportSuccess">Импортировано настроек: %1$d</string>
     <string name="InuBackupReset">Сбросить настройки</string>
-    <string name="InuBackupResetConfirm">Все настройки entinyGram будут сброшены до значений по умолчанию. Ваши чаты, аккаунты и собственные настройки Telegram останутся неизменными.\n\nЭто действие нельзя отменить.</string>
+    <string name="InuBackupResetConfirm">Все настройки aboOthmanGram будут сброшены до значений по умолчанию. Ваши чаты, аккаунты и собственные настройки Telegram останутся неизменными.\n\nЭто действие нельзя отменить.</string>
     <string name="InuBackupResetNoChanges">Настройки уже имеют значения по умолчанию</string>
     <string name="InuBackupResetSuccess">Сброшено %1$d настроек</string>
     <string name="InuBackupSettings">Резервная копия и сброс</string>
@@ -480,7 +480,7 @@
     <string name="InuCloudSync">Синхронизация настроек</string>
     <string name="InuCloudSyncAccountInactive">Аккаунт больше не активен. Выберите другой, чтобы продолжить синхронизацию.</string>
     <string name="InuCloudSyncAuto">Автозагрузка</string>
-    <string name="InuCloudSyncDesc">Сохраняет настройки entinyGram в облако Telegram через [CloudStorage API](https://core.telegram.org/bots/webapps#cloudstorage) — ваши данные не попадают на наши серверы.</string>
+    <string name="InuCloudSyncDesc">Сохраняет настройки aboOthmanGram в облако Telegram через [CloudStorage API](https://core.telegram.org/bots/webapps#cloudstorage) — ваши данные не попадают на наши серверы.</string>
     <string name="InuCloudSyncedAt">последняя копия %1$s</string>
     <string name="InuCloudSyncFailed">Сбой синхронизации</string>
     <string name="InuCloudSyncing">Синхронизация…</string>
@@ -544,13 +544,13 @@
     <string name="InuCrashDescOom">Извиняемся. Логи краша не очень полезны при нехватке памяти — тут помогает хипдамп.</string>
     <string name="InuCrashDiscard">Отбросить</string>
     <string name="InuCrashNotifText">Нажмите для перезапуска</string>
-    <string name="InuCrashNotifTitle">Сбой entinyGram</string>
-    <string name="InuCrashOomEnableLogs">Включи режим отладки в настройках entinyGram > О приложении, чтобы создавать хипдамп при каждом будущем OOM.</string>
+    <string name="InuCrashNotifTitle">Сбой aboOthmanGram</string>
+    <string name="InuCrashOomEnableLogs">Включи режим отладки в настройках aboOthmanGram > О приложении, чтобы создавать хипдамп при каждом будущем OOM.</string>
     <string name="InuCrashPluginHooks">Во время краша работали хуки плагинов, причиной может быть один из них:</string>
     <string name="InuCrashShare">Поделиться логом</string>
     <string name="InuCrashShareHeapDump">Сохранить дамп кучи</string>
-    <string name="InuCrashTitle">В прошлый раз entinyGram завершился с ошибкой</string>
-    <string name="InuCrashTitleOom">entinyGram исчерпал память</string>
+    <string name="InuCrashTitle">В прошлый раз aboOthmanGram завершился с ошибкой</string>
+    <string name="InuCrashTitleOom">aboOthmanGram исчерпал память</string>
     <string name="InuCreateAsSupergroup">Создать как супергруппу</string>
     <string name="InuCreatedDate">Создан: %s</string>
     <string name="InuCustomizeMessages">Скрыть в сообщениях</string>
@@ -593,8 +593,8 @@
     <string name="InuDeleteSelectedProfilePhotosConfirm">Вы уверены, что хотите удалить %1$d выбранных фото?</string>
     <string name="InuDeselectAll">Снять выделение</string>
     <string name="InuDesignStyle">Стиль оформления</string>
-    <string name="InuDevBadge">Команда entinyGram</string>
-    <string name="InuDevBadgeInfo">Этот аккаунт подтверждён командой entinyGram.</string>
+    <string name="InuDevBadge">Команда aboOthmanGram</string>
+    <string name="InuDevBadgeInfo">Этот аккаунт подтверждён командой aboOthmanGram.</string>
     <string name="InuDeviceSection">Устройство</string>
     <string name="InuDeviceSpoof">Подмена устройства</string>
     <string name="InuDeviceSpoofApp">Версия приложения</string>
@@ -707,7 +707,7 @@
     <string name="InuDonateSectionCrypto">Крипто</string>
     <string name="InuDonateSectionOther">Другое</string>
     <string name="InuDonateSheetInfo">Нажми, чтобы скопировать или открыть. Только по желанию.</string>
-    <string name="InuDonateSheetTitle">Поддержать entinyGram</string>
+    <string name="InuDonateSheetTitle">Поддержать aboOthmanGram</string>
     <string name="InuDonateThanks">Спасибо, что ты здесь ❤️</string>
     <string name="InuDonateWebsite">Все способы на сайте</string>
     <string name="InuDontAutoplayWidgets">Не запускать виджеты автоматически</string>
@@ -945,7 +945,7 @@
     <string name="InuHideCollectibleStatus">Статус коллекционного эмодзи</string>
     <string name="InuHideCustomTheme">Отключить кастомную тему</string>
     <string name="InuHideCustomWallpaper">Скрыть обои</string>
-    <string name="InuHideDevBadges">Отключить бейджи entinyGram</string>
+    <string name="InuHideDevBadges">Отключить бейджи aboOthmanGram</string>
     <string name="InuHideDevBadgesInfo">Они ничего не означают, не дают преимуществ — просто благодарность от разработчика</string>
     <string name="InuSettingsWebLinks">Удобное копирование ссылок</string>
     <string name="InuSettingsWebLinksInfo">Копировать ссылки на настройки в виде https://t.me/entinySettings/…</string>
@@ -964,7 +964,7 @@
     <string name="InuHideGiveaways">Розыгрыши</string>
     <string name="InuHideGroupStickerPack">Подсказка эмодзи-пака группы</string>
     <string name="InuHideHashtagSuggestions">Подсказки хэштегов</string>
-    <string name="InuHideInugramSettings">Скрыть настройки entinyGram</string>
+    <string name="InuHideInugramSettings">Скрыть настройки aboOthmanGram</string>
     <string name="InuHideIvSummary">Краткий пересказ Instant View</string>
     <string name="InuHideJoinBar">«Подписаться» в каналах</string>
     <string name="InuHideJoinBarInfo">Подписаться можно в профиле канала</string>
@@ -974,7 +974,7 @@
     <string name="InuHideMessageSummary">Кнопка пересказа сообщения</string>
     <string name="InuHideMyPhoneNumber">Скрыть мой номер телефона</string>
     <string name="InuHideSystemAccount">Скрыть аккаунт в системе</string>
-    <string name="InuHideSystemAccountInfo">Убирает entinyGram из системного списка аккаунтов. Пока включено, контакты не синхронизируются с телефонной книгой.</string>
+    <string name="InuHideSystemAccountInfo">Убирает aboOthmanGram из системного списка аккаунтов. Пока включено, контакты не синхронизируются с телефонной книгой.</string>
     <string name="InuHidePaidReactionUpsell">Продвижение платных реакций</string>
     <string name="InuHidePinnedForever">Всегда в этом чате</string>
     <string name="InuHidePinnedTitle">Скрыть закреплённые сообщения</string>
@@ -1096,7 +1096,7 @@
     <string name="InuIosProfileMusicReactInfo">Иконка ноты становится полосками, которые двигаются в такт песне</string>
     <string name="InuIosProfileAvatarPulse">Пульсация аватарки</string>
     <string name="InuIosProfileAvatarPulseInfo">Маленькая аватарка мягко пульсирует в такт</string>
-    <string name="InuIosProfileMusicFooter">Реагирует только на песню, играющую в entinyGram, без доступа к микрофону. Если автовоспроизведение музыки профиля выключено, включите песню из плашки.</string>
+    <string name="InuIosProfileMusicFooter">Реагирует только на песню, играющую в aboOthmanGram, без доступа к микрофону. Если автовоспроизведение музыки профиля выключено, включите песню из плашки.</string>
     <string name="InuIosProfileTintedCards">Тонированная страница</string>
     <string name="InuIosProfileTintedCardsInfo">Карточки и фон страницы получают лёгкий оттенок цвета профиля. Действует для новых открытых профилей</string>
     <string name="InuIosProfileActions">Кнопки действий</string>
@@ -1226,10 +1226,10 @@
     <string name="InuMarketEmpty">Здесь пока пусто</string>
     <string name="InuMarketEmptySearch">Ничего не найдено</string>
     <string name="InuMarketFailed">Не удалось загрузить каталог</string>
-    <string name="InuMarketFeaturedTitle">От entinyGram</string>
+    <string name="InuMarketFeaturedTitle">От aboOthmanGram</string>
     <string name="InuMarketFilters">Фильтры</string>
     <string name="InuMarketGroupCommunity">Сообщество</string>
-    <string name="InuMarketGroupOfficial">entinyGram</string>
+    <string name="InuMarketGroupOfficial">aboOthmanGram</string>
     <string name="InuMarketInstalled">Установленные</string>
     <string name="InuMarketLoading">Загружаю каталог…</string>
     <string name="InuMarketNoInstalled">Пока нет установленных плагинов</string>
@@ -1242,7 +1242,7 @@
     <string name="InuMarketShow">Показать</string>
     <string name="InuMarketSortDefault">По умолчанию</string>
     <string name="InuMarketSortInstalled">Сначала установленные</string>
-    <string name="InuMarketSourceOfficial">entinyGram</string>
+    <string name="InuMarketSourceOfficial">aboOthmanGram</string>
     <string name="InuMarketTagAi">Перевод и ИИ</string>
     <string name="InuMarketTagAiAbout">перевод и LLM-помощники</string>
     <string name="InuMarketTagCalls">Звонки</string>
@@ -1470,7 +1470,7 @@
     <string name="InuNoProfilePhotos">Фотографии профиля не найдены</string>
     <string name="InuNothingToTranslate">Нет сообщений для перевода.</string>
     <string name="InuNotificationIcon">Иконка уведомления</string>
-    <string name="InuNotificationIconInugram">entinyGram</string>
+    <string name="InuNotificationIconInugram">aboOthmanGram</string>
     <string name="InuNotificationIconOldEntinygram">Старый</string>
     <string name="InuNotificationIconTelegram">Telegram</string>
     <string name="InuNotifyBellInMenu">Перенести колокольчик в меню чата</string>
@@ -1493,7 +1493,7 @@
     <string name="InuParanoiaCount">%1$d чатов</string>
     <string name="InuParanoiaDisableNotifications">Отключить уведомления</string>
     <string name="InuParanoiaDisguise">Маскировка под Telegram</string>
-    <string name="InuParanoiaDisguiseInfo">Меняются только иконка и имя в лаунчере; в уведомлениях по-прежнему отображается «entinyGram».</string>
+    <string name="InuParanoiaDisguiseInfo">Меняются только иконка и имя в лаунчере; в уведомлениях по-прежнему отображается «aboOthmanGram».</string>
     <string name="InuParanoiaEnable">Войти в режим паранойи</string>
     <string name="InuParanoiaEnableConfirm">Войти в режим паранойи и перезапустить? Этот пункт исчезнет — вернуться можно только введя код выхода в поиске по чатам или переустановив приложение!</string>
     <string name="InuParanoiaExit">Выйти из режима паранойи</string>
@@ -1538,7 +1538,7 @@
     <string name="InuPasscodeRemove">Удалить код-пароль</string>
     <string name="InuPasscodeRemoveConfirm">Удалить код-пароль для этого аккаунта?</string>
     <string name="InuPasscodeSet">Установить код-пароль</string>
-    <string name="InuPasscodeShowInSettings">Показывать в настройках entinyGram</string>
+    <string name="InuPasscodeShowInSettings">Показывать в настройках aboOthmanGram</string>
     <string name="InuPasscodeShowInSettingsInfo">Когда выключено, эту страницу можно открыть **только** по ссылке ниже. Сохраните её сейчас — после создания она не меняется.</string>
     <string name="InuPasscodeStateHidden">Скрыт</string>
     <string name="InuPasscodeStateNone">Не настроен</string>
@@ -1750,7 +1750,7 @@
     <string name="InuPluginsEnableEngine">Включить плагины</string>
     <string name="InuPluginsEnableEngineInfo">Запускать установленные плагины при старте</string>
     <string name="InuPluginsEngineDisabled">Плагины сейчас отключены\n\nВключите их в настройках, чтобы установить этот плагин</string>
-    <string name="InuPluginsErrorApiVersion">Нужна более новая версия entinyGram (API плагинов %1$d, в приложении %2$d)</string>
+    <string name="InuPluginsErrorApiVersion">Нужна более новая версия aboOthmanGram (API плагинов %1$d, в приложении %2$d)</string>
     <string name="InuPluginsErrorBadAssets">Некорректные встроенные файлы (%1$s)</string>
     <string name="InuPluginsErrorBadGrant">Запрошены некорректные разрешения (%1$s)</string>
     <string name="InuPluginsErrorNoManifest">Некорректный плагин (нет заголовка метаданных)</string>
@@ -2107,8 +2107,8 @@
     <string name="InuSendWithoutViaConfirm">Отправить этот результат как обычное сообщение (без «via»)?</string>
     <string name="InuSendWithoutViaRestrictedConfirm">Инлайн-боты в этом чате ограничены. Отправить результат как обычное сообщение?</string>
     <string name="InuSetReminder">Задать напоминание</string>
-    <string name="InuSettingNotFound">Эта настройка недоступна в этой версии entinyGram</string>
-    <string name="InuSettings">Настройки entinyGram</string>
+    <string name="InuSettingNotFound">Эта настройка недоступна в этой версии aboOthmanGram</string>
+    <string name="InuSettings">Настройки aboOthmanGram</string>
     <string name="InuSettingsInfo">сквозь землю и ветер я следую за тобой</string>
     <string name="InuSettingsShowAccounts">Показывать аккаунты в настройках</string>
     <string name="InuShorterSwipeGestures">Короткие свайпы</string>
@@ -2341,7 +2341,7 @@
     <string name="InuUserProfile">Профиль пользователя</string>
     <string name="InuUseSystemEmoji">Системные эмодзи</string>
     <string name="InuUseSystemEmojiInfo">Рисует эмодзи системным шрифтом вместо набора Telegram. Перезапустите приложение, чтобы применить везде.</string>
-    <string name="InuVersion">entinyGram %1$s (%2$s)</string>
+    <string name="InuVersion">aboOthmanGram %1$s (%2$s)</string>
     <string name="InuVersionBetaSuffix">(Бета)</string>
     <string name="InuViewOnceShowNormal">Показывать как обычное фото</string>
     <string name="InuVoiceMessages">Голосовые сообщения</string>

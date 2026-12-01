@@ -151,7 +151,7 @@
     <string name="InuAppIconDescBlush">صورتی ملایم که به زرد می‌رسد</string>
     <string name="InuAppIconDescConstellation">ستاره‌هایی که با سیگنال به هم وصل شده‌اند</string>
     <string name="InuAppIconDescCrimson">ماه خونین بر فراز غروب شکوفه‌های ساکورا</string>
-    <string name="InuAppIconDescDefault">بشقاب کلاسیک entinyGram</string>
+    <string name="InuAppIconDescDefault">بشقاب کلاسیک aboOthmanGram</string>
     <string name="InuAppIconDescDish">فقط بشقاب، بدون چیز دیگر</string>
     <string name="InuAppIconDescGold">روکش طلای خالص</string>
     <string name="InuAppIconDescGoogle26">آبی براق روی سفید ملایم</string>
@@ -174,7 +174,7 @@
     <string name="InuAppIconInuTribute">ادای احترام به Inu</string>
     <string name="InuAppIconInverse">معکوس</string>
     <string name="InuAppIconJungle">جنگل</string>
-    <string name="InuAppIconLicenseConcept">نماد مفهومی از **entinyGram**</string>
+    <string name="InuAppIconLicenseConcept">نماد مفهومی از **aboOthmanGram**</string>
     <string name="InuAppIconLicenseInugram">نماد موقت؛ برای ساخت نمادی بهتر آزادانه مشارکت کنید</string>
     <string name="InuAppIconLicenseTelegram">نماد از **Telegram**. همه حقوق محفوظ است.</string>
     <string name="InuAppIconLunar">ماه</string>
@@ -182,7 +182,7 @@
     <string name="InuAppIconMono">تک‌رنگ</string>
     <string name="InuAppIconNothing">Nothing</string>
     <string name="InuAppIconNoxSky">Nox Sky</string>
-    <string name="InuAppIconOldEntinygram">entinyGram قدیمی</string>
+    <string name="InuAppIconOldEntinygram">aboOthmanGram قدیمی</string>
     <string name="InuAppIconOrbit">مدار</string>
     <string name="InuAppIconOsu">osu!</string>
     <string name="InuAppIconRadar">رادار</string>
@@ -247,7 +247,7 @@
     <string name="InuAutoTranslateAll">ترجمه خودکار هر گفتگو</string>
     <string name="InuAutoTranslateAllInfo">ترجمه گفتگو به‌طور پیش‌فرض همه‌جا روشن شود؛ خاموش کردن برای هر گفتگو به‌خاطر سپرده می‌شود.</string>
     <string name="InuAutoUpdateCheck">بررسی به‌روزرسانی</string>
-    <string name="InuAutoUpdateCheckInfo">کانال CI برنامه entinyGram را به‌طور دوره‌ای برای نسخه‌های جدید بررسی می‌کند و دانلود را پیشنهاد می‌دهد.</string>
+    <string name="InuAutoUpdateCheckInfo">کانال CI برنامه aboOthmanGram را به‌طور دوره‌ای برای نسخه‌های جدید بررسی می‌کند و دانلود را پیشنهاد می‌دهد.</string>
     <string name="InuAvailableFonts">فونت‌های موجود</string>
     <string name="InuAvatarCorners">گوشه‌های آواتار</string>
     <string name="InuAvatarCornersLeft">تیز</string>
@@ -273,7 +273,7 @@
     <string name="InuBackupImportSheetTitle">مطمئن هستید که می‌خواهید این تنظیمات اعمال شوند؟</string>
     <string name="InuBackupImportSuccess">%1$d تنظیم وارد شد</string>
     <string name="InuBackupReset">بازنشانی تنظیمات</string>
-    <string name="InuBackupResetConfirm">همه تنظیمات entinyGram به مقادیر پیش‌فرض بازنشانی می‌شوند. گفتگوها، حساب‌ها و تنظیمات خود تلگرام دست‌نخورده می‌مانند.\n\nاین کار قابل بازگشت نیست.</string>
+    <string name="InuBackupResetConfirm">همه تنظیمات aboOthmanGram به مقادیر پیش‌فرض بازنشانی می‌شوند. گفتگوها، حساب‌ها و تنظیمات خود تلگرام دست‌نخورده می‌مانند.\n\nاین کار قابل بازگشت نیست.</string>
     <string name="InuBackupResetNoChanges">تنظیمات از قبل روی پیش‌فرض هستند</string>
     <string name="InuBackupResetSuccess">%1$d تنظیم بازنشانی شد</string>
     <string name="InuBackupSettings">پشتیبان‌گیری و بازنشانی</string>
@@ -480,7 +480,7 @@
     <string name="InuCloudSync">همگام‌سازی تنظیمات</string>
     <string name="InuCloudSyncAccountInactive">حساب دیگر وارد نیست. برای ادامه همگام‌سازی حساب دیگری انتخاب کنید.</string>
     <string name="InuCloudSyncAuto">بارگذاری خودکار</string>
-    <string name="InuCloudSyncDesc">تنظیمات entinyGram شما را از طریق [CloudStorage API](https://core.telegram.org/bots/webapps#cloudstorage) در ابر تلگرام پشتیبان‌گیری می‌کند — داده‌های شما هرگز از سرورهای ما عبور نمی‌کند.</string>
+    <string name="InuCloudSyncDesc">تنظیمات aboOthmanGram شما را از طریق [CloudStorage API](https://core.telegram.org/bots/webapps#cloudstorage) در ابر تلگرام پشتیبان‌گیری می‌کند — داده‌های شما هرگز از سرورهای ما عبور نمی‌کند.</string>
     <string name="InuCloudSyncedAt">آخرین پشتیبان %1$s</string>
     <string name="InuCloudSyncFailed">همگام‌سازی ناموفق بود</string>
     <string name="InuCloudSyncing">در حال همگام‌سازی…</string>
@@ -544,13 +544,13 @@
     <string name="InuCrashDescOom">متأسفیم. گزارش خرابی برای مشکلات تمام شدن حافظه چندان مفید نیست — آنچه کمک می‌کند تخلیه حافظه (heap dump) است.</string>
     <string name="InuCrashDiscard">رد کردن</string>
     <string name="InuCrashNotifText">برای راه‌اندازی مجدد ضربه بزنید</string>
-    <string name="InuCrashNotifTitle">entinyGram از کار افتاد</string>
-    <string name="InuCrashOomEnableLogs">حالت اشکال‌زدایی را در تنظیمات entinyGram > درباره فعال کنید تا در هر تمام شدن حافظه در آینده تخلیه حافظه ساخته شود.</string>
+    <string name="InuCrashNotifTitle">aboOthmanGram از کار افتاد</string>
+    <string name="InuCrashOomEnableLogs">حالت اشکال‌زدایی را در تنظیمات aboOthmanGram > درباره فعال کنید تا در هر تمام شدن حافظه در آینده تخلیه حافظه ساخته شود.</string>
     <string name="InuCrashPluginHooks">هوک‌های افزونه‌ها در اطراف خرابی اجرا شدند، یکی از این افزونه‌ها ممکن است علت باشد:</string>
     <string name="InuCrashShare">اشتراک‌گذاری گزارش خرابی</string>
     <string name="InuCrashShareHeapDump">ذخیره تخلیه حافظه</string>
-    <string name="InuCrashTitle">entinyGram دفعه قبل از کار افتاد</string>
-    <string name="InuCrashTitleOom">حافظه entinyGram تمام شد</string>
+    <string name="InuCrashTitle">aboOthmanGram دفعه قبل از کار افتاد</string>
+    <string name="InuCrashTitleOom">حافظه aboOthmanGram تمام شد</string>
     <string name="InuCreateAsSupergroup">ساخت به‌عنوان ابرگروه</string>
     <string name="InuCreatedDate">ایجاد: %s</string>
     <string name="InuCustomizeMessages">پیام‌ها</string>
@@ -593,8 +593,8 @@
     <string name="InuDeleteSelectedProfilePhotosConfirm">مطمئن هستید که می‌خواهید %1$d عکس نمایه انتخاب‌شده را حذف کنید؟</string>
     <string name="InuDeselectAll">لغو انتخاب همه</string>
     <string name="InuDesignStyle">سبک طراحی</string>
-    <string name="InuDevBadge">تیم entinyGram</string>
-    <string name="InuDevBadgeInfo">این حساب برای تیم entinyGram شناخته‌شده است.</string>
+    <string name="InuDevBadge">تیم aboOthmanGram</string>
+    <string name="InuDevBadgeInfo">این حساب برای تیم aboOthmanGram شناخته‌شده است.</string>
     <string name="InuDeviceSection">دستگاه</string>
     <string name="InuDeviceSpoof">جعل دستگاه</string>
     <string name="InuDeviceSpoofApp">نسخه برنامه</string>
@@ -707,7 +707,7 @@
     <string name="InuDonateSectionCrypto">رمزارز</string>
     <string name="InuDonateSectionOther">سایر</string>
     <string name="InuDonateSheetInfo">برای کپی یا باز کردن ضربه بزنید. کاملاً اختیاری.</string>
-    <string name="InuDonateSheetTitle">حمایت از entinyGram</string>
+    <string name="InuDonateSheetTitle">حمایت از aboOthmanGram</string>
     <string name="InuDonateThanks">ممنون که اینجایید ❤️</string>
     <string name="InuDonateWebsite">همه روش‌ها در وب‌سایت</string>
     <string name="InuDontAutoplayWidgets">پخش خودکار ابزارک‌ها غیرفعال شود</string>
@@ -941,7 +941,7 @@
     <string name="InuHideCollectibleStatus">پنهان کردن وضعیت کلکسیونی</string>
     <string name="InuHideCustomTheme">پنهان کردن تم سفارشی</string>
     <string name="InuHideCustomWallpaper">پنهان کردن تصویر زمینه سفارشی</string>
-    <string name="InuHideDevBadges">غیرفعال کردن نشان‌های entinyGram</string>
+    <string name="InuHideDevBadges">غیرفعال کردن نشان‌های aboOthmanGram</string>
     <string name="InuHideDevBadgesInfo">معنایی ندارند و هیچ برتری‌ای نمی‌دهند — فقط یک تشکر از طرف توسعه‌دهنده</string>
     <string name="InuSettingsWebLinks">کپی آسان پیوندها</string>
     <string name="InuSettingsWebLinksInfo">پیوند تنظیمات به شکل https://t.me/entinySettings/… کپی شود</string>
@@ -960,7 +960,7 @@
     <string name="InuHideGiveaways">پنهان کردن قرعه‌کشی‌ها</string>
     <string name="InuHideGroupStickerPack">پنهان کردن راهنمای بسته ایموجی گروه</string>
     <string name="InuHideHashtagSuggestions">پنهان کردن پیشنهاد هشتگ</string>
-    <string name="InuHideInugramSettings">پنهان کردن تنظیمات entinyGram</string>
+    <string name="InuHideInugramSettings">پنهان کردن تنظیمات aboOthmanGram</string>
     <string name="InuHideIvSummary">خلاصه Instant View</string>
     <string name="InuHideJoinBar">پنهان کردن نوار عضویت در کانال‌ها</string>
     <string name="InuHideJoinBarInfo">همچنان می‌توانید از پروفایل کانال عضو شوید</string>
@@ -970,7 +970,7 @@
     <string name="InuHideMessageSummary">دکمه خلاصه پیام</string>
     <string name="InuHideMyPhoneNumber">پنهان کردن شماره تلفن من</string>
     <string name="InuHideSystemAccount">پنهان کردن حساب در سیستم</string>
-    <string name="InuHideSystemAccountInfo">entinyGram را از فهرست حساب‌های سیستم حذف می‌کند. تا زمانی که روشن است، مخاطبین با دفترچه تلفن همگام‌سازی نمی‌شوند.</string>
+    <string name="InuHideSystemAccountInfo">aboOthmanGram را از فهرست حساب‌های سیستم حذف می‌کند. تا زمانی که روشن است، مخاطبین با دفترچه تلفن همگام‌سازی نمی‌شوند.</string>
     <string name="InuHidePaidReactionUpsell">پنهان کردن تبلیغ واکنش پولی</string>
     <string name="InuHidePinnedForever">همیشه در این گفتگو</string>
     <string name="InuHidePinnedTitle">پنهان کردن پیام‌های سنجاق‌شده</string>
@@ -1090,7 +1090,7 @@
     <string name="InuIosProfileMusicReactInfo">آیکون نت به میله‌هایی تبدیل می‌شود که با آهنگ حرکت می‌کنند</string>
     <string name="InuIosProfileAvatarPulse">تپش آواتار</string>
     <string name="InuIosProfileAvatarPulseInfo">آواتار کوچک با ریتم به‌آرامی می‌تپد</string>
-    <string name="InuIosProfileMusicFooter">فقط به آهنگی که در entinyGram پخش می‌شود واکنش نشان می‌دهد و به میکروفون دسترسی ندارد. اگر پخش خودکار خاموش است، آهنگ را از نوار شروع کنید.</string>
+    <string name="InuIosProfileMusicFooter">فقط به آهنگی که در aboOthmanGram پخش می‌شود واکنش نشان می‌دهد و به میکروفون دسترسی ندارد. اگر پخش خودکار خاموش است، آهنگ را از نوار شروع کنید.</string>
     <string name="InuIosProfileTintedCards">صفحه رنگی</string>
     <string name="InuIosProfileTintedCardsInfo">کارت‌ها و پس‌زمینه صفحه ته‌رنگ ملایمی از رنگ پروفایل می‌گیرند. برای پروفایل‌های تازه باز شده اعمال می‌شود</string>
     <string name="InuIosProfileActions">دکمه‌های عملیات</string>
@@ -1220,10 +1220,10 @@
     <string name="InuMarketEmpty">هنوز چیزی اینجا نیست</string>
     <string name="InuMarketEmptySearch">افزونه‌ای پیدا نشد</string>
     <string name="InuMarketFailed">بارگیری فهرست ممکن نشد</string>
-    <string name="InuMarketFeaturedTitle">از entinyGram</string>
+    <string name="InuMarketFeaturedTitle">از aboOthmanGram</string>
     <string name="InuMarketFilters">فیلترها</string>
     <string name="InuMarketGroupCommunity">انجمن</string>
-    <string name="InuMarketGroupOfficial">entinyGram</string>
+    <string name="InuMarketGroupOfficial">aboOthmanGram</string>
     <string name="InuMarketInstalled">نصب‌شده</string>
     <string name="InuMarketLoading">در حال بارگیری فهرست…</string>
     <string name="InuMarketNoInstalled">هنوز افزونه‌ای نصب نشده است</string>
@@ -1236,7 +1236,7 @@
     <string name="InuMarketShow">نمایش</string>
     <string name="InuMarketSortDefault">پیش‌فرض</string>
     <string name="InuMarketSortInstalled">نصب‌شده‌ها در ابتدا</string>
-    <string name="InuMarketSourceOfficial">entinyGram</string>
+    <string name="InuMarketSourceOfficial">aboOthmanGram</string>
     <string name="InuMarketTagAi">زبان و هوش مصنوعی</string>
     <string name="InuMarketTagAiAbout">ترجمه و دستیارهای مدل زبانی</string>
     <string name="InuMarketTagCalls">تماس‌ها</string>
@@ -1468,7 +1468,7 @@
     <string name="InuNoProfilePhotos">عکس نمایه‌ای پیدا نشد</string>
     <string name="InuNothingToTranslate">پیام قابل‌ترجمه‌ای انتخاب نشده است.</string>
     <string name="InuNotificationIcon">نماد اعلان</string>
-    <string name="InuNotificationIconInugram">entinyGram</string>
+    <string name="InuNotificationIconInugram">aboOthmanGram</string>
     <string name="InuNotificationIconOldEntinygram">قدیمی</string>
     <string name="InuNotificationIconTelegram">Telegram</string>
     <string name="InuNotifyBellInMenu">انتقال زنگ به منوی گفتگو</string>
@@ -1491,7 +1491,7 @@
     <string name="InuParanoiaCount">%1$d گفتگو</string>
     <string name="InuParanoiaDisableNotifications">غیرفعال کردن اعلان‌ها</string>
     <string name="InuParanoiaDisguise">پنهان شدن در هیأت Telegram</string>
-    <string name="InuParanoiaDisguiseInfo">فقط نماد و نام برنامه در لانچر تغییر می‌کند؛ اعلان‌ها همچنان «entinyGram» می‌گویند.</string>
+    <string name="InuParanoiaDisguiseInfo">فقط نماد و نام برنامه در لانچر تغییر می‌کند؛ اعلان‌ها همچنان «aboOthmanGram» می‌گویند.</string>
     <string name="InuParanoiaEnable">ورود به حالت پارانویا</string>
     <string name="InuParanoiaEnableConfirm">وارد حالت پارانویا شده و راه‌اندازی مجدد شود؟ این گزینه ناپدید می‌شود — تنها راه بازگشت تایپ کد خروج در جستجوی گفتگو یا نصب مجدد برنامه است!</string>
     <string name="InuParanoiaExit">خروج از حالت پارانویا</string>
@@ -1536,7 +1536,7 @@
     <string name="InuPasscodeRemove">حذف رمز قفل</string>
     <string name="InuPasscodeRemoveConfirm">رمز قفل این حساب حذف شود؟</string>
     <string name="InuPasscodeSet">تنظیم رمز قفل</string>
-    <string name="InuPasscodeShowInSettings">نمایش در تنظیمات entinyGram</string>
+    <string name="InuPasscodeShowInSettings">نمایش در تنظیمات aboOthmanGram</string>
     <string name="InuPasscodeShowInSettingsInfo">وقتی خاموش است، این صفحه فقط از طریق پیوند زیر باز می‌شود — همین حالا آن را ذخیره کنید.</string>
     <string name="InuPasscodeStateHidden">پنهان</string>
     <string name="InuPasscodeStateNone">تنظیم نشده</string>
@@ -1738,7 +1738,7 @@
     <string name="InuPluginsEnableEngine">فعال‌سازی افزونه‌ها</string>
     <string name="InuPluginsEnableEngineInfo">اجرای افزونه‌های نصب‌شده هنگام راه‌اندازی</string>
     <string name="InuPluginsEngineDisabled">افزونه‌ها در حال حاضر غیرفعال‌اند\n\nبرای نصب این افزونه آن‌ها را در تنظیمات فعال کنید</string>
-    <string name="InuPluginsErrorApiVersion">به entinyGram جدیدتری نیاز دارد (API افزونه %1$d، این برنامه %2$d)</string>
+    <string name="InuPluginsErrorApiVersion">به aboOthmanGram جدیدتری نیاز دارد (API افزونه %1$d، این برنامه %2$d)</string>
     <string name="InuPluginsErrorBadAssets">فایل‌های همراه نامعتبر (%1$s)</string>
     <string name="InuPluginsErrorBadGrant">مجوزهای نامعتبر درخواست شده (%1$s)</string>
     <string name="InuPluginsErrorNoManifest">افزونهٔ معتبر نیست (سرصفحهٔ فراداده وجود ندارد)</string>
@@ -2101,8 +2101,8 @@
     <string name="InuSendWithoutViaConfirm">این نتیجه به‌صورت پیام معمولی (بدون «از طریق») ارسال شود؟</string>
     <string name="InuSendWithoutViaRestrictedConfirm">ربات‌های درون‌خطی در این گفتگو محدود شده‌اند. این نتیجه به‌صورت پیام معمولی ارسال شود؟</string>
     <string name="InuSetReminder">تنظیم یادآور</string>
-    <string name="InuSettingNotFound">این تنظیم در این نسخه از entinyGram موجود نیست</string>
-    <string name="InuSettings">تنظیمات entinyGram</string>
+    <string name="InuSettingNotFound">این تنظیم در این نسخه از aboOthmanGram موجود نیست</string>
+    <string name="InuSettings">تنظیمات aboOthmanGram</string>
     <string name="InuSettingsInfo">از میان خاک و باد، دنبال تو می‌آیم</string>
     <string name="InuSettingsShowAccounts">نمایش حساب‌ها در تنظیمات</string>
     <string name="InuShorterSwipeGestures">حرکت‌های کشیدن کوتاه‌تر</string>
@@ -2335,7 +2335,7 @@
     <string name="InuUserProfile">نمایه کاربر</string>
     <string name="InuUseSystemEmoji">استفاده از ایموجی سیستم</string>
     <string name="InuUseSystemEmojiInfo">ایموجی‌ها را به‌جای مجموعه تلگرام با فونت سیستم می‌کشد. برای اعمال در همه جا برنامه را دوباره راه‌اندازی کنید.</string>
-    <string name="InuVersion">entinyGram %1$s (%2$s)</string>
+    <string name="InuVersion">aboOthmanGram %1$s (%2$s)</string>
     <string name="InuVersionBetaSuffix">(آزمایشی)</string>
     <string name="InuViewOnceShowNormal">به‌جای پشت سر گذاشتن آشکارسازی یک‌باره، به‌صورت عکس معمولی نشان بده</string>
     <string name="InuVoiceMessages">پیام‌های صوتی</string>

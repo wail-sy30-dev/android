@@ -152,7 +152,7 @@
     <string name="InuAppIconDescBlush">Soft pink fading to yellow</string>
     <string name="InuAppIconDescConstellation">Stars linked by signal</string>
     <string name="InuAppIconDescCrimson">A blood moon over a sakura dusk</string>
-    <string name="InuAppIconDescDefault">The classic entinyGram dish</string>
+    <string name="InuAppIconDescDefault">The classic aboOthmanGram dish</string>
     <string name="InuAppIconDescDish">Just the dish, nothing else</string>
     <string name="InuAppIconDescGold">Solid gold plating</string>
     <string name="InuAppIconDescGoogle26">Glossy blue on soft white</string>
@@ -175,7 +175,7 @@
     <string name="InuAppIconInuTribute">Inu tribute</string>
     <string name="InuAppIconInverse">Inverse</string>
     <string name="InuAppIconJungle">Jungle</string>
-    <string name="InuAppIconLicenseConcept">Concept icon by **entinyGram**</string>
+    <string name="InuAppIconLicenseConcept">Concept icon by **aboOthmanGram**</string>
     <string name="InuAppIconLicenseInugram">Placeholder icon, feel free to contribute a better one</string>
     <string name="InuAppIconLicenseTelegram">Icon by **Telegram**. All rights reserved.</string>
     <string name="InuAppIconLunar">Lunar</string>
@@ -183,7 +183,7 @@
     <string name="InuAppIconMono">Mono</string>
     <string name="InuAppIconNothing">Nothing</string>
     <string name="InuAppIconNoxSky">Nox Sky</string>
-    <string name="InuAppIconOldEntinygram">Old entinyGram</string>
+    <string name="InuAppIconOldEntinygram">Old aboOthmanGram</string>
     <string name="InuAppIconOrbit">Orbit</string>
     <string name="InuAppIconOsu">osu!</string>
     <string name="InuAppIconRadar">Radar</string>
@@ -248,7 +248,7 @@
     <string name="InuAutoTranslateAll">Auto-translate every chat</string>
     <string name="InuAutoTranslateAllInfo">Turn chat translation on everywhere by default; per-chat off is remembered.</string>
     <string name="InuAutoUpdateCheck">Check for updates</string>
-    <string name="InuAutoUpdateCheckInfo">Periodically check the entinyGram CI channel for new releases and offer to download them.</string>
+    <string name="InuAutoUpdateCheckInfo">Periodically check the aboOthmanGram CI channel for new releases and offer to download them.</string>
     <string name="InuAvailableFonts">Available fonts</string>
     <string name="InuAvatarCorners">Avatar corners</string>
     <string name="InuAvatarCornersLeft">Sharp</string>
@@ -274,7 +274,7 @@
     <string name="InuBackupImportSheetTitle">Are you sure you want to apply these settings?</string>
     <string name="InuBackupImportSuccess">Imported %1$d settings</string>
     <string name="InuBackupReset">Reset settings</string>
-    <string name="InuBackupResetConfirm">All entinyGram settings will be reset to their default values. Your chats, accounts, and Telegram\'s own settings stay the same.\n\nThis cannot be undone.</string>
+    <string name="InuBackupResetConfirm">All aboOthmanGram settings will be reset to their default values. Your chats, accounts, and Telegram\'s own settings stay the same.\n\nThis cannot be undone.</string>
     <string name="InuBackupResetNoChanges">Settings are already at their defaults</string>
     <string name="InuBackupResetSuccess">Reset %1$d settings</string>
     <string name="InuBackupSettings">Backup &amp; reset</string>
@@ -435,7 +435,7 @@
     <string name="InuMessageTimeSize">Time and counters size</string>
     <string name="InuMessageTimeSizeInfo">Size of the time, views and forwards in message bubbles. Applies when a chat is opened again.</string>
     <string name="InuChatList">Chat list</string>
-    <string name="InuChatMenuEntinyGram" translatable="false">entinyGram</string>
+    <string name="InuChatMenuEntinyGram" translatable="false">aboOthmanGram</string>
     <string name="InuChatMenuItems">Items</string>
     <string name="InuChatMenuOrder">Chat menu</string>
     <string name="InuChatMenuOrderInfo">Reorder or hide chat three-dots menu items. Drag to move, toggle to hide.</string>
@@ -483,7 +483,7 @@
     <string name="InuCloudSync">Sync settings</string>
     <string name="InuCloudSyncAccountInactive">Account no longer signed in. Pick another to resume sync.</string>
     <string name="InuCloudSyncAuto">Auto-upload</string>
-    <string name="InuCloudSyncDesc">Backs up your entinyGram settings to Telegram cloud via [CloudStorage API](https://core.telegram.org/bots/webapps#cloudstorage) — your data never touches our servers.</string>
+    <string name="InuCloudSyncDesc">Backs up your aboOthmanGram settings to Telegram cloud via [CloudStorage API](https://core.telegram.org/bots/webapps#cloudstorage) — your data never touches our servers.</string>
     <string name="InuCloudSyncedAt">last backup %1$s</string>
     <string name="InuCloudSyncFailed">Sync failed</string>
     <string name="InuCloudSyncing">Syncing…</string>
@@ -547,13 +547,13 @@
     <string name="InuCrashDescOom">Sorry about that. Crash logs aren\'t very useful for out-of-memory issues — a heap dump is what helps.</string>
     <string name="InuCrashDiscard">Discard</string>
     <string name="InuCrashNotifText">Tap to restart</string>
-    <string name="InuCrashNotifTitle">entinyGram crashed</string>
-    <string name="InuCrashOomEnableLogs">Enable debug mode in entinyGram Settings > About to create a heap dump on every future OOM.</string>
+    <string name="InuCrashNotifTitle">aboOthmanGram crashed</string>
+    <string name="InuCrashOomEnableLogs">Enable debug mode in aboOthmanGram Settings > About to create a heap dump on every future OOM.</string>
     <string name="InuCrashPluginHooks">Plugin hooks ran around the crash, one of these plugins may be the cause:</string>
     <string name="InuCrashShare">Share crash log</string>
     <string name="InuCrashShareHeapDump">Save heap dump</string>
-    <string name="InuCrashTitle">entinyGram crashed last time</string>
-    <string name="InuCrashTitleOom">entinyGram ran out of memory</string>
+    <string name="InuCrashTitle">aboOthmanGram crashed last time</string>
+    <string name="InuCrashTitleOom">aboOthmanGram ran out of memory</string>
     <string name="InuCreateAsSupergroup">Create as supergroup</string>
     <string name="InuCreatedDate">Created: %s</string>
     <string name="InuCustomizeMessages">Hide in messages</string>
@@ -596,8 +596,8 @@
     <string name="InuDeleteSelectedProfilePhotosConfirm">Are you sure you want to delete %1$d selected profile photos?</string>
     <string name="InuDeselectAll">Deselect all</string>
     <string name="InuDesignStyle">Design style</string>
-    <string name="InuDevBadge">entinyGram team</string>
-    <string name="InuDevBadgeInfo">This account is recognized by the entinyGram team.</string>
+    <string name="InuDevBadge">aboOthmanGram team</string>
+    <string name="InuDevBadgeInfo">This account is recognized by the aboOthmanGram team.</string>
     <string name="InuDeviceSection">Device</string>
     <string name="InuDeviceSpoof">Device spoof</string>
     <string name="InuDeviceSpoofApp">App version</string>
@@ -711,7 +711,7 @@
     <string name="InuDonateSectionCrypto">Crypto</string>
     <string name="InuDonateSectionOther">Other</string>
     <string name="InuDonateSheetInfo">Tap to copy or open. Completely optional.</string>
-    <string name="InuDonateSheetTitle">Support entinyGram</string>
+    <string name="InuDonateSheetTitle">Support aboOthmanGram</string>
     <string name="InuDonateThanks">Thank you for being here ❤️</string>
     <string name="InuDonateWebsite">All methods on the website</string>
     <string name="InuDontAutoplayWidgets">Don\'t autoplay widgets</string>
@@ -951,7 +951,7 @@
     <string name="InuHideCollectibleStatus">Collectible status</string>
     <string name="InuHideCustomTheme">Hide custom theme</string>
     <string name="InuHideCustomWallpaper">Hide custom wallpaper</string>
-    <string name="InuHideDevBadges">Disable entinyGram badges</string>
+    <string name="InuHideDevBadges">Disable aboOthmanGram badges</string>
     <string name="InuHideDevBadgesInfo">They don\'t mean anything, don\'t give any advantage — just a thank-you from the developer</string>
     <string name="InuSettingsWebLinks">Convenient link copying</string>
     <string name="InuSettingsWebLinksInfo">Copy links to settings as https://t.me/entinySettings/…</string>
@@ -970,7 +970,7 @@
     <string name="InuHideGiveaways">Giveaways</string>
     <string name="InuHideGroupStickerPack">Group emoji pack hint</string>
     <string name="InuHideHashtagSuggestions">Hashtag suggestions</string>
-    <string name="InuHideInugramSettings">Hide entinyGram settings</string>
+    <string name="InuHideInugramSettings">Hide aboOthmanGram settings</string>
     <string name="InuHideIvSummary">Instant View summary</string>
     <string name="InuHideJoinBar">Join bar in channels</string>
     <string name="InuHideJoinBarInfo">You can still join from the channel profile</string>
@@ -980,7 +980,7 @@
     <string name="InuHideMessageSummary">Message summary button</string>
     <string name="InuHideMyPhoneNumber">Hide my phone number</string>
     <string name="InuHideSystemAccount">Hide account in system</string>
-    <string name="InuHideSystemAccountInfo">Removes entinyGram from the system Accounts list. Contacts are not synced to the phone book while this is on.</string>
+    <string name="InuHideSystemAccountInfo">Removes aboOthmanGram from the system Accounts list. Contacts are not synced to the phone book while this is on.</string>
     <string name="InuHidePaidReactionUpsell">Paid reaction upsell</string>
     <string name="InuHidePinnedForever">Always in this chat</string>
     <string name="InuHidePinnedTitle">Hide pinned messages</string>
@@ -1100,7 +1100,7 @@
     <string name="InuIosProfileMusicReactInfo">The note icon turns into bars that move with the song</string>
     <string name="InuIosProfileAvatarPulse">Avatar pulse</string>
     <string name="InuIosProfileAvatarPulseInfo">The small avatar gently pulses to the beat</string>
-    <string name="InuIosProfileMusicFooter">Reacts only to the song playing in entinyGram, no microphone access. With profile music autoplay off, start the song from the pill.</string>
+    <string name="InuIosProfileMusicFooter">Reacts only to the song playing in aboOthmanGram, no microphone access. With profile music autoplay off, start the song from the pill.</string>
     <string name="InuIosProfileTintedCards">Tinted page</string>
     <string name="InuIosProfileTintedCardsInfo">Cards and page background take a soft tint of the profile color. Applies to newly opened profiles</string>
     <string name="InuIosProfileActions">Action buttons</string>
@@ -1230,10 +1230,10 @@
     <string name="InuMarketEmpty">Nothing here yet</string>
     <string name="InuMarketEmptySearch">No plugin matches</string>
     <string name="InuMarketFailed">Could not load the catalog</string>
-    <string name="InuMarketFeaturedTitle">From entinyGram</string>
+    <string name="InuMarketFeaturedTitle">From aboOthmanGram</string>
     <string name="InuMarketFilters">Filters</string>
     <string name="InuMarketGroupCommunity">Community</string>
-    <string name="InuMarketGroupOfficial">entinyGram</string>
+    <string name="InuMarketGroupOfficial">aboOthmanGram</string>
     <string name="InuMarketInstalled">Installed</string>
     <string name="InuMarketLoading">Loading the catalog…</string>
     <string name="InuMarketNoInstalled">No plugins installed yet</string>
@@ -1246,7 +1246,7 @@
     <string name="InuMarketShow">Show</string>
     <string name="InuMarketSortDefault">Default</string>
     <string name="InuMarketSortInstalled">Installed first</string>
-    <string name="InuMarketSourceOfficial">entinyGram</string>
+    <string name="InuMarketSourceOfficial">aboOthmanGram</string>
     <string name="InuMarketTagAi">Language &amp; AI</string>
     <string name="InuMarketTagAiAbout">translation and LLM assistants</string>
     <string name="InuMarketTagCalls">Calls</string>
@@ -1472,7 +1472,7 @@
     <string name="InuNoProfilePhotos">No profile photos found</string>
     <string name="InuNothingToTranslate">No translatable messages selected.</string>
     <string name="InuNotificationIcon">Notification icon</string>
-    <string name="InuNotificationIconInugram">entinyGram</string>
+    <string name="InuNotificationIconInugram">aboOthmanGram</string>
     <string name="InuNotificationIconOldEntinygram">Old</string>
     <string name="InuNotificationIconTelegram">Telegram</string>
     <string name="InuNotifyBellInMenu">Move the bell to the chat menu</string>
@@ -1495,7 +1495,7 @@
     <string name="InuParanoiaCount">%1$d chats</string>
     <string name="InuParanoiaDisableNotifications">Disable notifications</string>
     <string name="InuParanoiaDisguise">Disguise as Telegram</string>
-    <string name="InuParanoiaDisguiseInfo">Only the launcher icon and name change; notifications still say \"entinyGram\".</string>
+    <string name="InuParanoiaDisguiseInfo">Only the launcher icon and name change; notifications still say \"aboOthmanGram\".</string>
     <string name="InuParanoiaEnable">Enter paranoia mode</string>
     <string name="InuParanoiaEnableConfirm">Enter paranoia mode and restart? This entry will disappear — the only way back is typing the exit code in chat search, or reinstalling the app!</string>
     <string name="InuParanoiaExit">Exit paranoia mode</string>
@@ -1540,7 +1540,7 @@
     <string name="InuPasscodeRemove">Remove passcode</string>
     <string name="InuPasscodeRemoveConfirm">Remove the passcode for this account?</string>
     <string name="InuPasscodeSet">Set passcode</string>
-    <string name="InuPasscodeShowInSettings">Show in entinyGram settings</string>
+    <string name="InuPasscodeShowInSettings">Show in aboOthmanGram settings</string>
     <string name="InuPasscodeShowInSettingsInfo">When off, this page opens only via the link below — save it now.</string>
     <string name="InuPasscodeStateHidden">Hidden</string>
     <string name="InuPasscodeStateNone">Not configured</string>
@@ -1748,7 +1748,7 @@
     <string name="InuPluginsEnableEngine">Enable plugins</string>
     <string name="InuPluginsEnableEngineInfo">Run installed plugins on startup</string>
     <string name="InuPluginsEngineDisabled">Plugins are currently disabled\n\nEnable them in settings to install this plugin</string>
-    <string name="InuPluginsErrorApiVersion">Needs a newer entinyGram (plugin API %1$d, this app has %2$d)</string>
+    <string name="InuPluginsErrorApiVersion">Needs a newer aboOthmanGram (plugin API %1$d, this app has %2$d)</string>
     <string name="InuPluginsErrorBadAssets">Invalid bundled assets (%1$s)</string>
     <string name="InuPluginsErrorBadGrant">Invalid permissions requested (%1$s)</string>
     <string name="InuPluginsErrorNoManifest">Not a valid plugin (missing metadata header)</string>
@@ -2105,8 +2105,8 @@
     <string name="InuSendWithoutViaConfirm">Send this result as a regular message (without \"via\")?</string>
     <string name="InuSendWithoutViaRestrictedConfirm">Inline bots are restricted in this chat. Send this result as a regular message instead?</string>
     <string name="InuSetReminder">Set reminder</string>
-    <string name="InuSettingNotFound">This setting is not available in this version of entinyGram</string>
-    <string name="InuSettings">entinyGram Settings</string>
+    <string name="InuSettingNotFound">This setting is not available in this version of aboOthmanGram</string>
+    <string name="InuSettings">aboOthmanGram Settings</string>
     <string name="InuSettingsInfo">through the land and wind I follow you</string>
     <string name="InuSettingsShowAccounts">Show accounts in settings</string>
     <string name="InuShorterSwipeGestures">Shorter swipe gestures</string>
@@ -2339,7 +2339,7 @@
     <string name="InuUserProfile">User profile</string>
     <string name="InuUseSystemEmoji">Use system emoji</string>
     <string name="InuUseSystemEmojiInfo">Draws emoji with the system font instead of the Telegram set. Restart the app to apply it everywhere.</string>
-    <string name="InuVersion">entinyGram %1$s (%2$s)</string>
+    <string name="InuVersion">aboOthmanGram %1$s (%2$s)</string>
     <string name="InuVersionBetaSuffix">(Beta)</string>
     <string name="InuViewOnceShowNormal">Show as a regular photo</string>
     <string name="InuVoiceMessages">Voice messages</string>
@@ -2461,4 +2461,33 @@
     <string name="InuChatHeadsShowBadge">Show unread counter</string>
     <string name="InuChatHeadsCloseZone">Drag to X to remove</string>
     <string name="InuChatHeadsCloseZoneInfo">Show an X at the bottom while dragging. Drop the bubble on it to remove it.</string>
+    <string name="InuAcctBackupTitle">Account backup</string>
+    <string name="InuAcctBackupWhat">What to back up</string>
+    <string name="InuAcctBackupAll">Whole account</string>
+    <string name="InuAcctBackupAllInfo">When this is on, every chat is backed up with the content you choose here, and the three options below are ignored.</string>
+    <string name="InuAcctBackupPrivate">Private chats</string>
+    <string name="InuAcctBackupGroups">Groups</string>
+    <string name="InuAcctBackupChannels">Channels</string>
+    <string name="InuAcctContentOff">Off</string>
+    <string name="InuAcctContentMessages">Messages only</string>
+    <string name="InuAcctContentMedia">Media only</string>
+    <string name="InuAcctContentBoth">Messages and media</string>
+    <string name="InuAcctBackupOptions">Options</string>
+    <string name="InuAcctBackupAuto">Back up when the account signs out</string>
+    <string name="InuAcctBackupAutoInfo">Saves what is stored on this device when the account is logged out, deleted or its session ends, so you can still read it.</string>
+    <string name="InuAcctBackupMediaLimit">Largest media file to save</string>
+    <string name="InuAcctLimitNone">No limit</string>
+    <string name="InuAcctBackupNow">Back up now</string>
+    <string name="InuAcctBackupSaved">Saved backups (view only)</string>
+    <string name="InuAcctBackupNote">A backup holds only what is already stored on this device: messages that were loaded and media that was downloaded. Backups stay on the phone and are removed if the app is uninstalled.</string>
+    <string name="InuAcctBackupStarted">Backup started</string>
+    <string name="InuAcctBackupDone">Backup saved: %1$d chats, %2$d messages</string>
+    <string name="InuAcctBackupFailed">Backup failed</string>
+    <string name="InuAcctBackupEmpty">Nothing here yet</string>
+    <string name="InuAcctBackupCounts">%1$d chats, %2$d messages</string>
+    <string name="InuAcctBackupViewOnly">View only. You can read the messages and open saved media, but you cannot send or receive.</string>
+    <string name="InuAcctBackupDelete">Delete this backup</string>
+    <string name="InuAcctBackupDeleteConfirm">This backup and its saved media will be deleted from this device.</string>
+    <string name="InuAcctBackupTapOpen">tap to open</string>
+    <string name="InuAcctBackupMediaMissing">not saved</string>
 </resources>

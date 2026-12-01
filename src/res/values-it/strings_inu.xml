@@ -152,7 +152,7 @@
     <string name="InuAppIconDescBlush">Rosa tenue che sfuma nel giallo</string>
     <string name="InuAppIconDescConstellation">Stelle collegate dal segnale</string>
     <string name="InuAppIconDescCrimson">Una luna di sangue su un crepuscolo di sakura</string>
-    <string name="InuAppIconDescDefault">Il classico piatto di entinyGram</string>
+    <string name="InuAppIconDescDefault">Il classico piatto di aboOthmanGram</string>
     <string name="InuAppIconDescDish">Solo il piatto, nient\'altro</string>
     <string name="InuAppIconDescGold">Placcatura in oro massiccio</string>
     <string name="InuAppIconDescGoogle26">Blu lucido su bianco tenue</string>
@@ -175,7 +175,7 @@
     <string name="InuAppIconInuTribute">Omaggio a Inu</string>
     <string name="InuAppIconInverse">Inverso</string>
     <string name="InuAppIconJungle">Giungla</string>
-    <string name="InuAppIconLicenseConcept">Icona concettuale di **entinyGram**</string>
+    <string name="InuAppIconLicenseConcept">Icona concettuale di **aboOthmanGram**</string>
     <string name="InuAppIconLicenseInugram">Icona segnaposto, sentiti libero di proporne una migliore</string>
     <string name="InuAppIconLicenseTelegram">Icona di **Telegram**. Tutti i diritti riservati.</string>
     <string name="InuAppIconLunar">Lunare</string>
@@ -183,7 +183,7 @@
     <string name="InuAppIconMono">Mono</string>
     <string name="InuAppIconNothing">Nothing</string>
     <string name="InuAppIconNoxSky">Nox Sky</string>
-    <string name="InuAppIconOldEntinygram">entinyGram vecchio</string>
+    <string name="InuAppIconOldEntinygram">aboOthmanGram vecchio</string>
     <string name="InuAppIconOrbit">Orbita</string>
     <string name="InuAppIconOsu">osu!</string>
     <string name="InuAppIconRadar">Radar</string>
@@ -248,7 +248,7 @@
     <string name="InuAutoTranslateAll">Traduci automaticamente ogni chat</string>
     <string name="InuAutoTranslateAllInfo">Attiva la traduzione delle chat ovunque per impostazione predefinita; la disattivazione per singola chat viene ricordata.</string>
     <string name="InuAutoUpdateCheck">Controlla aggiornamenti</string>
-    <string name="InuAutoUpdateCheckInfo">Controlla periodicamente il canale CI di entinyGram per nuove versioni e propone di scaricarle.</string>
+    <string name="InuAutoUpdateCheckInfo">Controlla periodicamente il canale CI di aboOthmanGram per nuove versioni e propone di scaricarle.</string>
     <string name="InuAvailableFonts">Font disponibili</string>
     <string name="InuAvatarCorners">Angoli degli avatar</string>
     <string name="InuAvatarCornersLeft">Netti</string>
@@ -274,7 +274,7 @@
     <string name="InuBackupImportSheetTitle">Sei sicuro di voler applicare queste impostazioni?</string>
     <string name="InuBackupImportSuccess">Importate %1$d impostazioni</string>
     <string name="InuBackupReset">Reimposta impostazioni</string>
-    <string name="InuBackupResetConfirm">Tutte le impostazioni di entinyGram torneranno ai valori predefiniti. Le tue chat, gli account e le impostazioni di Telegram restano invariati.
+    <string name="InuBackupResetConfirm">Tutte le impostazioni di aboOthmanGram torneranno ai valori predefiniti. Le tue chat, gli account e le impostazioni di Telegram restano invariati.
 
 Questa azione non può essere annullata.</string>
     <string name="InuBackupResetNoChanges">Le impostazioni sono già ai valori predefiniti</string>
@@ -483,7 +483,7 @@ Questa azione non può essere annullata.</string>
     <string name="InuCloudSync">Sincronizza impostazioni</string>
     <string name="InuCloudSyncAccountInactive">L\'account non è più connesso. Scegline un altro per riprendere la sincronizzazione.</string>
     <string name="InuCloudSyncAuto">Caricamento automatico</string>
-    <string name="InuCloudSyncDesc">Salva una copia delle tue impostazioni di entinyGram nel cloud di Telegram tramite la [CloudStorage API](https://core.telegram.org/bots/webapps#cloudstorage): i tuoi dati non passano mai dai nostri server.</string>
+    <string name="InuCloudSyncDesc">Salva una copia delle tue impostazioni di aboOthmanGram nel cloud di Telegram tramite la [CloudStorage API](https://core.telegram.org/bots/webapps#cloudstorage): i tuoi dati non passano mai dai nostri server.</string>
     <string name="InuCloudSyncedAt">ultimo backup: %1$s</string>
     <string name="InuCloudSyncFailed">Sincronizzazione non riuscita</string>
     <string name="InuCloudSyncing">Sincronizzazione…</string>
@@ -547,13 +547,13 @@ Questa azione non può essere annullata.</string>
     <string name="InuCrashDescOom">Ci dispiace. I log dei crash non sono molto utili per i problemi di memoria esaurita: serve un heap dump.</string>
     <string name="InuCrashDiscard">Scarta</string>
     <string name="InuCrashNotifText">Tocca per riavviare</string>
-    <string name="InuCrashNotifTitle">entinyGram si è chiuso</string>
-    <string name="InuCrashOomEnableLogs">Attiva la modalità debug in Impostazioni entinyGram &gt; Info per creare un heap dump a ogni futuro OOM.</string>
+    <string name="InuCrashNotifTitle">aboOthmanGram si è chiuso</string>
+    <string name="InuCrashOomEnableLogs">Attiva la modalità debug in Impostazioni aboOthmanGram &gt; Info per creare un heap dump a ogni futuro OOM.</string>
     <string name="InuCrashPluginHooks">Gli hook dei plugin erano attivi attorno al crash, la causa può essere uno di questi plugin:</string>
     <string name="InuCrashShare">Condividi il log del crash</string>
     <string name="InuCrashShareHeapDump">Salva heap dump</string>
-    <string name="InuCrashTitle">entinyGram si è chiuso l\'ultima volta</string>
-    <string name="InuCrashTitleOom">entinyGram ha esaurito la memoria</string>
+    <string name="InuCrashTitle">aboOthmanGram si è chiuso l\'ultima volta</string>
+    <string name="InuCrashTitleOom">aboOthmanGram ha esaurito la memoria</string>
     <string name="InuCreateAsSupergroup">Crea come supergruppo</string>
     <string name="InuCreatedDate">Creato: %s</string>
     <string name="InuCustomizeMessages">Messaggi</string>
@@ -596,8 +596,8 @@ Questa azione non può essere annullata.</string>
     <string name="InuDeleteSelectedProfilePhotosConfirm">Sei sicuro di voler eliminare le %1$d foto del profilo selezionate?</string>
     <string name="InuDeselectAll">Deseleziona tutto</string>
     <string name="InuDesignStyle">Stile di design</string>
-    <string name="InuDevBadge">Team di entinyGram</string>
-    <string name="InuDevBadgeInfo">Questo account è riconosciuto dal team di entinyGram.</string>
+    <string name="InuDevBadge">Team di aboOthmanGram</string>
+    <string name="InuDevBadgeInfo">Questo account è riconosciuto dal team di aboOthmanGram.</string>
     <string name="InuDeviceSection">Dispositivo</string>
     <string name="InuDeviceSpoof">Spoofing del dispositivo</string>
     <string name="InuDeviceSpoofApp">Versione dell\'app</string>
@@ -720,7 +720,7 @@ Sistema: %6$s
     <string name="InuDonateSectionCrypto">Cripto</string>
     <string name="InuDonateSectionOther">Altro</string>
     <string name="InuDonateSheetInfo">Tocca per copiare o aprire. Completamente facoltativo.</string>
-    <string name="InuDonateSheetTitle">Sostieni entinyGram</string>
+    <string name="InuDonateSheetTitle">Sostieni aboOthmanGram</string>
     <string name="InuDonateThanks">Grazie per essere qui ❤️</string>
     <string name="InuDonateWebsite">Tutti i metodi sul sito web</string>
     <string name="InuDontAutoplayWidgets">Non riprodurre automaticamente i widget</string>
@@ -955,7 +955,7 @@ Tocca per personalizzare…</string>
     <string name="InuHideCollectibleStatus">Nascondi lo stato da collezione</string>
     <string name="InuHideCustomTheme">Nascondi il tema personalizzato</string>
     <string name="InuHideCustomWallpaper">Nascondi lo sfondo personalizzato</string>
-    <string name="InuHideDevBadges">Disattiva i badge di entinyGram</string>
+    <string name="InuHideDevBadges">Disattiva i badge di aboOthmanGram</string>
     <string name="InuHideDevBadgesInfo">Non significano nulla e non danno alcun vantaggio: sono solo un ringraziamento dallo sviluppatore</string>
     <string name="InuSettingsWebLinks">Copia comoda dei link</string>
     <string name="InuSettingsWebLinksInfo">Copia i link alle impostazioni come https://t.me/entinySettings/…</string>
@@ -974,7 +974,7 @@ Tocca per personalizzare…</string>
     <string name="InuHideGiveaways">Nascondi i giveaway</string>
     <string name="InuHideGroupStickerPack">Nascondi il suggerimento del pacchetto emoji del gruppo</string>
     <string name="InuHideHashtagSuggestions">Nascondi i suggerimenti di hashtag</string>
-    <string name="InuHideInugramSettings">Nascondi le impostazioni di entinyGram</string>
+    <string name="InuHideInugramSettings">Nascondi le impostazioni di aboOthmanGram</string>
     <string name="InuHideIvSummary">Riassunto di Instant View</string>
     <string name="InuHideJoinBar">Nascondi la barra Iscriviti nei canali</string>
     <string name="InuHideJoinBarInfo">Puoi comunque iscriverti dal profilo del canale</string>
@@ -984,7 +984,7 @@ Tocca per personalizzare…</string>
     <string name="InuHideMessageSummary">Pulsante riassunto del messaggio</string>
     <string name="InuHideMyPhoneNumber">Nascondi il mio numero di telefono</string>
     <string name="InuHideSystemAccount">Nascondi l\'account nel sistema</string>
-    <string name="InuHideSystemAccountInfo">Rimuove entinyGram dall\'elenco degli account di sistema. Finché è attivo, i contatti non vengono sincronizzati con la rubrica del telefono.</string>
+    <string name="InuHideSystemAccountInfo">Rimuove aboOthmanGram dall\'elenco degli account di sistema. Finché è attivo, i contatti non vengono sincronizzati con la rubrica del telefono.</string>
     <string name="InuHidePaidReactionUpsell">Nascondi la promo delle reazioni a pagamento</string>
     <string name="InuHidePinnedForever">Sempre in questa chat</string>
     <string name="InuHidePinnedTitle">Nascondi i messaggi fissati</string>
@@ -1104,7 +1104,7 @@ Tocca per personalizzare…</string>
     <string name="InuIosProfileMusicReactInfo">L\'icona della nota diventa barre che seguono il brano</string>
     <string name="InuIosProfileAvatarPulse">Pulsazione dell\'avatar</string>
     <string name="InuIosProfileAvatarPulseInfo">L\'avatar piccolo pulsa dolcemente a ritmo</string>
-    <string name="InuIosProfileMusicFooter">Reagisce solo al brano in riproduzione in entinyGram, senza accesso al microfono. Se la riproduzione automatica è disattivata, avvia il brano dalla pillola.</string>
+    <string name="InuIosProfileMusicFooter">Reagisce solo al brano in riproduzione in aboOthmanGram, senza accesso al microfono. Se la riproduzione automatica è disattivata, avvia il brano dalla pillola.</string>
     <string name="InuIosProfileTintedCards">Pagina colorata</string>
     <string name="InuIosProfileTintedCardsInfo">Schede e sfondo prendono una leggera tinta del colore del profilo. Vale per i profili aperti di nuovo</string>
     <string name="InuIosProfileActions">Pulsanti azione</string>
@@ -1234,10 +1234,10 @@ Tocca per personalizzare…</string>
     <string name="InuMarketEmpty">Ancora niente qui</string>
     <string name="InuMarketEmptySearch">Nessun plugin corrispondente</string>
     <string name="InuMarketFailed">Impossibile caricare il catalogo</string>
-    <string name="InuMarketFeaturedTitle">Da entinyGram</string>
+    <string name="InuMarketFeaturedTitle">Da aboOthmanGram</string>
     <string name="InuMarketFilters">Filtri</string>
     <string name="InuMarketGroupCommunity">Comunità</string>
-    <string name="InuMarketGroupOfficial">entinyGram</string>
+    <string name="InuMarketGroupOfficial">aboOthmanGram</string>
     <string name="InuMarketInstalled">Installato</string>
     <string name="InuMarketLoading">Caricamento del catalogo…</string>
     <string name="InuMarketNoInstalled">Nessun plugin installato</string>
@@ -1250,7 +1250,7 @@ Tocca per personalizzare…</string>
     <string name="InuMarketShow">Mostra</string>
     <string name="InuMarketSortDefault">Predefinito</string>
     <string name="InuMarketSortInstalled">Installati prima</string>
-    <string name="InuMarketSourceOfficial">entinyGram</string>
+    <string name="InuMarketSourceOfficial">aboOthmanGram</string>
     <string name="InuMarketTagAi">Lingua e IA</string>
     <string name="InuMarketTagAiAbout">traduzione e assistenti basati su modelli linguistici</string>
     <string name="InuMarketTagCalls">Chiamate</string>
@@ -1483,7 +1483,7 @@ Probabilmente ci sono diversi difetti grafici, quindi tienilo presente.</string>
     <string name="InuNoProfilePhotos">Nessuna foto del profilo trovata</string>
     <string name="InuNothingToTranslate">Nessun messaggio traducibile selezionato.</string>
     <string name="InuNotificationIcon">Icona di notifica</string>
-    <string name="InuNotificationIconInugram">entinyGram</string>
+    <string name="InuNotificationIconInugram">aboOthmanGram</string>
     <string name="InuNotificationIconOldEntinygram">Vecchio</string>
     <string name="InuNotificationIconTelegram">Telegram</string>
     <string name="InuNotifyBellInMenu">Sposta la campanella nel menu della chat</string>
@@ -1506,7 +1506,7 @@ Probabilmente ci sono diversi difetti grafici, quindi tienilo presente.</string>
     <string name="InuParanoiaCount">%1$d chat</string>
     <string name="InuParanoiaDisableNotifications">Disattiva le notifiche</string>
     <string name="InuParanoiaDisguise">Camuffa come Telegram</string>
-    <string name="InuParanoiaDisguiseInfo">Cambiano solo l\'icona e il nome nel launcher; le notifiche dicono ancora «entinyGram».</string>
+    <string name="InuParanoiaDisguiseInfo">Cambiano solo l\'icona e il nome nel launcher; le notifiche dicono ancora «aboOthmanGram».</string>
     <string name="InuParanoiaEnable">Entra in modalità paranoia</string>
     <string name="InuParanoiaEnableConfirm">Entrare in modalità paranoia e riavviare? Questa voce scomparirà: l\'unico modo per tornare indietro è digitare il codice di uscita nella ricerca delle chat o reinstallare l\'app!</string>
     <string name="InuParanoiaExit">Esci dalla modalità paranoia</string>
@@ -1551,7 +1551,7 @@ Probabilmente ci sono diversi difetti grafici, quindi tienilo presente.</string>
     <string name="InuPasscodeRemove">Rimuovi codice</string>
     <string name="InuPasscodeRemoveConfirm">Rimuovere il codice di blocco di questo account?</string>
     <string name="InuPasscodeSet">Imposta codice</string>
-    <string name="InuPasscodeShowInSettings">Mostra nelle impostazioni di entinyGram</string>
+    <string name="InuPasscodeShowInSettings">Mostra nelle impostazioni di aboOthmanGram</string>
     <string name="InuPasscodeShowInSettingsInfo">Se disattivato, questa pagina si apre solo tramite il link qui sotto: salvalo ora.</string>
     <string name="InuPasscodeStateHidden">Nascosto</string>
     <string name="InuPasscodeStateNone">Non configurato</string>
@@ -1756,7 +1756,7 @@ Mentre è attivo:</string>
     <string name="InuPluginsEngineDisabled">I plugin sono attualmente disattivati
 
 Attivali nelle impostazioni per installare questo plugin</string>
-    <string name="InuPluginsErrorApiVersion">Richiede una versione più recente di entinyGram (plugin API %1$d, questa app ha %2$d)</string>
+    <string name="InuPluginsErrorApiVersion">Richiede una versione più recente di aboOthmanGram (plugin API %1$d, questa app ha %2$d)</string>
     <string name="InuPluginsErrorBadAssets">Risorse incluse non valide (%1$s)</string>
     <string name="InuPluginsErrorBadGrant">Richiesti permessi non validi (%1$s)</string>
     <string name="InuPluginsErrorNoManifest">Non è un plugin valido (manca l\'intestazione dei metadati)</string>
@@ -2124,8 +2124,8 @@ Anche concedendoli, un plugin può comunque:</string>
     <string name="InuSendWithoutViaConfirm">Inviare questo risultato come messaggio normale (senza «via»)?</string>
     <string name="InuSendWithoutViaRestrictedConfirm">I bot inline sono limitati in questa chat. Vuoi inviare il risultato come messaggio normale?</string>
     <string name="InuSetReminder">Imposta promemoria</string>
-    <string name="InuSettingNotFound">Questa impostazione non è disponibile in questa versione di entinyGram</string>
-    <string name="InuSettings">Impostazioni di entinyGram</string>
+    <string name="InuSettingNotFound">Questa impostazione non è disponibile in questa versione di aboOthmanGram</string>
+    <string name="InuSettings">Impostazioni di aboOthmanGram</string>
     <string name="InuSettingsInfo">Attraverso la terra e il vento ti seguo</string>
     <string name="InuSettingsShowAccounts">Mostra gli account nelle impostazioni</string>
     <string name="InuShorterSwipeGestures">Gesti di scorrimento più brevi</string>
@@ -2358,7 +2358,7 @@ Anche concedendoli, un plugin può comunque:</string>
     <string name="InuUserProfile">Profilo utente</string>
     <string name="InuUseSystemEmoji">Usa le emoji di sistema</string>
     <string name="InuUseSystemEmojiInfo">Disegna le emoji con il font di sistema invece del set di Telegram. Riavvia l\'app per applicarlo ovunque.</string>
-    <string name="InuVersion">entinyGram %1$s (%2$s)</string>
+    <string name="InuVersion">aboOthmanGram %1$s (%2$s)</string>
     <string name="InuVersionBetaSuffix">(Beta)</string>
     <string name="InuViewOnceShowNormal">Mostra come foto normale invece di limitarla dietro la rivelazione singola</string>
     <string name="InuVoiceMessages">Messaggi vocali</string>

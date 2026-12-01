@@ -4,5 +4,6 @@
     <files-path name="logs" path="/logs/"/>
     <files-path name="cache" path="/cache/"/>
     <files-path name="entiny_archive_media" path="entinyGram/media/"/>
+    <files-path name="aboothman_backups" path="aboOthmanGram/backups/"/>
     <root-path name="external_files" path="/storage/" />
 </paths>

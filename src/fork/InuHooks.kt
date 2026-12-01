@@ -78,6 +78,7 @@ object InuHooks {
         syncChatInputRowHeight()
         desu.inugram.helpers.archive.ArchiveScope.init()
         desu.inugram.helpers.chatheads.ChatHeadsHelper.init()
+        desu.inugram.helpers.accountbackup.AccountBackup.init()
         (context.applicationContext as? android.app.Application)?.let { desu.inugram.helpers.MemoryTrimHelper.init(it) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             MonetHelper.registerOverlayChangeReceiver(context)
