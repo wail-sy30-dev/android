@@ -36,6 +36,8 @@ class PnChatActivity(
 
     override fun getTitle(): CharSequence = chatTitle
 
+    override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {}
+
     private var messages: List<PnStore.StoredMessage> = emptyList()
     private var input: EditText? = null
 
