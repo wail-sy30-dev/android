@@ -2417,4 +2417,12 @@
     <string name="InuFeedCategoryHidden">إخفاء الفئة من قائمة الاختيار</string>
     <string name="InuFeedCategoriesInfo">اختر قنوات كل فئة بشكل مستقل عن الخلاصة الرئيسية. اسحب الفئات لتغيير ترتيبها.</string>
     <string name="InuFeedCategoryDeleteConfirm">حذف هذه الفئة؟ ستبقى اشتراكاتك في قنواتها.</string>
+    <string name="InuChatHeads">فقاعات المحادثة العائمة</string>
+    <string name="InuChatHeadsInfo">تظهر فقاعة قابلة للسحب فوق التطبيقات الأخرى عند وصول رسالة خاصة. اضغط عليها لفتح المحادثة في نافذة عائمة.</string>
+    <string name="InuChatHeadsPermissionTitle">العرض فوق التطبيقات</string>
+    <string name="InuChatHeadsPermissionText">تحتاج الفقاعات العائمة إلى إذن العرض فوق التطبيقات الأخرى. امنح الإذن ثم عد وفعّل الخيار.</string>
+    <string name="InuChatHeadsPermissionOpen">فتح الإعدادات</string>
+    <string name="InuChatHeadsPermissionMissing">الإذن غير ممنوح. اضغط لفتح إعدادات النظام.</string>
+    <string name="InuChatHeadsServiceNotification">الفقاعات العائمة مفعلة</string>
+    <string name="InuChatHeadsOpenInApp">فتح</string>
 </resources>

@@ -165,6 +165,23 @@ object Schemas {
             toggle(InuConfig.KEEP_CHATS_IN_STACK, R.string.InuKeepChatsInStack, R.string.InuKeepChatsInStackInfo)
             toggle(InuConfig.DISABLE_INTRO_STICKER, R.string.InuDisableIntroSticker, R.string.InuDisableIntroStickerInfo)
         }
+        section(R.string.InuChatHeads) {
+            custom(
+                "chat-heads", R.string.InuChatHeads,
+                build = { page, id ->
+                    page.twoLineCheck(id, R.string.InuChatHeads, R.string.InuChatHeadsInfo, InuConfig.CHAT_HEADS.value, false)
+                },
+                click = { page, view -> ChatHeadsSettingsHelper.toggleChatHeads(page, view) },
+            )
+            custom(
+                "chat-heads-permission", R.string.InuChatHeadsPermissionTitle,
+                visible = { InuConfig.CHAT_HEADS.value && !desu.inugram.helpers.chatheads.ChatHeadsHelper.canDrawOverlays() },
+                build = { _, id ->
+                    UItem.asButton(id, R.drawable.entiny_service_notification, LocaleController.getString(R.string.InuChatHeadsPermissionTitle), LocaleController.getString(R.string.InuChatHeadsPermissionMissing))
+                },
+                click = { _, _ -> ChatHeadsSettingsHelper.openOverlaySettings() },
+            )
+        }
         section(R.string.InuMentionsAndSearch) {
             custom(
                 "mention-separator", R.string.InuMentionSeparator,

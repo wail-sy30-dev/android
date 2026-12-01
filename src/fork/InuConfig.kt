@@ -1233,6 +1233,9 @@ val MEMORY_TRIM = BoolItem("memory_trim", true)
     val DISABLE_CHAT_BUBBLES = BoolItem("disable_chat_bubbles", true)
 
     @JvmField
+    val CHAT_HEADS = BoolItem("chat_heads", false)
+
+    @JvmField
     val WEB_PREVIEW_REPLACEMENTS_ENABLED = BoolItem("web_preview_replacements_enabled", true)
 
     @JvmField
