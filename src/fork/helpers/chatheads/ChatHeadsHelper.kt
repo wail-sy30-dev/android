@@ -51,6 +51,7 @@ object ChatHeadsHelper {
             lastHeads = emptyList()
             ChatHeadService.instance?.shutdown()
         } else {
+            InuConfig.CHAT_HEADS_ENABLED_AT.value = (System.currentTimeMillis() / 1000).toInt()
             scheduleSync()
         }
     }
@@ -86,6 +87,11 @@ object ChatHeadsHelper {
         if (!ApplicationLoader.mainInterfacePaused && !InuConfig.CHAT_HEADS_SHOW_IN_APP.value) return
         val context = ApplicationLoader.applicationContext
         val heads = ArrayList<HeadSpec>()
+        var enabledAt = InuConfig.CHAT_HEADS_ENABLED_AT.value
+        if (enabledAt == 0) {
+            enabledAt = (System.currentTimeMillis() / 1000).toInt()
+            InuConfig.CHAT_HEADS_ENABLED_AT.value = enabledAt
+        }
         val accounts = UserConfig.getActivatedAccountsCount()
         for (account in 0 until accounts) {
             if (!UserConfig.getInstance(account).isClientActivated()) continue
@@ -100,6 +106,7 @@ object ChatHeadsHelper {
                 val dialogId = message.dialogId
                 if (dialogId <= 0 || dialogId == selfId) continue
                 if (message.isOutOwner) continue
+                if ((message.messageOwner?.date ?: 0) <= enabledAt) continue
                 byDialog.getOrPut(dialogId) { ArrayList() }.add(message)
             }
             for ((dialogId, messages) in byDialog) {

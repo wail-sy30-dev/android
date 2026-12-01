@@ -1235,6 +1235,10 @@ val MEMORY_TRIM = BoolItem("memory_trim", true)
     @JvmField
     val CHAT_HEADS = BoolItem("chat_heads", false)
 
+    // entiny: unix seconds when bubbles were switched on; only messages newer than this get a bubble
+    @JvmField
+    val CHAT_HEADS_ENABLED_AT = IntItem("chat_heads_enabled_at", 0)
+
     @JvmField
     val CHAT_HEADS_TAP_MODE = IntItem("chat_heads_tap_mode", 0)
 
