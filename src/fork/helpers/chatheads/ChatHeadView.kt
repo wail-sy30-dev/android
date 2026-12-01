@@ -4,7 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.os.Choreographer
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -80,9 +80,9 @@ class ChatHeadView(
         val user = MessagesController.getInstance(spec.account).getUser(spec.dialogId)
         if (user != null) {
             val placeholder = AvatarDrawable().apply { setInfo(spec.account, user) }
-            avatarView.setImage(ImageLocation.getForUser(user, ImageLocation.TYPE_SMALL), "50_50", placeholder)
+            avatarView.setForUserOrChat(user, placeholder)
         } else {
-            avatarView.setImage(null, null, AvatarDrawable().apply { setInfo(spec.dialogId, null, null) })
+            avatarView.setImageDrawable(AvatarDrawable().apply { setInfo(spec.dialogId, null, null) })
         }
         val unread = spec.messages.size
         badgeView.visibility = if (unread > 0) VISIBLE else GONE
@@ -124,7 +124,7 @@ class ChatHeadView(
                     callback?.onTap(head)
                     return true
                 }
-                val overCloseZone = callback?.onDragEnd(centerX(), centerY())
+                val overCloseZone = callback?.onDragEnd(centerX(), centerY()) == true
                 if (overCloseZone) {
                     recycleTracker()
                     callback?.onDismiss(head)

@@ -67,9 +67,9 @@ class FloatingChatView(
         val avatar = BackupImageView(context).apply {
             setRoundRadius(dp(17f))
             if (user != null) {
-                setImage(ImageLocation.getForUser(user, ImageLocation.TYPE_SMALL), "50_50", AvatarDrawable().apply { setInfo(head.account, user) })
+                setForUserOrChat(user, AvatarDrawable().apply { setInfo(head.account, user) })
             } else {
-                setImage(null, null, AvatarDrawable().apply { setInfo(head.dialogId, null, null) })
+                setImageDrawable(AvatarDrawable().apply { setInfo(head.dialogId, null, null) })
             }
         }
         header.addView(avatar, LinearLayout.LayoutParams(dp(34f), dp(34f)))
