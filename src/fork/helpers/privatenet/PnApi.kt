@@ -83,6 +83,41 @@ object PnApi {
                 }
                 return true
             }
+            is TLRPC.TL_users_getFullUser -> {
+                val iu = req.id as? TLRPC.TL_inputUser ?: return false
+                val sid = iu.user_id - PnVirtualAccount.ID_BASE
+                if (sid <= 0) return false
+                val uname = PnStore.userUsername(sid)
+                val full = TLRPC.TL_userFull()
+                full.id = iu.user_id
+                val user = PnBridge.makeUser(sid, PnStore.userTitle(sid), uname, "")
+                full.user = user
+                full.about = if (uname != null) "@$uname" else ""
+                full.notify_settings = TLRPC.TL_peerNotifySettings()
+                full.settings = TLRPC.TL_peerSettings()
+                val r = TLRPC.TL_users_userFull()
+                r.full_user = full
+                r.users.add(user)
+                reply(onComplete, ts, r, null)
+                return true
+            }
+            is TLRPC.TL_channels_getFullChannel -> {
+                val ic = req.channel as? TLRPC.TL_inputChannel ?: return false
+                val sid = ic.channel_id - PnBridge.CHANNEL_ID_BASE
+                if (sid <= 0) return false
+                val chat = PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid))
+                val full = TLRPC.TL_channelFull()
+                full.id = chat.id
+                full.about = "@" + (PnStore.channelUsername(sid) ?: "")
+                full.chat_photo = TLRPC.TL_photoEmpty()
+                full.notify_settings = TLRPC.TL_peerNotifySettings()
+                full.participants_count = 1
+                val r = TLRPC.TL_messages_chatFull()
+                r.full_chat = full
+                r.chats.add(chat)
+                reply(onComplete, ts, r, null)
+                return true
+            }
             is TLRPC.TL_channels_readHistory -> {
                 reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
                 return true
