@@ -106,20 +106,76 @@ object PnBridge {
         msg.media = TLRPC.TL_messageMediaEmpty()
         msg.peer_id = peer
         msg.dialog_id = dialogId
-        msg.from_id = TLRPC.TL_peerUser().also { it.user_id = userPeerId(m.fromId) }
-        msg.flags = msg.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
+        val broadcast = peerType == "channel" && PnStore.getChannel(peerId)?.kind != "group"
+        if (broadcast) {
+            msg.post = true
+            msg.from_id = TLRPC.TL_peerChannel().also { it.channel_id = channelChatId(peerId) }
+            msg.views = 1
+            msg.flags = msg.flags or TLRPC.MESSAGE_FLAG_HAS_VIEWS
+        } else {
+            msg.from_id = TLRPC.TL_peerUser().also { it.user_id = userPeerId(m.fromId) }
+            msg.flags = msg.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
+        }
         return msg
     }
 
     fun makeChannel(serverId: Long, title: String, username: String?): TLRPC.Chat {
+        val info = PnStore.getChannel(serverId)
         val ch = TLRPC.TL_channel()
         ch.id = channelChatId(serverId)
         ch.title = title
-        ch.username = username
-        ch.broadcast = true
+        ch.username = username?.ifEmpty { null }
+        val group = info?.kind == "group"
+        ch.broadcast = !group
+        ch.megagroup = group
         ch.photo = TLRPC.TL_chatPhotoEmpty()
         ch.date = (System.currentTimeMillis() / 1000).toInt()
+        ch.participants_count = if (info != null && info.members > 0) info.members else 1
+        when (info?.role) {
+            "owner" -> {
+                ch.creator = true
+                ch.admin_rights = fullRights()
+            }
+            "admin" -> ch.admin_rights = fullRights().also { it.add_admins = false }
+            null, "" -> ch.left = true
+        }
         return ch
+    }
+
+    fun fullRights(): TLRPC.TL_chatAdminRights {
+        val r = TLRPC.TL_chatAdminRights()
+        r.change_info = true
+        r.post_messages = true
+        r.edit_messages = true
+        r.delete_messages = true
+        r.ban_users = true
+        r.invite_users = true
+        r.pin_messages = true
+        r.add_admins = true
+        return r
+    }
+
+    /** A channel's title/username/about changed (here or on another device): refresh native objects. */
+    fun onChannelChanged(serverId: Long) {
+        val slot = PnVirtualAccount.virtualSlot()
+        if (slot < 0) return
+        val info = PnStore.getChannel(serverId) ?: return
+        AndroidUtilities.runOnUIThread {
+            try {
+                val chat = makeChannel(serverId, info.title, info.username)
+                val chats = ArrayList<TLRPC.Chat>()
+                chats.add(chat)
+                MessagesController.getInstance(slot).putChats(chats, false)
+                org.telegram.messenger.MessagesStorage.getInstance(slot).putUsersAndChats(null, chats, true, true)
+                val nc = org.telegram.messenger.NotificationCenter.getInstance(slot)
+                nc.postNotificationName(
+                    org.telegram.messenger.NotificationCenter.updateInterfaces,
+                    MessagesController.UPDATE_MASK_CHAT or MessagesController.UPDATE_MASK_CHAT_NAME,
+                )
+                nc.postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload)
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     /** A live incoming message: write it into the native storage and refresh the UI. */

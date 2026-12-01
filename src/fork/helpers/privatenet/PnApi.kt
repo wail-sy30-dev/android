@@ -7,6 +7,7 @@ import org.telegram.tgnet.RequestDelegate
 import org.telegram.tgnet.RequestDelegateTimestamp
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.tgnet.tl.TL_account
 
 /**
  * Answers the MTProto requests the native UI makes for the virtual account
@@ -18,6 +19,7 @@ object PnApi {
 
     private fun resolve(p: TLRPC.InputPeer?): Peer? = when (p) {
         is TLRPC.TL_inputPeerUser -> (p.user_id - PnVirtualAccount.ID_BASE).takeIf { it > 0 }?.let { Peer("user", it) }
+        is TLRPC.TL_inputPeerSelf -> PnClient.me?.id?.let { Peer("user", it) }
         is TLRPC.TL_inputPeerChannel -> (p.channel_id - PnBridge.CHANNEL_ID_BASE).takeIf { it > 0 }?.let { Peer("channel", it) }
         else -> null
     }
@@ -76,9 +78,13 @@ object PnApi {
                 val uname = PnStore.channelUsername(sid) ?: return false
                 PnClient.requestWhenReady("channel.join", mapOf("channel" to "@$uname")) { res ->
                     if (PnClient.ok(res)) {
-                        reply(onComplete, ts, TLRPC.TL_updates(), null)
+                        res.getAsJsonObject("channel")?.let {
+                            val prev = PnStore.getChannel(sid)?.role?.takeIf { r -> r.isNotEmpty() }
+                            PnStore.saveChannel(PnClient.parseChannel(it).copy(role = prev ?: "member"))
+                        }
+                        reply(onComplete, ts, updatesWithChannel(sid), null)
                     } else {
-                        reply(onComplete, ts, null, error(PnClient.errorCode(res)))
+                        reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
                     }
                 }
                 return true
@@ -111,13 +117,177 @@ object PnApi {
                 val chat = PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid))
                 val full = TLRPC.TL_channelFull()
                 full.id = chat.id
-                full.about = "@" + (PnStore.channelUsername(sid) ?: "")
+                full.about = PnStore.getChannel(sid)?.about ?: ""
                 full.chat_photo = TLRPC.TL_photoEmpty()
                 full.notify_settings = TLRPC.TL_peerNotifySettings()
-                full.participants_count = 1
+                full.participants_count = PnStore.getChannel(sid)?.members?.takeIf { it > 0 } ?: 1
+                full.can_view_participants = true
                 val r = TLRPC.TL_messages_chatFull()
                 r.full_chat = full
                 r.chats.add(chat)
+                reply(onComplete, ts, r, null)
+                return true
+            }
+            is TL_account.updateUsername -> {
+                val uname = (req.username ?: "").removePrefix("@")
+                PnClient.requestWhenReady("user.set_username", mapOf("username" to uname)) { res ->
+                    if (PnClient.ok(res)) {
+                        PnClient.refreshMe(username = uname)
+                        PnVirtualAccount.ensure()
+                        reply(onComplete, ts, selfUser(), null)
+                    } else {
+                        reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TL_account.updateProfile -> {
+                val name = ((req.first_name ?: "") + " " + (req.last_name ?: "")).trim()
+                if (name.isEmpty()) {
+                    reply(onComplete, ts, selfUser(), null)
+                    return true
+                }
+                PnClient.requestWhenReady("user.set_name", mapOf("name" to name)) { res ->
+                    if (PnClient.ok(res)) {
+                        PnClient.refreshMe(name = name)
+                        PnVirtualAccount.ensure()
+                        reply(onComplete, ts, selfUser(), null)
+                    } else {
+                        reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TL_account.checkUsername -> {
+                reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                return true
+            }
+            is TLRPC.TL_channels_createChannel -> {
+                val title = req.title ?: ""
+                val group = req.megagroup
+                val temp = "pn" + java.lang.Long.toHexString(System.nanoTime()).takeLast(8)
+                val params = mapOf("title" to title, "username" to temp, "about" to (req.about ?: ""), "kind" to if (group) "group" else "channel")
+                PnClient.requestWhenReady("channel.create", params) { res ->
+                    if (PnClient.ok(res)) {
+                        val c = PnClient.parseChannel(res.getAsJsonObject("channel"))
+                        PnStore.saveChannel(c.copy(role = "owner"))
+                        val text = createdText(group)
+                        PnClient.requestWhenReady("channel.post", mapOf("channel" to c.id, "text" to text)) { pr ->
+                            if (PnClient.ok(pr)) PnStore.saveMessage(PnClient.parseMessage(pr.getAsJsonObject("message")))
+                            PnBridge.sync()
+                            reply(onComplete, ts, updatesWithChannel(c.id), null)
+                        }
+                    } else {
+                        reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_channels_updateUsername -> {
+                val sid = channelServerId(req.channel) ?: return false
+                val uname = (req.username ?: "").removePrefix("@")
+                if (uname.isEmpty()) {
+                    reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    return true
+                }
+                editChannel(sid, mapOf("username" to uname), onComplete, ts) { TLRPC.TL_boolTrue() }
+                return true
+            }
+            is TLRPC.TL_channels_editTitle -> {
+                val sid = channelServerId(req.channel) ?: return false
+                editChannel(sid, mapOf("title" to (req.title ?: "")), onComplete, ts) { updatesWithChannel(sid) }
+                return true
+            }
+            is TLRPC.TL_messages_editChatAbout -> {
+                val p = resolve(req.peer) ?: return false
+                if (p.type != "channel") return false
+                editChannel(p.id, mapOf("about" to (req.about ?: "")), onComplete, ts) { TLRPC.TL_boolTrue() }
+                return true
+            }
+            is TLRPC.TL_channels_checkUsername -> {
+                val sid = channelServerId(req.channel)
+                val uname = (req.username ?: "").removePrefix("@")
+                if (uname.length < 3) {
+                    reply(onComplete, ts, null, error("USERNAME_INVALID"))
+                    return true
+                }
+                PnClient.requestWhenReady("channel.search", mapOf("query" to uname)) { res ->
+                    val taken = PnClient.ok(res) && parseChannels(res).any { it.username.equals(uname, true) && it.id != sid }
+                    if (taken) reply(onComplete, ts, null, error("USERNAME_OCCUPIED")) else reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                }
+                return true
+            }
+            is TLRPC.TL_channels_leaveChannel -> {
+                val sid = channelServerId(req.channel) ?: return false
+                PnClient.requestWhenReady("channel.leave", mapOf("channel" to sid)) { res ->
+                    if (PnClient.ok(res)) {
+                        PnStore.getChannel(sid)?.let { PnStore.saveChannel(it.copy(role = "")) }
+                        reply(onComplete, ts, updatesWithChannel(sid), null)
+                    } else {
+                        reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_channels_deleteChannel -> {
+                val sid = channelServerId(req.channel) ?: return false
+                PnClient.requestWhenReady("channel.delete", mapOf("channel" to sid)) { res ->
+                    if (PnClient.ok(res)) {
+                        PnStore.removeChannel(sid)
+                        reply(onComplete, ts, TLRPC.TL_updates(), null)
+                    } else {
+                        reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_channels_getChannels -> {
+                val r = TLRPC.TL_messages_chats()
+                for (ic in req.id) {
+                    val sid = (ic as? TLRPC.TL_inputChannel)?.channel_id?.minus(PnBridge.CHANNEL_ID_BASE) ?: continue
+                    if (sid <= 0) continue
+                    r.chats.add(PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid)))
+                }
+                reply(onComplete, ts, r, null)
+                return true
+            }
+            is TLRPC.TL_channels_getParticipants -> {
+                val sid = channelServerId(req.channel) ?: return false
+                PnClient.requestWhenReady("channel.members", mapOf("channel" to sid)) { res ->
+                    val r = TLRPC.TL_channels_channelParticipants()
+                    r.chats.add(PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid)))
+                    if (PnClient.ok(res)) {
+                        res.getAsJsonArray("members")?.forEach {
+                            val o = it.asJsonObject
+                            val u = PnClient.parseUser(o) ?: return@forEach
+                            PnStore.saveUser(u)
+                            r.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { "#" + u.number }, u.username, ""))
+                            r.participants.add(participant(u.id, o.get("role")?.asString ?: "member"))
+                        }
+                    }
+                    r.count = r.participants.size
+                    reply(onComplete, ts, r, null)
+                }
+                return true
+            }
+            is TLRPC.TL_channels_getParticipant -> {
+                val sid = channelServerId(req.channel) ?: return false
+                val uid = when (val pp = req.participant) {
+                    is TLRPC.TL_inputPeerUser -> pp.user_id - PnVirtualAccount.ID_BASE
+                    is TLRPC.TL_inputPeerSelf -> PnClient.me?.id ?: return false
+                    else -> return false
+                }
+                val role = if (uid == PnClient.me?.id) (PnStore.getChannel(sid)?.role ?: "member") else "member"
+                val r = TLRPC.TL_channels_channelParticipant()
+                r.participant = participant(uid, role)
+                r.chats.add(PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid)))
+                r.users.add(PnBridge.makeUser(uid, PnStore.userTitle(uid), PnStore.userUsername(uid), ""))
+                reply(onComplete, ts, r, null)
+                return true
+            }
+            is TLRPC.TL_messages_getPeerSettings -> {
+                val r = TLRPC.TL_messages_peerSettings()
+                r.settings = TLRPC.TL_peerSettings()
                 reply(onComplete, ts, r, null)
                 return true
             }
@@ -127,6 +297,69 @@ object PnApi {
             }
         }
         return false
+    }
+
+    private fun tgError(code: String): String = when (code) {
+        "username_taken" -> "USERNAME_OCCUPIED"
+        "bad_username" -> "USERNAME_INVALID"
+        "not_channel_admin", "not_channel_owner" -> "CHAT_ADMIN_REQUIRED"
+        "channel_not_found" -> "CHANNEL_INVALID"
+        "bad_title" -> "CHAT_TITLE_EMPTY"
+        else -> code.uppercase()
+    }
+
+    private fun createdText(group: Boolean): String {
+        val ar = java.util.Locale.getDefault().language == "ar"
+        return if (ar) { if (group) "تم إنشاء المجموعة" else "تم إنشاء القناة" } else { if (group) "Group created" else "Channel created" }
+    }
+
+    private fun selfUser(): TLRPC.User {
+        val me = PnClient.me
+        val shown = if (me == null) "" else me.name.ifEmpty { "#" + me.number }
+        val u = PnBridge.makeUser(me?.id ?: 0, shown, me?.username, me?.number ?: "")
+        u.self = true
+        return u
+    }
+
+    private fun channelServerId(c: TLRPC.InputChannel?): Long? =
+        (c as? TLRPC.TL_inputChannel)?.channel_id?.minus(PnBridge.CHANNEL_ID_BASE)?.takeIf { it > 0 }
+
+    private fun updatesWithChannel(sid: Long): TLRPC.TL_updates {
+        val u = TLRPC.TL_updates()
+        u.chats.add(PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid)))
+        u.date = (System.currentTimeMillis() / 1000).toInt()
+        u.seq = 0
+        return u
+    }
+
+    private fun participant(userId: Long, role: String): TLRPC.ChannelParticipant {
+        val uid = PnVirtualAccount.ID_BASE + userId
+        val p: TLRPC.ChannelParticipant = when (role) {
+            "owner" -> TLRPC.TL_channelParticipantCreator().also { it.admin_rights = PnBridge.fullRights() }
+            "admin" -> TLRPC.TL_channelParticipantAdmin().also { it.admin_rights = PnBridge.fullRights() }
+            else -> TLRPC.TL_channelParticipant()
+        }
+        p.user_id = uid
+        p.peer = TLRPC.TL_peerUser().also { it.user_id = uid }
+        p.date = (System.currentTimeMillis() / 1000).toInt()
+        return p
+    }
+
+    /** Apply a channel.edit on the server, refresh the local copy, then answer with [result]. */
+    private fun editChannel(
+        sid: Long, patch: Map<String, Any?>, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?,
+        result: () -> TLObject,
+    ) {
+        PnClient.requestWhenReady("channel.edit", patch + mapOf("channel" to sid)) { res ->
+            if (PnClient.ok(res)) {
+                val c = PnClient.parseChannel(res.getAsJsonObject("channel"))
+                PnStore.saveChannel(c)
+                PnBridge.onChannelChanged(sid)
+                reply(onComplete, ts, result(), null)
+            } else {
+                reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+            }
+        }
     }
 
     private fun history(peer: Peer, req: TLRPC.TL_messages_getHistory, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {

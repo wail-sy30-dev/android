@@ -20,7 +20,10 @@ object PnClient {
 
     data class PnUser(val id: Long, val number: String, val name: String, val username: String?)
     data class PnMessage(val id: Long, val fromId: Long, val toId: Long, val channelId: Long, val text: String, val ts: Long, val from: PnUser?)
-    data class PnChannel(val id: Long, val title: String, val username: String, val role: String?)
+    data class PnChannel(
+        val id: Long, val title: String, val username: String, val role: String?,
+        val about: String = "", val kind: String = "channel", val members: Int = 0,
+    )
 
     interface Events {
         fun onNewMessage(msg: PnMessage) {}
@@ -152,6 +155,7 @@ object PnClient {
         isAdmin = res.get("is_admin")?.asBoolean ?: false
         PnVirtualAccount.ensure()
         setReady(true)
+        syncFromServer()
     }
 
     /** Update the cached profile after user.set_username / user.set_name. */
@@ -167,8 +171,8 @@ object PnClient {
             me = parseUser(res.getAsJsonObject("user"))
             isAdmin = res.get("is_admin")?.asBoolean ?: false
             PnVirtualAccount.ensure()
-            PnBridge.sync()
             setReady(true)
+            syncFromServer()
         } else if (res.getAsJsonObject("error")?.get("code")?.asString == "bad_token") {
             token = null // session gone; UI should offer sign-in again
         }
@@ -225,11 +229,69 @@ object PnClient {
             "channel.msg.new" -> {
                 val ch = obj.getAsJsonObject("channel")
                 val m = parseMessage(obj.getAsJsonObject("message"))
-                val c = PnChannel(ch.get("id").asLong, ch.get("title").asString, ch.get("username").asString, null)
+                val c = parseChannel(ch)
                 PnStore.saveChannel(c)
                 PnStore.saveMessage(m)
                 l?.onNewChannelMessage(m, c)
                 PnBridge.onIncoming(m)
+            }
+            "channel.updated" -> {
+                val c = parseChannel(obj.getAsJsonObject("channel"))
+                PnStore.saveChannel(c)
+                PnBridge.onChannelChanged(c.id)
+            }
+            "channel.deleted" -> {
+                val id = obj.getAsJsonObject("channel").get("id").asLong
+                PnStore.removeChannel(id)
+                PnBridge.sync()
+            }
+        }
+    }
+
+    fun parseChannel(o: JsonObject): PnChannel {
+        fun str(k: String): String? = o.get(k)?.takeIf { !it.isJsonNull }?.asString
+        return PnChannel(
+            id = o.get("id").asLong,
+            title = str("title") ?: "",
+            username = str("username") ?: "",
+            role = str("role"),
+            about = str("about") ?: "",
+            kind = str("kind") ?: "channel",
+            members = o.get("members")?.takeIf { !it.isJsonNull }?.asInt ?: 0,
+        )
+    }
+
+    /** Pull the chat list from the server so a fresh install or second device has every chat. */
+    fun syncFromServer() {
+        request("msg.dialogs") { res ->
+            if (ok(res)) {
+                res.getAsJsonArray("messages")?.forEach {
+                    val o = it.asJsonObject
+                    parseUser(o.getAsJsonObject("to"))?.let { u -> PnStore.saveUser(u) }
+                    PnStore.saveMessage(parseMessage(o))
+                }
+            }
+            request("channel.my") { cr ->
+                val chans = ArrayList<PnChannel>()
+                if (ok(cr)) {
+                    cr.getAsJsonArray("channels")?.forEach {
+                        val c = parseChannel(it.asJsonObject)
+                        PnStore.saveChannel(c)
+                        chans.add(c)
+                    }
+                }
+                if (chans.isEmpty()) {
+                    PnBridge.sync()
+                    return@request
+                }
+                var left = chans.size
+                for (c in chans) {
+                    request("channel.history", mapOf("channel" to c.id, "limit" to 1)) { hr ->
+                        if (ok(hr)) hr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(parseMessage(it.asJsonObject)) }
+                        left--
+                        if (left == 0) PnBridge.sync()
+                    }
+                }
             }
         }
     }

@@ -15,7 +15,7 @@ import org.telegram.messenger.ApplicationLoader
 object PnStore {
 
     private const val DB_NAME = "aboothmangram_privatenet.db"
-    private const val DB_VERSION = 1
+    private const val DB_VERSION = 2
 
     private val db: SQLiteDatabase by lazy {
         Helper(ApplicationLoader.applicationContext).writableDatabase
@@ -41,7 +41,9 @@ object PnStore {
                      id INTEGER PRIMARY KEY,
                      title TEXT NOT NULL,
                      username TEXT NOT NULL UNIQUE,
-                     role TEXT
+                     role TEXT,
+                     about TEXT,
+                     kind TEXT
                    )"""
             )
             db.execSQL(
@@ -54,7 +56,12 @@ object PnStore {
             )
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) {
+                db.execSQL("ALTER TABLE channels ADD COLUMN about TEXT")
+                db.execSQL("ALTER TABLE channels ADD COLUMN kind TEXT")
+            }
+        }
     }
 
     data class StoredMessage(
@@ -81,13 +88,24 @@ object PnStore {
 
     @Synchronized
     fun saveChannel(ch: PnClient.PnChannel) {
+        val old = getChannel(ch.id)
         val v = ContentValues()
         v.put("id", ch.id)
         v.put("title", ch.title)
         v.put("username", ch.username)
-        v.put("role", ch.role)
+        v.put("role", ch.role ?: old?.role)
+        v.put("about", if (ch.about.isEmpty() && ch.role == null) old?.about ?: "" else ch.about)
+        v.put("kind", if (ch.role == null && old != null && ch.kind == "channel") old.kind else ch.kind)
         db.insertWithOnConflict("channels", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
+
+    fun getChannel(id: Long): PnClient.PnChannel? =
+        db.rawQuery("SELECT id, title, username, role, about, kind FROM channels WHERE id = ?", arrayOf(id.toString())).use { c ->
+            if (c.moveToFirst()) PnClient.PnChannel(
+                c.getLong(0), c.getString(1), c.getString(2), c.getString(3),
+                c.getString(4) ?: "", c.getString(5) ?: "channel",
+            ) else null
+        }
 
     @Synchronized
     fun removeChannel(channelId: Long) {
@@ -184,9 +202,9 @@ object PnStore {
 
     fun myChannels(): List<PnClient.PnChannel> {
         val out = ArrayList<PnClient.PnChannel>()
-        db.rawQuery("SELECT id, title, username, role FROM channels ORDER BY title", null).use { c ->
+        db.rawQuery("SELECT id, title, username, role, about, kind FROM channels ORDER BY title", null).use { c ->
             while (c.moveToNext()) {
-                out.add(PnClient.PnChannel(c.getLong(0), c.getString(1), c.getString(2), c.getString(3)))
+                out.add(PnClient.PnChannel(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4) ?: "", c.getString(5) ?: "channel"))
             }
         }
         return out
