@@ -42,6 +42,13 @@ object PnBridge {
     private fun doSync() {
         val slot = PnVirtualAccount.virtualSlot()
         if (slot < 0) return
+        val res = buildDialogs()
+        if (res.dialogs.isEmpty()) return
+        MessagesController.getInstance(slot)
+            .processLoadedDialogs(res, null, null, 0, 0, res.dialogs.size, 3, false, false, false)
+    }
+
+    fun buildDialogs(): TLRPC.TL_messages_dialogs {
         val res = TLRPC.TL_messages_dialogs()
         val seenUsers = HashSet<Long>()
         val me = PnClient.me
@@ -55,34 +62,15 @@ object PnBridge {
             val dialogId: Long
             val peer: TLRPC.Peer
             if (isChannel) {
-                val chatId = channelChatId(c.peerId)
-                dialogId = -chatId
-                peer = TLRPC.TL_peerChannel().also { it.channel_id = chatId }
-                val ch = TLRPC.TL_channel()
-                ch.id = chatId
-                ch.title = c.title
-                ch.username = c.username
-                ch.broadcast = true
-                ch.photo = TLRPC.TL_chatPhotoEmpty()
-                ch.date = (System.currentTimeMillis() / 1000).toInt()
-                res.chats.add(ch)
+                dialogId = -channelChatId(c.peerId)
+                peer = TLRPC.TL_peerChannel().also { it.channel_id = channelChatId(c.peerId) }
+                res.chats.add(makeChannel(c.peerId, c.title, c.username))
             } else {
                 dialogId = userPeerId(c.peerId)
                 peer = TLRPC.TL_peerUser().also { it.user_id = dialogId }
-                if (seenUsers.add(c.peerId)) {
-                    res.users.add(makeUser(c.peerId, c.title, c.username, ""))
-                }
+                if (seenUsers.add(c.peerId)) res.users.add(makeUser(c.peerId, c.title, c.username, ""))
             }
-            val msg = TLRPC.TL_message()
-            msg.id = last.id.toInt()
-            msg.date = last.ts.toInt()
-            msg.message = last.text
-            msg.out = last.mine
-            msg.media = TLRPC.TL_messageMediaEmpty()
-            msg.peer_id = peer
-            msg.dialog_id = dialogId
-            msg.from_id = TLRPC.TL_peerUser().also { it.user_id = userPeerId(last.fromId) }
-            msg.flags = msg.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
+            val msg = makeMessage(last, c.peerType, c.peerId, false)
             res.messages.add(msg)
             val d = TLRPC.TL_dialog()
             d.id = dialogId
@@ -96,12 +84,84 @@ object PnBridge {
             res.dialogs.add(d)
         }
         res.count = res.dialogs.size
-        if (res.dialogs.isEmpty()) return
-        MessagesController.getInstance(slot)
-            .processLoadedDialogs(res, null, null, 0, 0, res.dialogs.size, 3, false, false, false)
+        return res
     }
 
-    private fun makeUser(serverId: Long, name: String, username: String?, phone: String): TLRPC.User {
+    fun makeMessage(m: PnStore.StoredMessage, peerType: String, peerId: Long, unread: Boolean): TLRPC.Message {
+        val peer: TLRPC.Peer
+        val dialogId: Long
+        if (peerType == "channel") {
+            dialogId = -channelChatId(peerId)
+            peer = TLRPC.TL_peerChannel().also { it.channel_id = channelChatId(peerId) }
+        } else {
+            dialogId = userPeerId(peerId)
+            peer = TLRPC.TL_peerUser().also { it.user_id = dialogId }
+        }
+        val msg = TLRPC.TL_message()
+        msg.id = m.id.toInt()
+        msg.date = m.ts.toInt()
+        msg.message = m.text
+        msg.out = m.mine
+        msg.unread = unread
+        msg.media = TLRPC.TL_messageMediaEmpty()
+        msg.peer_id = peer
+        msg.dialog_id = dialogId
+        msg.from_id = TLRPC.TL_peerUser().also { it.user_id = userPeerId(m.fromId) }
+        msg.flags = msg.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
+        return msg
+    }
+
+    fun makeChannel(serverId: Long, title: String, username: String?): TLRPC.Chat {
+        val ch = TLRPC.TL_channel()
+        ch.id = channelChatId(serverId)
+        ch.title = title
+        ch.username = username
+        ch.broadcast = true
+        ch.photo = TLRPC.TL_chatPhotoEmpty()
+        ch.date = (System.currentTimeMillis() / 1000).toInt()
+        return ch
+    }
+
+    /** A live incoming message: write it into the native storage and refresh the UI. */
+    fun onIncoming(m: PnClient.PnMessage) {
+        val slot = PnVirtualAccount.virtualSlot()
+        if (slot < 0) return
+        val myId = PnClient.me?.id ?: return
+        if (m.fromId == myId) return
+        val peerType = if (m.channelId != 0L) "channel" else "user"
+        val peerId = if (m.channelId != 0L) m.channelId else m.fromId
+        val stored = PnStore.StoredMessage(m.id, peerType, peerId, m.fromId, m.toId, m.text, m.ts, false)
+        val msg = makeMessage(stored, peerType, peerId, true)
+        val users = ArrayList<TLRPC.User>()
+        val chats = ArrayList<TLRPC.Chat>()
+        users.add(makeUser(m.fromId, m.from?.name?.ifEmpty { null } ?: PnStore.userTitle(m.fromId), m.from?.username, ""))
+        if (peerType == "channel") chats.add(makeChannel(peerId, PnStore.channelTitle(peerId), PnStore.channelUsername(peerId)))
+        AndroidUtilities.runOnUIThread {
+            try {
+                val mc = MessagesController.getInstance(slot)
+                mc.putUsers(users, false)
+                mc.putChats(chats, false)
+                val ms = org.telegram.messenger.MessagesStorage.getInstance(slot)
+                ms.putUsersAndChats(users, chats, true, true)
+                val list = ArrayList<TLRPC.Message>()
+                list.add(msg)
+                ms.putMessages(list, true, true, false, 0, 0, 0L)
+                val du = androidx.collection.LongSparseArray<TLRPC.User>()
+                for (u in users) du.put(u.id, u)
+                val dc = androidx.collection.LongSparseArray<TLRPC.Chat>()
+                for (c in chats) dc.put(c.id, c)
+                val obj = org.telegram.messenger.MessageObject(slot, msg, du, dc, true, true)
+                val objs = ArrayList<org.telegram.messenger.MessageObject>()
+                objs.add(obj)
+                mc.updateInterfaceWithMessages(msg.dialog_id, objs, 0)
+                org.telegram.messenger.NotificationCenter.getInstance(slot)
+                    .postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    fun makeUser(serverId: Long, name: String, username: String?, phone: String): TLRPC.User {
         val u = TLRPC.TL_user()
         u.id = userPeerId(serverId)
         u.first_name = name

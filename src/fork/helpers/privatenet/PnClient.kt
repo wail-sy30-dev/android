@@ -180,7 +180,7 @@ object PnClient {
                 val m = parseMessage(obj.getAsJsonObject("message"))
                 PnStore.saveMessage(m)
                 l?.onNewMessage(m)
-                PnBridge.sync()
+                PnBridge.onIncoming(m)
             }
             "channel.msg.new" -> {
                 val ch = obj.getAsJsonObject("channel")
@@ -189,7 +189,7 @@ object PnClient {
                 PnStore.saveChannel(c)
                 PnStore.saveMessage(m)
                 l?.onNewChannelMessage(m, c)
-                PnBridge.sync()
+                PnBridge.onIncoming(m)
             }
         }
     }

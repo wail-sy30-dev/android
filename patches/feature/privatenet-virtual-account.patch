@@ -15,7 +15,7 @@ Subject: privatenet: virtual account never uses MTProto
      private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
 +        // entiny: private-network virtual account never talks MTProto
 +        if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
-+            desu.inugram.helpers.privatenet.PnVirtualAccount.failRequest(onComplete, onCompleteTimestamp);
++            desu.inugram.helpers.privatenet.PnVirtualAccount.handleRequest(object, onComplete, onCompleteTimestamp);
 +            return;
 +        }
          if (BuildVars.LOGS_ENABLED) {

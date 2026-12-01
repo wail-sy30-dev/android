@@ -38,6 +38,12 @@ object PnVirtualAccount {
     fun onVirtualInit() = PnBridge.start()
 
     @JvmStatic
+    fun handleRequest(req: org.telegram.tgnet.TLObject?, onComplete: RequestDelegate?, onCompleteTs: RequestDelegateTimestamp?) {
+        if (req != null && PnApi.handle(req, onComplete, onCompleteTs)) return
+        failRequest(onComplete, onCompleteTs)
+    }
+
+    @JvmStatic
     fun failRequest(onComplete: RequestDelegate?, onCompleteTs: RequestDelegateTimestamp?) {
         val err = TLRPC.TL_error()
         err.code = 500
