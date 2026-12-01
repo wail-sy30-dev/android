@@ -1236,6 +1236,72 @@ val MEMORY_TRIM = BoolItem("memory_trim", true)
     val CHAT_HEADS = BoolItem("chat_heads", false)
 
     @JvmField
+    val CHAT_HEADS_TAP_MODE = IntItem("chat_heads_tap_mode", 0)
+
+    @JvmField
+    val CHAT_HEADS_BUBBLE_SIZE = IntItem("chat_heads_bubble_size", 56)
+
+    @JvmField
+    val CHAT_HEADS_OPACITY = IntItem("chat_heads_opacity", 100)
+
+    @JvmField
+    val CHAT_HEADS_WINDOW_WIDTH = IntItem("chat_heads_window_width", 92)
+
+    @JvmField
+    val CHAT_HEADS_WINDOW_HEIGHT = IntItem("chat_heads_window_height", 62)
+
+    @JvmField
+    val CHAT_HEADS_SNAP_EDGE = BoolItem("chat_heads_snap_edge", true)
+
+    @JvmField
+    val CHAT_HEADS_SHOW_BADGE = BoolItem("chat_heads_show_badge", true)
+
+    @JvmField
+    val CHAT_HEADS_CLOSE_ZONE = BoolItem("chat_heads_close_zone", true)
+
+    @JvmField
+    val CHAT_HEADS_SHAPE = IntItem("chat_heads_shape", 0)
+
+    @JvmField
+    val CHAT_HEADS_BADGE_COLOR = IntItem("chat_heads_badge_color", 0)
+
+    @JvmField
+    val CHAT_HEADS_BORDER = BoolItem("chat_heads_border", true)
+
+    @JvmField
+    val CHAT_HEADS_START_SIDE = IntItem("chat_heads_start_side", 0)
+
+    @JvmField
+    val CHAT_HEADS_START_HEIGHT = IntItem("chat_heads_start_height", 33)
+
+    @JvmField
+    val CHAT_HEADS_PANEL_POSITION = IntItem("chat_heads_panel_position", 0)
+
+    @JvmField
+    val CHAT_HEADS_PANEL_RADIUS = IntItem("chat_heads_panel_radius", 18)
+
+    @JvmField
+    val CHAT_HEADS_PANEL_OPACITY = IntItem("chat_heads_panel_opacity", 100)
+
+    @JvmField
+    val CHAT_HEADS_DIM = BoolItem("chat_heads_dim", false)
+
+    @JvmField
+    val CHAT_HEADS_OUTSIDE_CLOSE = BoolItem("chat_heads_outside_close", true)
+
+    @JvmField
+    val CHAT_HEADS_MAX_BUBBLES = IntItem("chat_heads_max_bubbles", 1)
+
+    @JvmField
+    val CHAT_HEADS_HAPTIC = BoolItem("chat_heads_haptic", true)
+
+    @JvmField
+    val CHAT_HEADS_CLOSE_ZONE_SIZE = IntItem("chat_heads_close_zone_size", 72)
+
+    @JvmField
+    val CHAT_HEADS_SHOW_IN_APP = BoolItem("chat_heads_show_in_app", false)
+
+    @JvmField
     val WEB_PREVIEW_REPLACEMENTS_ENABLED = BoolItem("web_preview_replacements_enabled", true)
 
     @JvmField

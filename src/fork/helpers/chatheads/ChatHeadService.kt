@@ -107,7 +107,7 @@ class ChatHeadService : Service() {
         val specs = ChatHeadsHelper.lastHeads
         val keys = HashSet<String>()
         val metrics = resources.displayMetrics
-        val headSize = dp(56f)
+        val headSize = dp(desu.inugram.InuConfig.CHAT_HEADS_BUBBLE_SIZE.value.toFloat())
         var stackIndex = heads.size
         for (spec in specs) {
             keys.add(spec.key)
@@ -123,14 +123,14 @@ class ChatHeadService : Service() {
                 PixelFormat.TRANSLUCENT,
             )
             params.gravity = Gravity.TOP or Gravity.LEFT
-            params.x = metrics.widthPixels - headSize
-            params.y = metrics.heightPixels / 3 + stackIndex * (headSize + dp(12f))
+            params.x = if (desu.inugram.InuConfig.CHAT_HEADS_START_SIDE.value == 1) 0 else metrics.widthPixels - headSize
+            params.y = (metrics.heightPixels * desu.inugram.InuConfig.CHAT_HEADS_START_HEIGHT.value / 100f).toInt() + stackIndex * (headSize + dp(12f))
             stackIndex++
             val view = ChatHeadView(this, windowManager, params, spec)
             view.callback = object : ChatHeadView.Callback {
                 override fun onTap(head: ChatHeadsHelper.HeadSpec) = expandPanel(head)
-                override fun onDragStart() = showCloseZone()
-                override fun onDrag(centerX: Float, centerY: Float) = updateCloseZone(centerX, centerY)
+                override fun onDragStart() { if (desu.inugram.InuConfig.CHAT_HEADS_CLOSE_ZONE.value) showCloseZone() }
+                override fun onDrag(centerX: Float, centerY: Float): FloatArray? = updateCloseZone(centerX, centerY)
                 override fun onDragEnd(centerX: Float, centerY: Float): Boolean {
                     val over = isOverCloseZone(centerX, centerY)
                     hideCloseZone()
@@ -160,14 +160,59 @@ class ChatHeadService : Service() {
 
     fun expandPanel(head: ChatHeadsHelper.HeadSpec) {
         collapsePanel()
+        if (desu.inugram.InuConfig.CHAT_HEADS_TAP_MODE.value == 0) {
+            showPanel(head)
+        } else {
+            openRealChat(head)
+        }
+    }
+
+    private fun showPanel(head: ChatHeadsHelper.HeadSpec) {
+        val panel = FloatingChatView(this, head)
+        panel.onClose = { collapsePanel(); applyState() }
         val metrics = resources.displayMetrics
-        val width = Math.min(metrics.widthPixels - dp(24f), dp(400f))
-        val height = (metrics.heightPixels * 0.7f).toInt()
+        val width = (metrics.widthPixels * desu.inugram.InuConfig.CHAT_HEADS_WINDOW_WIDTH.value / 100f).toInt()
+        val height = (metrics.heightPixels * desu.inugram.InuConfig.CHAT_HEADS_WINDOW_HEIGHT.value / 100f).toInt()
+        val params = WindowManager.LayoutParams(
+            width, height,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            PixelFormat.TRANSLUCENT,
+        )
+        when (desu.inugram.InuConfig.CHAT_HEADS_PANEL_POSITION.value) {
+            1 -> params.gravity = Gravity.CENTER
+            2 -> {
+                params.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                params.y = (metrics.heightPixels * 0.04f).toInt()
+            }
+            else -> {
+                params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                params.y = (metrics.heightPixels * 0.06f).toInt()
+            }
+        }
+        if (desu.inugram.InuConfig.CHAT_HEADS_DIM.value) {
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_DIM_BEHIND
+            params.dimAmount = 0.45f
+        }
+        params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        try {
+            windowManager.addView(panel, params)
+            panelView = panel
+            ChatHeadsHelper.dismissHead(head.account, head.dialogId)
+        } catch (e: Throwable) {
+            openRealChat(head)
+        }
+    }
+
+    private fun openRealChat(head: ChatHeadsHelper.HeadSpec) {
+        val metrics = resources.displayMetrics
+        val width = (metrics.widthPixels * desu.inugram.InuConfig.CHAT_HEADS_WINDOW_WIDTH.value / 100f).toInt()
+        val height = (metrics.heightPixels * desu.inugram.InuConfig.CHAT_HEADS_WINDOW_HEIGHT.value / 100f).toInt()
         val left = (metrics.widthPixels - width) / 2
         val top = (metrics.heightPixels - height) / 3
         val intent = Intent(this, LaunchActivity::class.java).apply {
             action = "com.tmessages.openchat" + Math.random() + Int.MAX_VALUE
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
             putExtra("userId", head.dialogId)
             putExtra("currentAccount", head.account)
         }
@@ -198,7 +243,7 @@ class ChatHeadService : Service() {
         if (closeZone != null) return
         val zone = CloseZoneView(this)
         val params = WindowManager.LayoutParams(
-            dp(72f), dp(72f),
+            dp(desu.inugram.InuConfig.CHAT_HEADS_CLOSE_ZONE_SIZE.value.toFloat()), dp(desu.inugram.InuConfig.CHAT_HEADS_CLOSE_ZONE_SIZE.value.toFloat()),
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT,
@@ -214,8 +259,14 @@ class ChatHeadService : Service() {
         }
     }
 
-    private fun updateCloseZone(centerX: Float, centerY: Float) {
-        closeZone?.hot = isOverCloseZone(centerX, centerY)
+    private fun updateCloseZone(centerX: Float, centerY: Float): FloatArray? {
+        val zone = closeZone ?: return null
+        val hot = isOverCloseZone(centerX, centerY)
+        if (hot != zone.hot && hot && desu.inugram.InuConfig.CHAT_HEADS_HAPTIC.value) zone.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+        zone.hot = hot
+        if (!hot) return null
+        val metrics = resources.displayMetrics
+        return floatArrayOf(metrics.widthPixels / 2f, metrics.heightPixels - dp(48f) - dp(desu.inugram.InuConfig.CHAT_HEADS_CLOSE_ZONE_SIZE.value / 2f).toFloat())
     }
 
     private fun hideCloseZone() {
@@ -225,9 +276,10 @@ class ChatHeadService : Service() {
     }
 
     private fun isOverCloseZone(centerX: Float, centerY: Float): Boolean {
+        if (closeZone == null) return false
         val metrics = resources.displayMetrics
         val zoneX = metrics.widthPixels / 2f
-        val zoneY = metrics.heightPixels - dp(48f) - dp(36f)
+        val zoneY = metrics.heightPixels - dp(48f) - dp(desu.inugram.InuConfig.CHAT_HEADS_CLOSE_ZONE_SIZE.value / 2f)
         val dx = centerX - zoneX
         val dy = centerY - zoneY
         val radius = dp(64f).toFloat()

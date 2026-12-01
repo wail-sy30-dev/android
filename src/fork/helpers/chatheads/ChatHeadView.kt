@@ -31,7 +31,7 @@ class ChatHeadView(
     interface Callback {
         fun onTap(head: ChatHeadsHelper.HeadSpec)
         fun onDragStart()
-        fun onDrag(centerX: Float, centerY: Float)
+        fun onDrag(centerX: Float, centerY: Float): FloatArray?
         fun onDragEnd(centerX: Float, centerY: Float): Boolean
         fun onDismiss(head: ChatHeadsHelper.HeadSpec)
     }
@@ -59,19 +59,20 @@ class ChatHeadView(
     init {
         fx = params.x.toFloat()
         fy = params.y.toFloat()
-        avatarView.setRoundRadius(dp(28f))
+        avatarView.setRoundRadius(if (desu.inugram.InuConfig.CHAT_HEADS_SHAPE.value == 1) dp(16f) else dp(desu.inugram.InuConfig.CHAT_HEADS_BUBBLE_SIZE.value / 2f))
         addView(avatarView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         badgeView.setTextColor(Color.WHITE)
         badgeView.textSize = 11f
         badgeView.gravity = Gravity.CENTER
         badgeView.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(0xFFE53935.toInt())
+            setColor(intArrayOf(0xFFE53935.toInt(), 0xFF1E88E5.toInt(), 0xFF43A047.toInt(), 0xFFFB8C00.toInt())[desu.inugram.InuConfig.CHAT_HEADS_BADGE_COLOR.value.coerceIn(0, 3)])
             setStroke(dp(1.5f), Color.WHITE)
         }
         addView(badgeView, LayoutParams(dp(22f), dp(22f)).apply {
             gravity = Gravity.TOP or Gravity.END
         })
+        alpha = desu.inugram.InuConfig.CHAT_HEADS_OPACITY.value / 100f
         updateHead(head)
     }
 
@@ -85,7 +86,7 @@ class ChatHeadView(
             avatarView.setImageDrawable(AvatarDrawable().apply { setInfo(spec.dialogId, null, null) })
         }
         val unread = spec.messages.size
-        badgeView.visibility = if (unread > 0) VISIBLE else GONE
+        badgeView.visibility = if (unread > 0 && desu.inugram.InuConfig.CHAT_HEADS_SHOW_BADGE.value) VISIBLE else GONE
         badgeView.text = if (unread > 9) "9+" else unread.toString()
     }
 
@@ -107,13 +108,18 @@ class ChatHeadView(
                 val dy = event.rawY - downRawY
                 if (!dragging && abs(dx) + abs(dy) > touchSlop) {
                     dragging = true
+                    if (desu.inugram.InuConfig.CHAT_HEADS_HAPTIC.value) performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                     callback?.onDragStart()
                 }
                 if (dragging) {
                     fx = (startX + dx).coerceIn(0f, maxX().toFloat())
                     fy = (startY + dy).coerceIn(0f, maxY().toFloat())
+                    val magnet = callback?.onDrag(centerX(), centerY())
+                    if (magnet != null) {
+                        fx = magnet[0] - width / 2f
+                        fy = magnet[1] - height / 2f
+                    }
                     applyPosition()
-                    callback?.onDrag(centerX(), centerY())
                 }
                 return true
             }
@@ -148,6 +154,10 @@ class ChatHeadView(
     }
 
     private fun settleWithFling(vx: Float, vy: Float) {
+        if (!desu.inugram.InuConfig.CHAT_HEADS_SNAP_EDGE.value) {
+            springTo(fx, flingTarget(fy, vy, maxY()), 0f, if (abs(vy) > minFlingVelocity) vy else 0f)
+            return
+        }
         val targetX = if (centerX() + vx * 0.15f < resources.displayMetrics.widthPixels / 2f) 0f else maxX().toFloat()
         springTo(targetX, flingTarget(fy, vy, maxY()), if (abs(vx) > minFlingVelocity) vx else 0f, if (abs(vy) > minFlingVelocity) vy else 0f)
     }

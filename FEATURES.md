@@ -149,7 +149,7 @@ entinygram is built on top of [inugram](https://github.com/teidesu/inugram). for
 
 ### notifications & calls
 
-- **floating chat bubbles** — messenger-style chat heads for private messages: a draggable bubble over any app with spring snap-to-edge, tap opens the chat in a floating quick-reply window. needs the display-over-other-apps permission, off by default
+- **floating chat bubbles** — messenger-style chat heads for private messages: a draggable bubble over any app with spring snap-to-edge, tap opens a floating chat window (or the real chat where the phone supports floating windows). many settings: bubble size, shape, opacity, position, window size and position, drag-to-X removal, haptics. needs the display-over-other-apps permission, off by default
 - **unifiedpush** notifications without google play
 - **background service** — optional always-on connection for on-time notifications, at a battery cost
 - **notification fixes** — topic settings stay scoped to their topic, in-app vibration switch takes effect, next and previous for voice messages in the media session

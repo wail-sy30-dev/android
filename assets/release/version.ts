@@ -28,7 +28,10 @@ const next = nextTrack(prev, base, track)
 const n = next[track]
 
 // versionCode = YYYYMMDD * 100 + dayCounter * 10; the updater reads it from the file name, never re-derives it
-const verCode = Number(date) * 100 + dayCounter * 10
+// entiny: forks have no INU_DAY_STATE, so every build of a day got the same versionCode and could not update the previous one.
+// Use the UTC time of day as the slot (0..99, about 14.5 min each) so a newer build always has a higher code.
+const timeSlot = Math.min(99, Math.floor((now.getUTCHours() * 60 + now.getUTCMinutes()) / 14.5))
+const verCode = process.env.INU_DAY_STATE ? Number(date) * 100 + dayCounter * 10 : Number(date) * 100 + timeSlot
 const verName = `${base}-${shortSha}`
 const label = `${track} ${n}`
 const infix = track === 'beta' ? '-beta' : ''

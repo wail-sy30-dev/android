@@ -181,6 +181,36 @@ object Schemas {
                 },
                 click = { _, _ -> ChatHeadsSettingsHelper.openOverlaySettings() },
             )
+            toggle(InuConfig.CHAT_HEADS_SHOW_IN_APP, R.string.InuChatHeadsShowInApp, R.string.InuChatHeadsShowInAppInfo)
+            slider(InuConfig.CHAT_HEADS_MAX_BUBBLES, R.string.InuChatHeadsMaxBubbles, 1f, 5f, 1f)
+        }
+        section(R.string.InuChatHeadsAppearance) {
+            choice(InuConfig.CHAT_HEADS_SHAPE, R.string.InuChatHeadsShape, listOf(R.string.InuChatHeadsShapeCircle, R.string.InuChatHeadsShapeRounded))
+            slider(InuConfig.CHAT_HEADS_BUBBLE_SIZE, R.string.InuChatHeadsBubbleSize, 40f, 88f, 2f, format = { "${it.toInt()} dp" })
+            slider(InuConfig.CHAT_HEADS_OPACITY, R.string.InuChatHeadsOpacity, 30f, 100f, 5f, format = { "${it.toInt()}%" })
+            toggle(InuConfig.CHAT_HEADS_BORDER, R.string.InuChatHeadsBorder)
+            toggle(InuConfig.CHAT_HEADS_SHOW_BADGE, R.string.InuChatHeadsShowBadge)
+            choice(InuConfig.CHAT_HEADS_BADGE_COLOR, R.string.InuChatHeadsBadgeColor, listOf(R.string.InuChatHeadsColorRed, R.string.InuChatHeadsColorBlue, R.string.InuChatHeadsColorGreen, R.string.InuChatHeadsColorOrange))
+        }
+        section(R.string.InuChatHeadsPlacement) {
+            choice(InuConfig.CHAT_HEADS_START_SIDE, R.string.InuChatHeadsStartSide, listOf(R.string.InuChatHeadsSideRight, R.string.InuChatHeadsSideLeft))
+            slider(InuConfig.CHAT_HEADS_START_HEIGHT, R.string.InuChatHeadsStartHeight, 5f, 90f, 5f, format = { "${it.toInt()}%" })
+            toggle(InuConfig.CHAT_HEADS_SNAP_EDGE, R.string.InuChatHeadsSnapEdge, R.string.InuChatHeadsSnapEdgeInfo)
+        }
+        section(R.string.InuChatHeadsWindow) {
+            choice(InuConfig.CHAT_HEADS_TAP_MODE, R.string.InuChatHeadsTapMode, listOf(R.string.InuChatHeadsTapPanel, R.string.InuChatHeadsTapReal))
+            slider(InuConfig.CHAT_HEADS_WINDOW_WIDTH, R.string.InuChatHeadsWindowWidth, 50f, 100f, 2f, format = { "${it.toInt()}%" })
+            slider(InuConfig.CHAT_HEADS_WINDOW_HEIGHT, R.string.InuChatHeadsWindowHeight, 30f, 90f, 2f, format = { "${it.toInt()}%" })
+            choice(InuConfig.CHAT_HEADS_PANEL_POSITION, R.string.InuChatHeadsPanelPosition, listOf(R.string.InuChatHeadsPosTop, R.string.InuChatHeadsPosCenter, R.string.InuChatHeadsPosBottom))
+            slider(InuConfig.CHAT_HEADS_PANEL_RADIUS, R.string.InuChatHeadsPanelRadius, 0f, 32f, 2f, format = { "${it.toInt()} dp" })
+            slider(InuConfig.CHAT_HEADS_PANEL_OPACITY, R.string.InuChatHeadsPanelOpacity, 50f, 100f, 5f, format = { "${it.toInt()}%" })
+            toggle(InuConfig.CHAT_HEADS_DIM, R.string.InuChatHeadsDim)
+            toggle(InuConfig.CHAT_HEADS_OUTSIDE_CLOSE, R.string.InuChatHeadsOutsideClose, R.string.InuChatHeadsOutsideCloseInfo)
+        }
+        section(R.string.InuChatHeadsRemoval) {
+            toggle(InuConfig.CHAT_HEADS_CLOSE_ZONE, R.string.InuChatHeadsCloseZone, R.string.InuChatHeadsCloseZoneInfo)
+            slider(InuConfig.CHAT_HEADS_CLOSE_ZONE_SIZE, R.string.InuChatHeadsCloseZoneSize, 56f, 112f, 4f, format = { "${it.toInt()} dp" })
+            toggle(InuConfig.CHAT_HEADS_HAPTIC, R.string.InuChatHeadsHaptic)
         }
         section(R.string.InuMentionsAndSearch) {
             custom(

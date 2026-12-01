@@ -83,7 +83,7 @@ object ChatHeadsHelper {
     private fun syncAll() {
         if (!InuConfig.CHAT_HEADS.value) return
         // entiny: no bubbles while the app itself is in the foreground, like messenger
-        if (!ApplicationLoader.mainInterfacePaused) return
+        if (!ApplicationLoader.mainInterfacePaused && !InuConfig.CHAT_HEADS_SHOW_IN_APP.value) return
         val context = ApplicationLoader.applicationContext
         val heads = ArrayList<HeadSpec>()
         val accounts = UserConfig.getActivatedAccountsCount()
@@ -113,9 +113,10 @@ object ChatHeadsHelper {
             }
         }
         // entiny: only the sender who wrote last gets a bubble
-        val newest = heads.maxByOrNull { h -> h.messages.maxOf { it.messageOwner?.date ?: 0 } }
+        val newest = heads.sortedByDescending { h -> h.messages.maxOf { it.messageOwner?.date ?: 0 } }
+            .take(InuConfig.CHAT_HEADS_MAX_BUBBLES.value.coerceIn(1, 5))
         heads.clear()
-        if (newest != null) heads.add(newest)
+        heads.addAll(newest)
         lastHeads = heads
         val service = ChatHeadService.instance
         if (heads.isEmpty()) {

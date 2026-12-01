@@ -47,8 +47,9 @@ class FloatingChatView(
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                cornerRadius = dp(18f).toFloat()
+                cornerRadius = dp(desu.inugram.InuConfig.CHAT_HEADS_PANEL_RADIUS.value.toFloat()).toFloat()
                 setColor(Theme.getColor(Theme.key_windowBackgroundWhite))
+                alpha = (desu.inugram.InuConfig.CHAT_HEADS_PANEL_OPACITY.value * 255 / 100)
                 setStroke(dp(1f), Theme.getColor(Theme.key_divider))
             }
             elevation = dp(8f).toFloat()
@@ -199,6 +200,7 @@ class FloatingChatView(
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_OUTSIDE) {
+            if (!desu.inugram.InuConfig.CHAT_HEADS_OUTSIDE_CLOSE.value) return true
             onClose?.invoke()
             return true
         }
