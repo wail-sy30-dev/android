@@ -40,6 +40,11 @@ object PnClient {
     private val prefs by lazy {
         ApplicationLoader.applicationContext.getSharedPreferences("aboOthmanGram_privatenet", Context.MODE_PRIVATE)
     }
+
+    companion object {
+        /** Live aboOthmanGram server (Cloudflare Workers edition). */
+        const val DEFAULT_SERVER_URL = "wss://aboothmangram-server.aboothmangram.workers.dev"
+    }
     private val main = Handler(Looper.getMainLooper())
 
     private var ws: PnWs? = null
@@ -49,7 +54,7 @@ object PnClient {
     private var manualClose = false
 
     var serverUrl: String
-        get() = prefs.getString("server_url", "") ?: ""
+        get() = prefs.getString("server_url", DEFAULT_SERVER_URL) ?: DEFAULT_SERVER_URL
         set(v) = prefs.edit().putString("server_url", v).apply()
 
     private var token: String?
