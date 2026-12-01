@@ -131,18 +131,48 @@ class PnLoginActivity : SettingsPageActivity(), PnClient.Events {
                 val code = res.get("code").asString
                 val assigned = res.get("number").asString
                 val isNew = res.get("is_new").asBoolean
-                // Show the code so he sees it; the flow uses it directly, no
-                // SMS exists on this network. The PIN is the real credential.
-                toast(LocaleController.formatString(R.string.InuPnCodeIs, code))
-                if (isNew) {
-                    askText(R.string.InuPnNamePrompt, "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS) { name ->
-                        askPin(true) { pin -> signIn(assigned, code, name, pin) }
+                // No SMS exists on this network: the code appears as an
+                // in-app banner for 30 s, he types it, then the PIN.
+                toast(LocaleController.getString(R.string.InuPnCodeSent))
+                showCodeBanner(LocaleController.formatString(R.string.InuPnCodeIs, code))
+                askText(R.string.InuPnCodePrompt, "", InputType.TYPE_CLASS_NUMBER) { typed ->
+                    if (typed != code) {
+                        toast(LocaleController.getString(R.string.InuPnCodeWrong))
+                        requestCode(assigned)
+                        return@askText
                     }
-                } else {
-                    askPin(false) { pin -> signIn(assigned, code, null, pin) }
+                    if (isNew) {
+                        askText(R.string.InuPnNamePrompt, "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS) { name ->
+                            askPin(true) { pin -> signIn(assigned, code, name, pin) }
+                        }
+                    } else {
+                        askPin(false) { pin -> signIn(assigned, code, null, pin) }
+                    }
                 }
             }
         }
+    }
+
+    private fun showCodeBanner(text: String) {
+        val act = parentActivity ?: return
+        val decor = act.window.decorView as? android.view.ViewGroup ?: return
+        val tv = android.widget.TextView(act)
+        tv.text = text
+        tv.textSize = 18f
+        tv.setTextColor(0xFFFFFFFF.toInt())
+        tv.setBackgroundColor(0xE6229ED9.toInt())
+        tv.gravity = android.view.Gravity.CENTER
+        val pad = AndroidUtilities.dp(16f)
+        tv.setPadding(pad, pad * 2, pad, pad)
+        decor.addView(
+            tv,
+            android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.TOP,
+            ),
+        )
+        AndroidUtilities.runOnUIThread({ try { decor.removeView(tv) } catch (_: Throwable) {} }, 30000)
     }
 
     private fun askPin(isNew: Boolean, cb: (String) -> Unit) {

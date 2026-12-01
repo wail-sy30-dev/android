@@ -2503,6 +2503,9 @@
     <string name="InuPnSignInInfo">Numbers are internal to this network; the server shows the code directly, no SMS.</string>
     <string name="InuPnNumberPrompt">Your number</string>
     <string name="InuPnNamePrompt">Your name</string>
+    <string name="InuPnCodeSent">Code sent</string>
+    <string name="InuPnCodePrompt">Enter the code</string>
+    <string name="InuPnCodeWrong">Wrong code</string>
     <string name="InuPnCodeIs">Code: %1$s</string>
     <string name="InuPnSignedIn">Signed in</string>
     <string name="InuPnAccount">Account</string>

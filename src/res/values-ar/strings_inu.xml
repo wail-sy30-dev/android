@@ -2467,6 +2467,9 @@
     <string name="InuPnSignInInfo">الأرقام داخلية لهذه الشبكة، والسيرفر يعرض الرمز مباشرة بدون رسائل SMS.</string>
     <string name="InuPnNumberPrompt">رقمك</string>
     <string name="InuPnNamePrompt">اسمك</string>
+    <string name="InuPnCodeSent">تم إرسال الرمز</string>
+    <string name="InuPnCodePrompt">أدخل الرمز</string>
+    <string name="InuPnCodeWrong">الرمز غير صحيح</string>
     <string name="InuPnCodeIs">الرمز: %1$s</string>
     <string name="InuPnSignedIn">تم تسجيل الدخول</string>
     <string name="InuPnAccount">الحساب</string>
