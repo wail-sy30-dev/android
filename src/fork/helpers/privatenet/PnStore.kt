@@ -455,6 +455,23 @@ object PnStore {
             if (c.moveToFirst()) c.getString(0) else null
         }
 
+    /** Every cached user: (id, number, name, username). Used to prime the stock caches on cold start. */
+    fun allUsers(): List<PnClient.PnUser> {
+        val out = ArrayList<PnClient.PnUser>()
+        db.rawQuery("SELECT id, number, name, username, photo, verified FROM users", null).use { c ->
+            while (c.moveToNext()) out.add(PnClient.PnUser(c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "", c.getString(3), 0, c.getLong(4), c.getInt(5) != 0))
+        }
+        return out
+    }
+
+    fun allChannels(): List<PnClient.PnChannel> {
+        val out = ArrayList<PnClient.PnChannel>()
+        db.rawQuery("SELECT id, title, username, role, about, kind, members FROM channels", null).use { c ->
+            while (c.moveToNext()) out.add(PnClient.PnChannel(c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "", c.getString(3), c.getString(4) ?: "", c.getString(5) ?: "channel", c.getInt(6)))
+        }
+        return out
+    }
+
     fun myChannels(): List<PnClient.PnChannel> {
         val out = ArrayList<PnClient.PnChannel>()
         db.rawQuery("SELECT id, title, username, role, about, kind, members FROM channels ORDER BY title", null).use { c ->

@@ -145,7 +145,7 @@ object PnVirtualAccount {
     @JvmStatic
     fun onVirtualInit(account: Int) {
         val s = sessionFor(account) ?: return
-        AndroidUtilities.runOnUIThread { PnCtx.with(s) { s.connect() } }
+        AndroidUtilities.runOnUIThread { PnCtx.with(s) { PnBridge.primeCache(); PnBridge.sync(); s.connect() } }
     }
 
     @JvmStatic

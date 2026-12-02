@@ -33,9 +33,37 @@ object PnBridge {
         }, 250)
     }
 
+    /**
+     * Cold start: hand every cached user, channel and group (and the signed-in account) to the stock caches
+     * before any request goes out, so nothing renders as "Deleted account" while the server is still unreachable.
+     */
+    fun primeCache() {
+        val slot = PnVirtualAccount.virtualSlot()
+        if (slot < 0) return
+        try {
+            val users = ArrayList<TLRPC.User>()
+            val seen = HashSet<Long>()
+            val me = PnClient.me
+            if (me != null && seen.add(me.id)) users.add(makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
+            for (u in PnStore.allUsers()) {
+                if (seen.add(u.id)) users.add(makeUser(u.id, u.name.ifEmpty { u.number }, u.username, ""))
+            }
+            val chats = ArrayList<TLRPC.Chat>()
+            for (c in PnStore.allChannels()) {
+                chats.add(makeChannel(c.id, c.title, c.username))
+            }
+            val mc = MessagesController.getInstance(slot)
+            mc.putUsers(users, false)
+            mc.putChats(chats, false)
+            org.telegram.messenger.MessagesStorage.getInstance(slot).putUsersAndChats(users, chats, true, true)
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun doSync() {
         val slot = PnVirtualAccount.virtualSlot()
         if (slot < 0) return
+        primeCache()
         val res = buildDialogs()
         MessagesController.getInstance(slot)
             .processLoadedDialogs(res, null, null, 0, 0, res.dialogs.size, 3, false, false, false)
