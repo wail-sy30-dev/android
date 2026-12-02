@@ -24,11 +24,6 @@ on:
         required: false
         default: false
         type: boolean
-      build_x86:
-        description: 'Also build an x86_64 APK for the emulator smoke test (not delivered)'
-        required: false
-        default: false
-        type: boolean
       build_plugins:
         description: 'Also build an arm64 APK with plugins. Offered only to plugins builds by the in-app updater.'
         required: false
@@ -64,14 +59,10 @@ jobs:
           # Boolean input quirk: `== 'true'` never matches a real boolean, so accept both shapes.
           BUILD_ARM7: ${{ inputs.build_arm7 == true || inputs.build_arm7 == 'true' }}
           BUILD_PLUGINS: ${{ inputs.build_plugins == true || inputs.build_plugins == 'true' }}
-          BUILD_X86: ${{ inputs.build_x86 == true || inputs.build_x86 == 'true' }}
         run: |
           legs=$(jq -cn '[{name:"arm64",worktree:"worktree-pluginless",abi:"arm64-v8a",apk:"apk-arm64",plugins:false}]')
           if [ "$BUILD_ARM7" = 'true' ]; then
             legs=$(jq -c '. + [{name:"arm7",worktree:"worktree-pluginless",abi:"armeabi-v7a",apk:"apk-arm7",plugins:false}]' <<< "$legs")
-          fi
-          if [ "$BUILD_X86" = 'true' ]; then
-            legs=$(jq -c '. + [{name:"x86",worktree:"worktree-pluginless",abi:"x86_64",apk:"apk-x86",plugins:false}]' <<< "$legs")
           fi
           if [ "$BUILD_PLUGINS" = 'true' ]; then
             legs=$(jq -c '. + [{name:"plugins",worktree:"worktree",abi:"arm64-v8a",apk:"apk-plugins",plugins:true}]' <<< "$legs")
@@ -256,7 +247,7 @@ jobs:
       # targets land on the toolchain its rust-toolchain.toml pins, not the runner default
       - name: Install wallet engine Rust targets
         working-directory: ${{ matrix.worktree }}/TMessagesProj/jni/gram-wallet
-        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi
 
       - name: Reset ccache stats
         run: ccache -z
@@ -286,7 +277,7 @@ jobs:
           name: ${{ env.ARTIFACT_NAME }}-unsigned-${{ matrix.name }}
           path: out/*.apk
           if-no-files-found: error
-          retention-days: ${{ matrix.name == 'x86' && 3 || 1 }}
+          retention-days: 1
 
       # Every leg computes the same tag/versionCode/day state, but a single copy is enough
       # for the metadata job -- arm64 is always built.
