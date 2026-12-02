@@ -218,7 +218,7 @@ object PnStockLogin {
         }
     }
 
-    private fun showBanner(text: String) {
+    fun showBanner(text: String) {
         AndroidUtilities.runOnUIThread {
             val act = org.telegram.ui.LaunchActivity.instance ?: return@runOnUIThread
             val decor = act.window.decorView as? android.view.ViewGroup ?: return@runOnUIThread

@@ -38,6 +38,8 @@ object PnApi {
         return e
     }
 
+    private var changeNumber: String? = null
+
     @JvmStatic
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         val slot = PnVirtualAccount.virtualSlot()
@@ -154,6 +156,40 @@ object PnApi {
                     r.full_chat = full
                     r.chats.add(chat)
                     reply(onComplete, ts, r, null)
+                }
+                return true
+            }
+            is TL_account.sendChangePhoneCode -> {
+                val number = (req.phone_number ?: "").replace(Regex("\\D"), "")
+                PnClient.requestWhenReady("user.request_number_code", if (number.isEmpty()) emptyMap() else mapOf("number" to number)) { res ->
+                    if (PnClient.ok(res)) {
+                        val code = res.get("code").asString
+                        changeNumber = res.get("number").asString
+                        PnStockLogin.showBanner(org.telegram.messenger.LocaleController.formatString(org.telegram.messenger.R.string.InuPnCodeIs, code))
+                        val t = TLRPC.TL_auth_sentCodeTypeApp()
+                        t.length = code.length
+                        val r = TLRPC.TL_auth_sentCode()
+                        r.type = t
+                        r.phone_code_hash = "pn"
+                        reply(onComplete, ts, r, null)
+                    } else {
+                        val c = PnClient.errorCode(res)
+                        reply(onComplete, ts, null, error(if (c == "number_taken") "PHONE_NUMBER_OCCUPIED" else "PHONE_NUMBER_INVALID"))
+                    }
+                }
+                return true
+            }
+            is TL_account.changePhone -> {
+                val number = changeNumber ?: (req.phone_number ?: "").replace(Regex("\\D"), "")
+                PnClient.requestWhenReady("user.change_number", mapOf("number" to number, "code" to (req.phone_code ?: ""))) { res ->
+                    if (PnClient.ok(res)) {
+                        PnClient.parseUser(res.getAsJsonObject("user"))?.let { PnCtx.cur.me = it }
+                        PnVirtualAccount.ensure()
+                        changeNumber = null
+                        reply(onComplete, ts, selfUser(), null)
+                    } else {
+                        reply(onComplete, ts, null, error("PHONE_CODE_INVALID"))
+                    }
                 }
                 return true
             }
