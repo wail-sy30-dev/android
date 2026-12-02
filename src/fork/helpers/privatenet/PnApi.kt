@@ -82,7 +82,11 @@ object PnApi {
                             val prev = PnStore.getChannel(sid)?.role?.takeIf { r -> r.isNotEmpty() }
                             PnStore.saveChannel(PnClient.parseChannel(it).copy(role = prev ?: "member"))
                         }
-                        reply(onComplete, ts, updatesWithChannel(sid), null)
+                        PnClient.requestWhenReady("channel.history", mapOf("channel" to sid, "limit" to 100)) { hr ->
+                            if (PnClient.ok(hr)) hr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) }
+                            PnBridge.sync()
+                            reply(onComplete, ts, updatesWithChannel(sid), null)
+                        }
                     } else {
                         reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
                     }
@@ -293,6 +297,51 @@ object PnApi {
                     r.chats.add(PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid)))
                 }
                 reply(onComplete, ts, r, null)
+                return true
+            }
+            is TLRPC.TL_channels_editAdmin -> {
+                val sid = channelServerId(req.channel) ?: return false
+                val uid = (req.user_id as? TLRPC.TL_inputUser)?.user_id?.minus(PnVirtualAccount.ID_BASE) ?: return false
+                val isAdmin = req.admin_rights != null && (req.admin_rights.post_messages || req.admin_rights.change_info ||
+                    req.admin_rights.delete_messages || req.admin_rights.ban_users || req.admin_rights.invite_users ||
+                    req.admin_rights.pin_messages || req.admin_rights.add_admins || req.admin_rights.edit_messages)
+                PnClient.requestWhenReady("channel.set_role", mapOf("channel" to sid, "user" to uid, "role" to (if (isAdmin) "admin" else "member"))) { res ->
+                    if (PnClient.ok(res)) reply(onComplete, ts, updatesWithChannel(sid), null)
+                    else reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
+            is TLRPC.TL_channels_editBanned -> {
+                val sid = channelServerId(req.channel) ?: return false
+                val uid = (req.participant as? TLRPC.TL_inputPeerUser)?.user_id?.minus(PnVirtualAccount.ID_BASE) ?: return false
+                val kick = req.banned_rights?.view_messages == true
+                val params = mapOf("channel" to sid, "user" to uid, "ban" to kick)
+                val action = if (kick || req.banned_rights?.send_messages == true) "channel.kick" else "channel.unban"
+                PnClient.requestWhenReady(action, params) { res ->
+                    if (PnClient.ok(res)) reply(onComplete, ts, updatesWithChannel(sid), null)
+                    else reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
+            is TLRPC.TL_channels_inviteToChannel -> {
+                val sid = channelServerId(req.channel) ?: return false
+                val ids = req.users.mapNotNull { (it as? TLRPC.TL_inputUser)?.user_id?.minus(PnVirtualAccount.ID_BASE) }
+                if (ids.isEmpty()) return false
+                var left = ids.size
+                var failure: String? = null
+                for (uid in ids) {
+                    PnClient.requestWhenReady("channel.add_member", mapOf("channel" to sid, "user" to uid)) { res ->
+                        if (!PnClient.ok(res)) failure = PnClient.errorCode(res)
+                        if (--left == 0) {
+                            val f = failure
+                            if (f == null) {
+                                val r = TLRPC.TL_messages_invitedUsers()
+                                r.updates = updatesWithChannel(sid)
+                                reply(onComplete, ts, r, null)
+                            } else reply(onComplete, ts, null, error(tgError(f)))
+                        }
+                    }
+                }
                 return true
             }
             is TLRPC.TL_channels_getParticipants -> {
