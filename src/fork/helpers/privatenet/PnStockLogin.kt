@@ -165,7 +165,11 @@ object PnStockLogin {
     /** A message from the local verified "Telegram" service chat (code = login code, or "welcome"). */
     fun serviceMessage(target: PnSession, code: String) {
         // The service chat now lives on the server (login codes, new-device alerts); nothing is injected locally.
-        if (code.isNotEmpty()) return
+        return // the single service chat lives on the server (name, verified badge, codes, welcome)
+    }
+
+    @Suppress("unused")
+    private fun serviceMessageLegacy(target: PnSession, code: String) {
         try {
             PnCtx.with(target) {
                 val me = PnClient.me ?: return@with
