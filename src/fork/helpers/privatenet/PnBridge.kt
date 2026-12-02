@@ -107,7 +107,11 @@ object PnBridge {
             sm.action = TLRPC.TL_messageActionCustomAction().also { it.message = m.text }
             sm.peer_id = peer
             sm.dialog_id = dialogId
-            sm.from_id = TLRPC.TL_peerUser().also { it.user_id = userPeerId(m.fromId) }
+            if (peerType == "channel") {
+                sm.from_id = TLRPC.TL_peerChannel().also { it.channel_id = channelChatId(peerId) }
+            } else {
+                sm.from_id = TLRPC.TL_peerUser().also { it.user_id = userPeerId(m.fromId) }
+            }
             sm.flags = sm.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
             return sm
         }
@@ -281,6 +285,7 @@ object PnBridge {
         if (m.fromId == myId) return
         val peerType = if (m.channelId != 0L) "channel" else "user"
         val peerId = if (m.channelId != 0L) m.channelId else m.fromId
+        if (peerType == "channel") PnStore.removeChannelNote(peerId)
         val stored = PnStore.StoredMessage(m.id, peerType, peerId, m.fromId, m.toId, m.text, m.ts, false)
         val msg = makeMessage(stored, peerType, peerId, true)
         val users = ArrayList<TLRPC.User>()

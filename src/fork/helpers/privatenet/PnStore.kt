@@ -248,8 +248,31 @@ object PnStore {
         db.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    fun saveChannelNote(channelId: Long, text: String) {
+        val v = ContentValues()
+        v.put("id", SVC_BASE + channelId)
+        v.put("peer_type", "channel")
+        v.put("peer_id", channelId)
+        v.put("from_id", 0)
+        v.put("to_id", 0)
+        v.put("text", text)
+        v.put("ts", System.currentTimeMillis())
+        v.put("mine", 0)
+        v.put("reply_to", 0)
+        v.put("edited", 0)
+        v.put("pinned", 0)
+        v.put("read", 1)
+        v.put("expire_at", 0)
+        v.put("reactions", "")
+        db.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
     fun hasNote(peerId: Long): Boolean =
         db.rawQuery("SELECT 1 FROM messages WHERE peer_type = 'user' AND peer_id = ? AND id = ?", arrayOf(peerId.toString(), (SVC_BASE + peerId).toString())).use { it.moveToFirst() }
+
+    fun removeChannelNote(channelId: Long) {
+        db.execSQL("DELETE FROM messages WHERE peer_type = 'channel' AND peer_id = ? AND id = ?", arrayOf<Any>(channelId, SVC_BASE + channelId))
+    }
 
     fun removeNote(peerId: Long) {
         db.execSQL("DELETE FROM messages WHERE peer_type = 'user' AND peer_id = ? AND id = ?", arrayOf<Any>(peerId, SVC_BASE + peerId))

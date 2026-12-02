@@ -208,7 +208,9 @@ object PnApi {
                     if (PnClient.ok(res)) {
                         res.getAsJsonObject("channel")?.let {
                             val prev = PnStore.getChannel(sid)?.role?.takeIf { r -> r.isNotEmpty() }
-                            PnStore.saveChannel(PnClient.parseChannel(it).copy(role = prev ?: "member"))
+                            val pc = PnClient.parseChannel(it).copy(role = prev ?: "member")
+                            PnStore.saveChannel(pc)
+                            if (pc.welcome.isNotEmpty() && pc.role == "member") PnStore.saveChannelNote(sid, pc.welcome)
                         }
                         PnClient.requestWhenReady("channel.history", mapOf("channel" to sid, "limit" to 100)) { hr ->
                             if (PnClient.ok(hr)) hr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) }
