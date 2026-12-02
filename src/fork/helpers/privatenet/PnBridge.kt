@@ -100,6 +100,17 @@ object PnBridge {
             dialogId = userPeerId(peerId)
             peer = TLRPC.TL_peerUser().also { it.user_id = dialogId }
         }
+        if (m.id >= PnStore.SVC_BASE) {
+            val sm = TLRPC.TL_messageService()
+            sm.id = m.id.toInt()
+            sm.date = (m.ts / 1000).toInt()
+            sm.action = TLRPC.TL_messageActionCustomAction().also { it.message = m.text }
+            sm.peer_id = peer
+            sm.dialog_id = dialogId
+            sm.from_id = TLRPC.TL_peerUser().also { it.user_id = userPeerId(m.fromId) }
+            sm.flags = sm.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
+            return sm
+        }
         val msg = TLRPC.TL_message()
         msg.id = m.id.toInt()
         msg.date = (m.ts / 1000).toInt()
@@ -220,6 +231,43 @@ object PnBridge {
                     MessagesController.UPDATE_MASK_CHAT or MessagesController.UPDATE_MASK_CHAT_NAME,
                 )
                 nc.postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    fun blockedNoteText(): String =
+        if (java.util.Locale.getDefault().language == "ar") "هذا المستخدم قام بحظرك" else "This user has blocked you"
+
+    /** Show the local "blocked you" note in a DM, once. */
+    fun showBlockedNote(peerId: Long) {
+        if (PnStore.hasNote(peerId)) return
+        PnStore.saveNote(peerId, blockedNoteText())
+        val st = PnStore.StoredMessage(PnStore.SVC_BASE + peerId, "user", peerId, peerId, PnClient.me?.id ?: 0L, blockedNoteText(), System.currentTimeMillis(), false)
+        pushLocal(st, "user", peerId)
+    }
+
+    private fun pushLocal(stored: PnStore.StoredMessage, peerType: String, peerId: Long) {
+        val slot = PnVirtualAccount.virtualSlot()
+        if (slot < 0) return
+        val msg = makeMessage(stored, peerType, peerId, false)
+        val users = ArrayList<TLRPC.User>()
+        users.add(makeUser(peerId, PnStore.userTitle(peerId), null, ""))
+        AndroidUtilities.runOnUIThread {
+            try {
+                val mc = MessagesController.getInstance(slot)
+                mc.putUsers(users, false)
+                val ms = org.telegram.messenger.MessagesStorage.getInstance(slot)
+                ms.putUsersAndChats(users, null, true, true)
+                val list = ArrayList<TLRPC.Message>()
+                list.add(msg)
+                ms.putMessages(list, true, true, false, 0, 0, 0L)
+                val du = androidx.collection.LongSparseArray<TLRPC.User>()
+                for (u in users) du.put(u.id, u)
+                val obj = org.telegram.messenger.MessageObject(slot, msg, du, androidx.collection.LongSparseArray<TLRPC.Chat>(), true, true)
+                val objs = ArrayList<org.telegram.messenger.MessageObject>()
+                objs.add(obj)
+                mc.updateInterfaceWithMessages(msg.dialog_id, objs, 0)
             } catch (_: Throwable) {
             }
         }

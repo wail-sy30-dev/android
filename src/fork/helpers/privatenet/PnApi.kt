@@ -254,6 +254,7 @@ object PnApi {
                         if (PnClient.ok(br)) {
                             full.blocked = br.get("by_me")?.asBoolean ?: false
                             if (full.blocked) full.flags = full.flags or 1
+                            if (br.get("blocked_me")?.asBoolean == true) PnBridge.showBlockedNote(sid) else PnStore.removeNote(sid)
                         }
                         reply(onComplete, ts, r, null)
                     }
@@ -749,7 +750,8 @@ object PnApi {
                 r.date = (msg.ts / 1000).toInt()
                 reply(onComplete, ts, r, null)
             } else {
-                reply(onComplete, ts, null, error(PnClient.errorCode(res)))
+                if (peer.type == "user" && PnClient.errorCode(res) == "blocked") PnBridge.showBlockedNote(peer.id)
+                reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
             }
         }
         if (peer.type == "channel") {

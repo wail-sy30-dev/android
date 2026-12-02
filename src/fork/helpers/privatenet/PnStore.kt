@@ -226,6 +226,35 @@ object PnStore {
 
     /** Drop local rows the server no longer has inside the window it just returned. */
     @Synchronized
+    const val SVC_BASE = 2_100_000_000L
+
+    /** Local-only note shown inside a DM (not stored on the server), e.g. "this user has blocked you". */
+    fun saveNote(peerId: Long, text: String) {
+        val v = ContentValues()
+        v.put("id", SVC_BASE + peerId)
+        v.put("peer_type", "user")
+        v.put("peer_id", peerId)
+        v.put("from_id", peerId)
+        v.put("to_id", PnClient.me?.id ?: 0L)
+        v.put("text", text)
+        v.put("ts", System.currentTimeMillis())
+        v.put("mine", 0)
+        v.put("reply_to", 0)
+        v.put("edited", 0)
+        v.put("pinned", 0)
+        v.put("read", 1)
+        v.put("expire_at", 0)
+        v.put("reactions", "")
+        db.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun hasNote(peerId: Long): Boolean =
+        db.rawQuery("SELECT 1 FROM messages WHERE peer_type = 'user' AND peer_id = ? AND id = ?", arrayOf(peerId.toString(), (SVC_BASE + peerId).toString())).use { it.moveToFirst() }
+
+    fun removeNote(peerId: Long) {
+        db.execSQL("DELETE FROM messages WHERE peer_type = 'user' AND peer_id = ? AND id = ?", arrayOf<Any>(peerId, SVC_BASE + peerId))
+    }
+
     fun reconcile(peerType: String, peerId: Long, serverIds: Set<Long>, window: Int) {
         if (serverIds.isEmpty()) {
             db.execSQL("DELETE FROM messages WHERE peer_type = ? AND peer_id = ?", arrayOf<Any>(peerType, peerId))
@@ -236,7 +265,7 @@ object PnStore {
         db.rawQuery("SELECT id FROM messages WHERE peer_type = ? AND peer_id = ? AND id >= ?", arrayOf(peerType, peerId.toString(), minId.toString())).use {
             while (it.moveToNext()) local.add(it.getLong(0))
         }
-        for (id in local) if (id !in serverIds) deleteMessages(peerType, peerId, listOf(id))
+        for (id in local) if (id !in serverIds && id < SVC_BASE) deleteMessages(peerType, peerId, listOf(id))
     }
 
     /** Find which user conversation holds a DM id (ids are unique across DMs on the server). */
