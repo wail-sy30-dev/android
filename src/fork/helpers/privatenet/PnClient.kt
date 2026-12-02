@@ -11,7 +11,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnClient {
 
-    data class PnUser(val id: Long, val number: String, val name: String, val username: String?, val created: Long = 0, val photo: Long = 0)
+    data class PnUser(val id: Long, val number: String, val name: String, val username: String?, val created: Long = 0, val photo: Long = 0, val verified: Boolean = false)
     data class PnMessage(
         val id: Long, val fromId: Long, val toId: Long, val channelId: Long, val text: String, val ts: Long, val from: PnUser?,
         val replyTo: Long = 0, val edited: Long = 0, val pinned: Boolean = false, val read: Boolean = true,
@@ -92,6 +92,7 @@ object PnClient {
             username = if (o.has("username") && !o.get("username").isJsonNull) o.get("username").asString else null,
             created = o.get("created")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
             photo = o.get("photo")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
+            verified = o.get("verified")?.takeIf { !it.isJsonNull }?.asBoolean ?: false,
         )
     }
 

@@ -122,6 +122,8 @@ object PnApi {
                 val emoji = (req.reaction.firstOrNull() as? TLRPC.TL_reactionEmoji)?.emoticon ?: ""
                 val params = mutableMapOf<String, Any?>("mid" to req.msg_id.toLong(), "emoji" to emoji)
                 if (peer.type == "channel") params["channel"] = peer.id else params["peer"] = peer.id
+                PnStore.setMyReaction(peer.type, peer.id, req.msg_id.toLong(), emoji)
+                PnLive.replace(peer.type, peer.id, req.msg_id.toLong())
                 PnClient.requestWhenReady("msg.react", params) { res ->
                     if (PnClient.ok(res)) {
                         val gp = if (peer.type == "channel") mapOf("channel" to peer.id, "mids" to listOf(req.msg_id.toLong()))
@@ -134,6 +136,12 @@ object PnApi {
                         }
                         reply(onComplete, ts, emptyUpdates(), null)
                     } else {
+                        val gp2 = if (peer.type == "channel") mapOf("channel" to peer.id, "mids" to listOf(req.msg_id.toLong()))
+                        else mapOf("peer" to peer.id, "mids" to listOf(req.msg_id.toLong()))
+                        PnClient.requestWhenReady("msg.get", gp2) { gr ->
+                            if (PnClient.ok(gr)) gr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) }
+                            PnLive.replace(peer.type, peer.id, req.msg_id.toLong())
+                        }
                         reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
                     }
                 }
@@ -470,7 +478,7 @@ object PnApi {
                     return true
                 }
                 PnClient.requestWhenReady("channel.search", mapOf("query" to uname)) { res ->
-                    val taken = PnClient.ok(res) && parseChannels(res).any { it.username.equals(uname, true) && it.id != sid }
+                    val taken = try { PnClient.ok(res) && parseChannels(res).any { it.username.equals(uname, true) && it.id != sid } } catch (_: Throwable) { false }
                     if (taken) reply(onComplete, ts, null, error("USERNAME_OCCUPIED")) else reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
                 }
                 return true
@@ -684,7 +692,9 @@ object PnApi {
                 PnBridge.onChannelChanged(sid)
                 reply(onComplete, ts, result(), null)
             } else {
-                reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                val code = PnClient.errorCode(res)
+                AndroidUtilities.runOnUIThread { try { android.widget.Toast.makeText(org.telegram.messenger.ApplicationLoader.applicationContext, "\u26a0 $code", android.widget.Toast.LENGTH_LONG).show() } catch (_: Throwable) {} }
+                reply(onComplete, ts, null, error(tgError(code)))
             }
         }
     }

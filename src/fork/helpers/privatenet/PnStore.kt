@@ -14,7 +14,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_VERSION = 5
+    private const val DB_VERSION = 6
 
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
@@ -73,7 +73,8 @@ object PnStore {
                      number TEXT NOT NULL,
                      name TEXT NOT NULL,
                      username TEXT,
-                     photo INTEGER NOT NULL DEFAULT 0
+                     photo INTEGER NOT NULL DEFAULT 0,
+                     verified INTEGER NOT NULL DEFAULT 0
                    )"""
             )
         }
@@ -93,6 +94,9 @@ object PnStore {
                 db.execSQL("ALTER TABLE channels ADD COLUMN default_banned INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE channels ADD COLUMN slow_seconds INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE channels ADD COLUMN welcome TEXT NOT NULL DEFAULT ''")
+            }
+            if (oldVersion < 6) {
+                try { db.execSQL("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
             }
             if (oldVersion < 4) {
                 // message ids of DMs and channels overlap on the server: rebuild with a composite key (history is re-fetched)
@@ -127,11 +131,16 @@ object PnStore {
     @Synchronized
     fun saveUser(u: PnClient.PnUser) {
         val v = ContentValues()
+        val old = db.rawQuery("SELECT number, name, username, photo, verified FROM users WHERE id = ?", arrayOf(u.id.toString())).use { c ->
+            if (c.moveToFirst()) arrayOf(c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2), c.getLong(3).toString(), c.getLong(4).toString()) else null
+        }
         v.put("id", u.id)
-        v.put("number", u.number)
-        v.put("name", u.name)
-        v.put("username", u.username)
-        v.put("photo", u.photo)
+        // never overwrite a known name/number with an empty one (that renders as "deleted account")
+        v.put("number", if (u.number.isEmpty() && old != null) old[0] else u.number)
+        v.put("name", if (u.name.isEmpty() && old != null) old[1] else u.name)
+        v.put("username", u.username ?: old?.get(2))
+        v.put("photo", if (u.photo == 0L && old != null) old[3]!!.toLong() else u.photo)
+        v.put("verified", if (u.verified) 1 else 0)
         db.insertWithOnConflict("users", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
@@ -375,6 +384,39 @@ object PnStore {
 
     fun userNumber(userId: Long): String =
         db.rawQuery("SELECT number FROM users WHERE id = ?", arrayOf(userId.toString())).use { c -> if (c.moveToFirst()) c.getString(0) ?: "" else "" }
+
+    /** Optimistic local reaction: one reaction per user, same rule as the server. */
+    @Synchronized
+    fun setMyReaction(peerType: String, peerId: Long, id: Long, emoji: String) {
+        val m = getMessage(peerType, peerId, id) ?: return
+        val arr = try { com.google.gson.JsonParser.parseString(m.reactions.ifEmpty { "[]" }).asJsonArray } catch (_: Throwable) { com.google.gson.JsonArray() }
+        val out = com.google.gson.JsonArray()
+        var had = false
+        for (e in arr) {
+            val o = e.asJsonObject
+            var cnt = o.get("count").asInt
+            val mine = o.get("mine")?.asBoolean == true
+            if (mine) cnt -= 1
+            if (!emoji.isEmpty() && o.get("emoji").asString == emoji) { cnt += 1; had = true; o.addProperty("mine", true) } else o.addProperty("mine", false)
+            if (cnt > 0) { o.addProperty("count", cnt); out.add(o) }
+        }
+        if (!emoji.isEmpty() && !had) {
+            val o = com.google.gson.JsonObject()
+            o.addProperty("emoji", emoji); o.addProperty("count", 1); o.addProperty("mine", true)
+            out.add(o)
+        }
+        val v = ContentValues()
+        v.put("reactions", if (out.size() == 0) "" else out.toString())
+        db.update("messages", v, "peer_type = ? AND peer_id = ? AND id = ?", arrayOf(peerType, peerId.toString(), id.toString()))
+    }
+
+    fun userVerified(userId: Long): Boolean =
+        db.rawQuery("SELECT verified FROM users WHERE id = ?", arrayOf(userId.toString())).use { c -> c.moveToFirst() && c.getLong(0) != 0L }
+
+    fun hasUser(userId: Long): Boolean =
+        db.rawQuery("SELECT name, number FROM users WHERE id = ?", arrayOf(userId.toString())).use { c ->
+            c.moveToFirst() && (!c.getString(0).isNullOrEmpty() || !c.getString(1).isNullOrEmpty())
+        }
 
     fun userPhoto(userId: Long): Long =
         db.rawQuery("SELECT photo FROM users WHERE id = ?", arrayOf(userId.toString())).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }

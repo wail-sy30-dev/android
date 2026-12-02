@@ -319,6 +319,7 @@ class PnSession(var slot: Int) {
 
     /** Pull the chat list from the server so a fresh install or second device has every chat. */
     fun syncFromServer() {
+        PnStockLogin.syncBanner(true)
         request("dialog.list_settings") { sr ->
             if (PnClient.ok(sr)) {
                 val myId = me?.id ?: 0L
@@ -365,6 +366,7 @@ class PnSession(var slot: Int) {
                 }
                 if (chans.isEmpty()) {
                     PnBridge.sync()
+                    PnStockLogin.syncBanner(false)
                     return@request
                 }
                 var left = chans.size
@@ -372,7 +374,7 @@ class PnSession(var slot: Int) {
                     request("channel.history", mapOf("channel" to c.id, "limit" to 1)) { hr ->
                         if (PnClient.ok(hr)) hr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) }
                         left--
-                        if (left == 0) PnBridge.sync()
+                        if (left == 0) { PnBridge.sync(); PnStockLogin.syncBanner(false) }
                     }
                 }
             }

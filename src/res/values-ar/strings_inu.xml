@@ -2498,8 +2498,8 @@
     <string name="InuPnYou">أنت</string>
     <string name="InuPnNoMessages">لا رسائل بعد.</string>
     <string name="InuPnAbuOthmanServer">سيرفر ابو عثمان</string>
-    <string name="InuPnPinPromptNew">اختر رمز PIN (4-8 أرقام). يحمي حسابك على هذه الشبكة.</string>
-    <string name="InuPnPinPrompt">رمز PIN للحساب</string>
-    <string name="InuPnWeakPin">يجب أن يكون الرمز 4-8 أرقام</string>
-    <string name="InuPnWrongPin">رمز PIN غير صحيح، نطلب رمز تحقق جديداً</string>
+    <string name="InuPnPinPromptNew">اختر كلمة مرور (4-32 حرفاً أو رقماً). يحمي حسابك على هذه الشبكة.</string>
+    <string name="InuPnPinPrompt">كلمة مرور الحساب</string>
+    <string name="InuPnWeakPin">كلمة المرور: 4-32 حرفاً أو رقماً</string>
+    <string name="InuPnWrongPin">كلمة المرور غير صحيحة، نطلب رمز تحقق جديداً</string>
 </resources>

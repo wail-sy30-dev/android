@@ -52,6 +52,7 @@ object PnBridge {
         for (c in PnStore.conversations()) {
             val last = PnStore.history(c.peerType, c.peerId, 1).lastOrNull() ?: continue
             val isChannel = c.peerType == "channel"
+            if (!isChannel && !PnStore.hasUser(c.peerId)) continue // unresolved peer: show it once its name arrives, never as "deleted account"
             val dialogId: Long
             val peer: TLRPC.Peer
             if (isChannel) {
@@ -133,6 +134,7 @@ object PnBridge {
             msg.flags = msg.flags or 32768
         }
         if (m.pinned) msg.pinned = true
+        addEntities(msg)
         reactionsOf(m.reactions)?.let { msg.reactions = it; msg.flags = msg.flags or 1048576 }
         msg.peer_id = peer
         msg.dialog_id = dialogId
@@ -147,6 +149,35 @@ object PnBridge {
             msg.flags = msg.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
         }
         return msg
+    }
+
+    private val urlRe = Regex("(https?://[^\\s<>]+|\\b[tg]\\.[a-z0-9-]+\\.workers\\.dev/[^\\s<>]*)", RegexOption.IGNORE_CASE)
+    private val mentionRe = Regex("(?<![A-Za-z0-9_])@[A-Za-z][A-Za-z0-9_]{2,31}")
+
+    /** Our server sends plain text; mark links and @mentions client-side so the stock UI makes them blue and tappable. */
+    fun addEntities(msg: TLRPC.Message) {
+        try {
+            val t = msg.message ?: return
+            if (t.isEmpty() || msg.entities.isNotEmpty()) return
+            for (mt in urlRe.findAll(t)) {
+                var len = mt.value.length
+                while (len > 0 && ".,;:!?)\u060c\u061b".indexOf(mt.value[len - 1]) >= 0) len--
+                if (len <= 0) continue
+                val e = TLRPC.TL_messageEntityUrl()
+                e.offset = mt.range.first
+                e.length = len
+                msg.entities.add(e)
+            }
+            for (mt in mentionRe.findAll(t)) {
+                if (msg.entities.any { it.offset <= mt.range.first && mt.range.first < it.offset + it.length }) continue
+                val e = TLRPC.TL_messageEntityMention()
+                e.offset = mt.range.first
+                e.length = mt.value.length
+                msg.entities.add(e)
+            }
+            if (msg.entities.isNotEmpty()) msg.flags = msg.flags or 128
+        } catch (_: Throwable) {
+        }
     }
 
     fun reactionsOf(json: String): TLRPC.TL_messageReactions? {
@@ -337,14 +368,15 @@ object PnBridge {
     fun makeUser(serverId: Long, name: String, username: String?, phone: String): TLRPC.User {
         val u = TLRPC.TL_user()
         u.id = userPeerId(serverId)
-        u.first_name = name
+        u.first_name = name.ifEmpty { phone.ifEmpty { PnStore.userNumber(serverId).ifEmpty { "#$serverId" } } }
         u.last_name = ""
+        u.deleted = false
         u.username = username
         u.phone = phone.ifEmpty { if (serverId == PnStockLogin.SERVICE_ID) "" else PnStore.userNumber(serverId) }
         u.status = TLRPC.TL_userStatusRecently()
         u.access_hash = 1L
         PnAvatar.userPhoto(PnStore.userPhoto(serverId))?.let { u.photo = it; u.flags = u.flags or 32 }
-        if (serverId == PnStockLogin.SERVICE_ID) u.verified = true
+        if (serverId == PnStockLogin.SERVICE_ID || PnStore.userVerified(serverId)) { u.verified = true }
         try {
             val m = PnCtx.cur.me
             if (m != null && m.id == serverId) {

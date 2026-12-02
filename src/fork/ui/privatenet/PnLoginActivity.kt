@@ -197,9 +197,9 @@ class PnLoginActivity @JvmOverloads constructor(private val startNumber: String?
         askText(
             if (isNew) R.string.InuPnPinPromptNew else R.string.InuPnPinPrompt,
             "",
-            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD,
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
         ) { pin ->
-            if (!pin.matches(Regex("\\d{4,8}"))) {
+            if (!pin.matches(Regex("[A-Za-z0-9]{4,32}"))) {
                 toast(LocaleController.getString(R.string.InuPnWeakPin))
                 askPin(isNew, cb)
             } else {

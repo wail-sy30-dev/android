@@ -218,20 +218,54 @@ object PnStockLogin {
                 return@runOnUIThread
             }
             val input = EditText(act)
-            input.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             val b = android.app.AlertDialog.Builder(act)
             b.setTitle(LocaleController.getString(if (isNew) R.string.InuPnPinPromptNew else R.string.InuPnPinPrompt))
             b.setView(input)
             b.setCancelable(false)
             b.setPositiveButton(android.R.string.ok) { _, _ ->
                 val pin = input.text.toString()
-                if (!pin.matches(Regex("\\d{4,8}"))) {
+                if (!pin.matches(Regex("[A-Za-z0-9]{4,32}"))) {
                     toast(LocaleController.getString(R.string.InuPnWeakPin))
                     askPin(isNew, cb)
                 } else cb(pin)
             }
             b.setNegativeButton(android.R.string.cancel) { _, _ -> cb(null) }
             b.show()
+        }
+    }
+
+    private var syncView: android.widget.TextView? = null
+    private val syncHide = Runnable { syncBanner(false) }
+
+    /** Slim "Updating..." strip at the top while the chat list loads from the server. */
+    fun syncBanner(show: Boolean) {
+        AndroidUtilities.runOnUIThread {
+            try {
+                val old = syncView
+                if (!show) {
+                    if (old != null) (old.parent as? android.view.ViewGroup)?.removeView(old)
+                    syncView = null
+                    AndroidUtilities.cancelRunOnUIThread(syncHide)
+                    return@runOnUIThread
+                }
+                if (old != null) return@runOnUIThread
+                val act = org.telegram.ui.LaunchActivity.instance ?: return@runOnUIThread
+                val decor = act.window.decorView as? android.view.ViewGroup ?: return@runOnUIThread
+                val tv = android.widget.TextView(act)
+                val ar = java.util.Locale.getDefault().language == "ar"
+                tv.text = if (ar) "\u062c\u0627\u0631\u064a \u0627\u0644\u062a\u062d\u062f\u064a\u062b..." else "Updating..."
+                tv.textSize = 14f
+                tv.setTextColor(0xFFFFFFFF.toInt())
+                tv.setBackgroundColor(0xF2229ED9.toInt())
+                tv.gravity = android.view.Gravity.CENTER
+                val pad = AndroidUtilities.dp(6f)
+                tv.setPadding(pad, AndroidUtilities.statusBarHeight + pad, pad, pad)
+                decor.addView(tv, android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.TOP))
+                syncView = tv
+                AndroidUtilities.runOnUIThread(syncHide, 25000)
+            } catch (_: Throwable) {
+            }
         }
     }
 
