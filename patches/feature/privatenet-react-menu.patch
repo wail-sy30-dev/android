@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 11:48:00 +0300
+Subject: privatenet: simple emoji reaction item in the message menu
+
+---
+ 1 file changed, 25 insertions(+)
+
+
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -35618,6 +35618,27 @@
+                 presentFragment(fragment);
+                 break;
+             }
++            case 9001: {
++                final MessageObject pnMsg = selectedObject;
++                if (pnMsg == null || getParentActivity() == null) {
++                    break;
++                }
++                final String[] pnEm = new String[]{"\uD83D\uDC4D", "\u2764", "\uD83D\uDE02", "\uD83D\uDE2E", "\uD83D\uDE22", "\uD83D\uDE4F", "\uD83D\uDD25", "\uD83D\uDC4E"};
++                AlertDialog.Builder pnB = new AlertDialog.Builder(getParentActivity());
++                pnB.setItems(pnEm, (d, i) -> {
++                    TLRPC.TL_messages_sendReaction pr = new TLRPC.TL_messages_sendReaction();
++                    pr.peer = getMessagesController().getInputPeer(pnMsg.getDialogId());
++                    pr.msg_id = pnMsg.getId();
++                    TLRPC.TL_reactionEmoji pe = new TLRPC.TL_reactionEmoji();
++                    pe.emoticon = pnEm[i];
++                    pr.reaction.add(pe);
++                    pr.flags |= 1;
++                    getConnectionsManager().sendRequest(pr, (a, b) -> {
++                    });
++                });
++                showDialog(pnB.create());
++                break;
++            }
+             case OPTION_COPY: {
+                 final TL_iv.RichMessage copyRichMessage = selectedObject.messageOwner != null ? selectedObject.messageOwner.rich_message : null;
+                 if (selectedObject.isDice()) {
+@@ -48793,6 +48814,11 @@
+                     options.add(OPTION_VIEW_REPLIES_OR_THREAD);
+                     icons.add(R.drawable.msg_viewreplies);
+                 }
++                if (!isEphemeral && !selectedObject.isSponsored() && chatMode != MODE_SCHEDULED && selectedObject.getId() > 0 && selectedObject.messageOwner != null && selectedObject.messageOwner.action == null && !selectedObject.isSending() && !selectedObject.isSendError()) {
++                    items.add(LocaleController.isRTL ? "\u062a\u0641\u0627\u0639\u0644" : "React");
++                    options.add(9001);
++                    icons.add(R.drawable.msg_reactions);
++                }
+                 if (!isEphemeral && !selectedObject.isSponsored() && chatMode != MODE_SCHEDULED && ChatObject.isChannel(currentChat) && (!ChatObject.isMonoForum(currentChat) || ChatObject.canManageMonoForum(currentAccount, currentChat)) && selectedObject.getDialogId() != mergeDialogId) {
+                     items.add(LocaleController.getString(R.string.CopyLink));
+                     options.add(OPTION_COPY_LINK);

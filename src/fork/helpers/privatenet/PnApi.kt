@@ -68,7 +68,7 @@ object PnApi {
                 var left = byPeer.size
                 for ((pid, list) in byPeer) {
                     if (pid == null) { left--; continue }
-                    PnClient.requestWhenReady("msg.delete", mapOf("peer" to pid, "ids" to list, "both" to req.revoke)) { res ->
+                    PnClient.requestWhenReady("msg.delete", mapOf("peer" to pid, "ids" to list, "both" to true)) { res ->
                         if (PnClient.ok(res)) PnLive.deleted("user", pid, res.getAsJsonArray("ids")?.map { it.asLong } ?: list)
                         if (--left <= 0) reply(onComplete, ts, affected(slot), null)
                     }
