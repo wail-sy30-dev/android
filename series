@@ -734,3 +734,4 @@ entiny/chat-heads.patch
 feature/privatenet-login-entry.patch
 feature/privatenet-virtual-account.patch
 feature/privatenet-hide-rows.patch
+feature/privatenet-greeting.patch

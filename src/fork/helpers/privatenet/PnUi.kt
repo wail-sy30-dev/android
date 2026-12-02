@@ -9,6 +9,12 @@ object PnUi {
     private fun ar() = java.util.Locale.getDefault().language == "ar"
 
     @JvmStatic
+    fun greetingText(): String = "\u0627\u0644\u0633\u0644\u0627\u0645 \u0639\u0644\u064a\u0643\u0645 \u0648\u0631\u062d\u0645\u0629 \u0627\u0644\u0644\u0647 \u0648\u0628\u0631\u0643\u0627\u062a\u0647"
+
+    @JvmStatic
+    fun greetingLabel(): String = (if (ar()) "اضغط لإرسال: " else "Tap to send: ") + greetingText()
+
+    @JvmStatic
     fun deleteLabel(): String = if (ar()) "حذف حسابي نهائياً" else "Delete my account"
 
     @JvmStatic

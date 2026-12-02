@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 11:05:00 +0300
+Subject: privatenet: tappable greeting in an empty 1:1 chat
+
+---
+ .../java/org/telegram/ui/ChatActivity.java | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -33562,6 +33562,11 @@
+                     emptyView.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(30), emptyView, contentView, getThemedPaint(Theme.key_paint_chatActionBackground)));
+                     emptyView.setTypeface(AndroidUtilities.bold());
+                     emptyView.setPadding(AndroidUtilities.dp(9), AndroidUtilities.dp(2), AndroidUtilities.dp(9), AndroidUtilities.dp(3));
++                    if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) && currentUser != null && !currentUser.self && !currentUser.deleted && !userBlocked && chatMode == 0) {
++                        emptyView.setText(desu.inugram.helpers.privatenet.PnUi.greetingLabel());
++                        emptyView.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(9));
++                        emptyView.setOnClickListener(v -> getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of(desu.inugram.helpers.privatenet.PnUi.greetingText(), dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false)));
++                    }
+                     emptyViewContainer.addView(emptyView, new FrameLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
+                 }
+             }
