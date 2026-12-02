@@ -31,17 +31,21 @@ object PnClient {
     }
 
     /** Live aboOthmanGram server (Cloudflare Workers edition). */
-    const val DEFAULT_SERVER_URL = "wss://aboothmangram-server.aboothman.workers.dev"
+    const val DEFAULT_SERVER_URL = "wss://aboothmangram-server.aboothmangram.workers.dev"
 
-    /** Address before the workers.dev subdomain was renamed; tried when the main one does not answer. */
-    const val FALLBACK_SERVER_URL = "wss://aboothmangram-server.aboothmangram.workers.dev"
+    /** Single live address (the old workers.dev subdomain no longer exists). */
+    const val FALLBACK_SERVER_URL = DEFAULT_SERVER_URL
 
     val prefs by lazy {
         ApplicationLoader.applicationContext.getSharedPreferences("aboOthmanGram_privatenet", Context.MODE_PRIVATE)
     }
 
     var serverUrl: String
-        get() = prefs.getString("server_url", DEFAULT_SERVER_URL) ?: DEFAULT_SERVER_URL
+        get() {
+            val v = prefs.getString("server_url", DEFAULT_SERVER_URL) ?: DEFAULT_SERVER_URL
+            // a value saved before the move still points at the dead subdomain
+            return if (v.contains(".aboothman.workers.dev")) DEFAULT_SERVER_URL else v
+        }
         set(v) = prefs.edit().putString("server_url", v).apply()
 
     private val s: PnSession get() = PnCtx.cur
