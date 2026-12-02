@@ -26,6 +26,19 @@ object PnApi3 {
         return u
     }
 
+    private fun inviteOf(code: String, uses: Int, revoked: Boolean, created: Long): TLRPC.TL_chatInviteExported {
+        var host = PnClient.serverUrl.replace(Regex("^[a-z]+://"), "").substringBefore("/")
+        if (host.startsWith("aboothmangram-server.") && host.endsWith(".workers.dev")) host = "t." + host.removePrefix("aboothmangram-server.")
+        val i = TLRPC.TL_chatInviteExported()
+        i.link = "https://$host/+$code"
+        i.admin_id = PnBridge.userPeerId(PnClient.me?.id ?: 0L)
+        i.date = (created / 1000).toInt()
+        i.usage = uses
+        i.revoked = revoked
+        i.permanent = true
+        return i
+    }
+
     private fun peerParams(p: PnApi.Peer): MutableMap<String, Any?> =
         if (p.type == "channel") mutableMapOf("channel" to p.id) else mutableMapOf("peer" to p.id)
 
@@ -74,6 +87,81 @@ object PnApi3 {
                 p["ttl"] = req.period
                 PnClient.requestWhenReady("dialog.settings", p) { res ->
                     ack(res, onComplete, ts, { PnStore.saveDsettings(peer.type, peer.id, ttl = req.period) }, updates())
+                }
+                return true
+            }
+            is TLRPC.TL_messages_exportChatInvite -> {
+                val peer = PnApi.resolve(req.peer) ?: return false
+                if (peer.type != "channel") return false
+                PnClient.requestWhenReady("channel.invite_create", mapOf("channel" to peer.id)) { res ->
+                    if (PnClient.ok(res)) {
+                        PnApi.reply(onComplete, ts, inviteOf(res.get("code").asString, 0, false, System.currentTimeMillis()), null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_messages_getExportedChatInvites -> {
+                val peer = PnApi.resolve(req.peer) ?: return false
+                if (peer.type != "channel") return false
+                PnClient.requestWhenReady("channel.invite_list", mapOf("channel" to peer.id)) { res ->
+                    val out = TLRPC.TL_messages_exportedChatInvites()
+                    if (PnClient.ok(res)) {
+                        res.getAsJsonArray("invites")?.forEach {
+                            val o = it.asJsonObject
+                            val revoked = (o.get("revoked")?.asInt ?: 0) == 1
+                            if (revoked == req.revoked) {
+                                out.invites.add(inviteOf(o.get("code").asString, o.get("uses")?.asInt ?: 0, revoked, o.get("created")?.asLong ?: 0L))
+                            }
+                        }
+                    }
+                    out.count = out.invites.size
+                    PnClient.me?.let { out.users.add(PnBridge.makeUser(it.id, it.name, it.username, it.number)) }
+                    PnApi.reply(onComplete, ts, out, null)
+                }
+                return true
+            }
+            is TLRPC.TL_messages_editExportedChatInvite -> {
+                val code = (req.link ?: "").substringAfterLast("/").removePrefix("+")
+                PnClient.requestWhenReady("channel.invite_revoke", mapOf("code" to code)) { res ->
+                    if (PnClient.ok(res)) {
+                        val out = TLRPC.TL_messages_exportedChatInvite()
+                        out.invite = inviteOf(code, 0, true, System.currentTimeMillis())
+                        PnClient.me?.let { out.users.add(PnBridge.makeUser(it.id, it.name, it.username, it.number)) }
+                        PnApi.reply(onComplete, ts, out, null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_messages_checkChatInvite -> {
+                PnClient.requestWhenReady("channel.invite_info", mapOf("code" to req.hash)) { res ->
+                    if (PnClient.ok(res)) {
+                        val c = PnClient.parseChannel(res.getAsJsonObject("channel"))
+                        PnStore.saveChannel(c)
+                        val out = TLRPC.TL_chatInviteAlready()
+                        out.chat = PnBridge.makeChannel(c.id, c.title, c.username)
+                        PnApi.reply(onComplete, ts, out, null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error("INVITE_HASH_EXPIRED"))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_messages_importChatInvite -> {
+                PnClient.requestWhenReady("channel.join_code", mapOf("code" to req.hash)) { res ->
+                    if (PnClient.ok(res)) {
+                        val c = PnClient.parseChannel(res.getAsJsonObject("channel"))
+                        PnStore.saveChannel(c)
+                        PnBridge.sync()
+                        val u = updates()
+                        u.chats.add(PnBridge.makeChannel(c.id, c.title, c.username))
+                        PnApi.reply(onComplete, ts, u, null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error("INVITE_HASH_EXPIRED"))
+                    }
                 }
                 return true
             }
