@@ -124,7 +124,6 @@ object PnStockLogin {
             }
             PnVirtualAccount.adopt(account, sess)
             PnCtx.with(sess) { sess.saveSessionFromResponse(res) }
-            serviceMessage(sess, "welcome")
             val me = sess.me
             val shown = if (me == null) "" else me.name.ifEmpty { "#" + me.number }
             val u = PnBridge.makeUser(me?.id ?: 0, shown, me?.username, me?.number ?: "")
@@ -132,6 +131,32 @@ object PnStockLogin {
             val auth = TLRPC.TL_auth_authorization()
             auth.user = u
             done(cb, ts, auth, null)
+            // The stock sign-in wipes config and storage right after this reply: re-apply the account,
+            // switch to it, refresh the drawer and reload chats once the stock code has finished.
+            AndroidUtilities.runOnUIThread({ reconcile(sess, true) }, 700)
+            AndroidUtilities.runOnUIThread({ reconcile(sess, false) }, 2800)
+        }
+    }
+
+    private fun reconcile(sess: PnSession, first: Boolean) {
+        try {
+            val slot = sess.slot
+            if (slot < 0) return
+            PnCtx.with(sess) {
+                PnVirtualAccount.ensure()
+                if (first) serviceMessage(sess, "welcome")
+                sess.syncFromServer()
+            }
+            AndroidUtilities.runOnUIThread({
+                try {
+                    if (org.telegram.messenger.UserConfig.selectedAccount != slot) {
+                        org.telegram.ui.LaunchActivity.instance?.switchToAccount(slot, true)
+                    }
+                    desu.inugram.helpers.dialogs.DrawerHelper.notifyDataChanged()
+                } catch (_: Throwable) {
+                }
+            }, 300)
+        } catch (_: Throwable) {
         }
     }
 

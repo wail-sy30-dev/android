@@ -124,6 +124,8 @@ object PnBridge {
         ch.megagroup = group
         ch.photo = TLRPC.TL_chatPhotoEmpty()
         ch.date = (System.currentTimeMillis() / 1000).toInt()
+        ch.default_banned_rights = TLRPC.TL_chatBannedRights()
+        ch.flags = ch.flags or 262144
         ch.participants_count = if (info != null && info.members > 0) info.members else 1
         when (info?.role) {
             "owner" -> {

@@ -14,7 +14,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_VERSION = 2
+    private const val DB_VERSION = 3
 
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
@@ -51,7 +51,8 @@ object PnStore {
                      username TEXT NOT NULL UNIQUE,
                      role TEXT,
                      about TEXT,
-                     kind TEXT
+                     kind TEXT,
+                     members INTEGER
                    )"""
             )
             db.execSQL(
@@ -68,6 +69,9 @@ object PnStore {
             if (oldVersion < 2) {
                 db.execSQL("ALTER TABLE channels ADD COLUMN about TEXT")
                 db.execSQL("ALTER TABLE channels ADD COLUMN kind TEXT")
+            }
+            if (oldVersion < 3) {
+                db.execSQL("ALTER TABLE channels ADD COLUMN members INTEGER")
             }
         }
     }
@@ -104,14 +108,22 @@ object PnStore {
         v.put("role", ch.role ?: old?.role)
         v.put("about", if (ch.about.isEmpty() && ch.role == null) old?.about ?: "" else ch.about)
         v.put("kind", if (ch.role == null && old != null && ch.kind == "channel") old.kind else ch.kind)
+        v.put("members", if (ch.members > 0) ch.members else (old?.members ?: 0))
         db.insertWithOnConflict("channels", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    @Synchronized
+    fun setMembers(id: Long, n: Int) {
+        val v = ContentValues()
+        v.put("members", n)
+        db.update("channels", v, "id = ?", arrayOf(id.toString()))
+    }
+
     fun getChannel(id: Long): PnClient.PnChannel? =
-        db.rawQuery("SELECT id, title, username, role, about, kind FROM channels WHERE id = ?", arrayOf(id.toString())).use { c ->
+        db.rawQuery("SELECT id, title, username, role, about, kind, members FROM channels WHERE id = ?", arrayOf(id.toString())).use { c ->
             if (c.moveToFirst()) PnClient.PnChannel(
                 c.getLong(0), c.getString(1), c.getString(2), c.getString(3),
-                c.getString(4) ?: "", c.getString(5) ?: "channel",
+                c.getString(4) ?: "", c.getString(5) ?: "channel", c.getInt(6),
             ) else null
         }
 
@@ -210,9 +222,9 @@ object PnStore {
 
     fun myChannels(): List<PnClient.PnChannel> {
         val out = ArrayList<PnClient.PnChannel>()
-        db.rawQuery("SELECT id, title, username, role, about, kind FROM channels ORDER BY title", null).use { c ->
+        db.rawQuery("SELECT id, title, username, role, about, kind, members FROM channels ORDER BY title", null).use { c ->
             while (c.moveToNext()) {
-                out.add(PnClient.PnChannel(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4) ?: "", c.getString(5) ?: "channel"))
+                out.add(PnClient.PnChannel(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4) ?: "", c.getString(5) ?: "channel", c.getInt(6)))
             }
         }
         return out

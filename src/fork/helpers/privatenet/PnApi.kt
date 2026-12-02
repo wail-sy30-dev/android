@@ -126,18 +126,31 @@ object PnApi {
                 val ic = req.channel as? TLRPC.TL_inputChannel ?: return false
                 val sid = ic.channel_id - PnBridge.CHANNEL_ID_BASE
                 if (sid <= 0) return false
-                val chat = PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid))
-                val full = TLRPC.TL_channelFull()
-                full.id = chat.id
-                full.about = PnStore.getChannel(sid)?.about ?: ""
-                full.chat_photo = TLRPC.TL_photoEmpty()
-                full.notify_settings = TLRPC.TL_peerNotifySettings()
-                full.participants_count = PnStore.getChannel(sid)?.members?.takeIf { it > 0 } ?: 1
-                full.can_view_participants = true
-                val r = TLRPC.TL_messages_chatFull()
-                r.full_chat = full
-                r.chats.add(chat)
-                reply(onComplete, ts, r, null)
+                PnClient.requestWhenReady("channel.members", mapOf("channel" to sid)) { res ->
+                    var n = 0
+                    var admins = 0
+                    if (PnClient.ok(res)) {
+                        res.getAsJsonArray("members")?.forEach {
+                            n++
+                            val role = it.asJsonObject.get("role")?.asString
+                            if (role == "owner" || role == "admin") admins++
+                        }
+                        if (n > 0) PnStore.setMembers(sid, n)
+                    }
+                    val chat = PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid))
+                    val full = TLRPC.TL_channelFull()
+                    full.id = chat.id
+                    full.about = PnStore.getChannel(sid)?.about ?: ""
+                    full.chat_photo = TLRPC.TL_photoEmpty()
+                    full.notify_settings = TLRPC.TL_peerNotifySettings()
+                    full.participants_count = if (n > 0) n else (PnStore.getChannel(sid)?.members?.takeIf { it > 0 } ?: 1)
+                    full.admins_count = admins
+                    full.can_view_participants = true
+                    val r = TLRPC.TL_messages_chatFull()
+                    r.full_chat = full
+                    r.chats.add(chat)
+                    reply(onComplete, ts, r, null)
+                }
                 return true
             }
             is TL_account.updateUsername -> {
