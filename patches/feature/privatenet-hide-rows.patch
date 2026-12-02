@@ -1,0 +1,140 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 11:00:00 +0300
+Subject: privatenet: hide privacy rows the private server does not support, wire delete account
+
+---
+ .../java/org/telegram/ui/PrivacySettingsActivity.java | 40 ++++++++++++++++++++++++++++------------
+ 1 file changed
+
+
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
+@@ -340,6 +340,10 @@
+                 webSessionsActivityPreload.resetFragment();
+                 presentFragment(webSessionsActivityPreload);
+             } else if (position == deleteAccountRow) {
++                if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
++                    desu.inugram.helpers.privatenet.PnUi.confirmDelete(this);
++                    return;
++                }
+                 if (getParentActivity() == null) {
+                     return;
+                 }
+@@ -724,15 +728,16 @@
+     public void updateRows(boolean notify) {
+         passkeysRow = -1;
+         rowCount = 0;
++        final boolean pn = desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount);
+ 
+         securitySectionRow = rowCount++;
+-        passwordRow = rowCount++;
+-        autoDeleteMesages = rowCount++;
++        passwordRow = pn ? -1 : rowCount++;
++        autoDeleteMesages = pn ? -1 : rowCount++;
+         passcodeRow = rowCount++;
+-        if (getMessagesController().config.settingsDisplayPasskeys.get() && Build.VERSION.SDK_INT >= 28 && BuildVars.SUPPORTS_PASSKEYS) {
++        if (!pn && getMessagesController().config.settingsDisplayPasskeys.get() && Build.VERSION.SDK_INT >= 28 && BuildVars.SUPPORTS_PASSKEYS) {
+             passkeysRow = rowCount++;
+         }
+-        if (currentPassword != null ? currentPassword.login_email_pattern != null : SharedConfig.hasEmailLogin) {
++        if (!pn && (currentPassword != null ? currentPassword.login_email_pattern != null : SharedConfig.hasEmailLogin)) {
+             emailLoginRow = rowCount++;
+         } else {
+             emailLoginRow = -1;
+@@ -749,27 +754,27 @@
+         sessionsDetailRow = rowCount++;
+ 
+         privacySectionRow = rowCount++;
+-        phoneNumberRow = rowCount++;
++        phoneNumberRow = pn ? -1 : rowCount++;
+         lastSeenRow = rowCount++;
+-        profilePhotoRow = rowCount++;
+-        forwardsRow = rowCount++;
+-        callsRow = rowCount++;
++        profilePhotoRow = pn ? -1 : rowCount++;
++        forwardsRow = pn ? -1 : rowCount++;
++        callsRow = pn ? -1 : rowCount++;
+         groupsDetailRow = -1;
+-        if (!getMessagesController().premiumFeaturesBlocked() || getUserConfig().isPremium()) {
++        if (!pn && (!getMessagesController().premiumFeaturesBlocked() || getUserConfig().isPremium())) {
+             voicesRow = rowCount++;
+             noncontactsRow = rowCount++;
+         } else {
+             voicesRow = -1;
+             noncontactsRow = -1;
+         }
+-        birthdayRow = rowCount++;
+-        giftsRow = rowCount++;
+-        bioRow = rowCount++;
+-        musicRow = rowCount++;
++        birthdayRow = pn ? -1 : rowCount++;
++        giftsRow = pn ? -1 : rowCount++;
++        bioRow = pn ? -1 : rowCount++;
++        musicRow = pn ? -1 : rowCount++;
+         groupsRow = rowCount++;
+         privacyShadowRow = rowCount++;
+ 
+-        if (getMessagesController().autoarchiveAvailable || getUserConfig().isPremium()) {
++        if (!pn && (getMessagesController().autoarchiveAvailable || getUserConfig().isPremium())) {
+             newChatsHeaderRow = rowCount++;
+             newChatsRow = rowCount++;
+             newChatsSectionRow = rowCount++;
+@@ -782,18 +787,18 @@
+         deleteAccountRow = rowCount++;
+         deleteAccountDetailRow = rowCount++;
+         botsSectionRow = rowCount++;
+-        if (getUserConfig().hasSecureData) {
++        if (!pn && getUserConfig().hasSecureData) {
+             passportRow = rowCount++;
+         } else {
+             passportRow = -1;
+         }
+-        paymentsClearRow = rowCount++;
+-        if (!biometryBots.isEmpty()) {
++        paymentsClearRow = pn ? -1 : rowCount++;
++        if (!pn && !biometryBots.isEmpty()) {
+             botsBiometryRow = rowCount++;
+         } else {
+             botsBiometryRow = -1;
+         }
+-        if (webSessionsActivityPreload != null && webSessionsActivityPreload.getSessionsCount() > 0) {
++        if (!pn && webSessionsActivityPreload != null && webSessionsActivityPreload.getSessionsCount() > 0) {
+             webSessionsRow = rowCount++;
+             botsDetailRow = rowCount++;
+             botsAndWebsitesShadowRow = -1;
+@@ -802,11 +807,11 @@
+             botsDetailRow = -1;
+             botsAndWebsitesShadowRow = rowCount++;
+         }
+-        contactsSectionRow = rowCount++;
+-        contactsDeleteRow = rowCount++;
+-        contactsSyncRow = rowCount++;
+-        contactsSuggestRow = rowCount++;
+-        contactsDetailRow = rowCount++;
++        contactsSectionRow = pn ? -1 : rowCount++;
++        contactsDeleteRow = pn ? -1 : rowCount++;
++        contactsSyncRow = pn ? -1 : rowCount++;
++        contactsSuggestRow = pn ? -1 : rowCount++;
++        contactsDetailRow = pn ? -1 : rowCount++;
+         secretSectionRow = rowCount++;
+         secretMapRow = rowCount++;
+         secretWebpageRow = rowCount++;
+@@ -1198,6 +1203,8 @@
+                         textCell.setTextAndValue(getMessagesController().newNoncontactPeersRequirePremiumWithoutOwnpremium && !getMessagesController().starsPaidMessagesAvailable ? getString(R.string.PrivacyMessages) : addPremiumStar(getString(R.string.PrivacyMessages)), value, musicRow != -1);
+                     } else if (position == passportRow) {
+                         textCell.setText(getString("TelegramPassport", R.string.TelegramPassport), true);
++                    } else if (position == deleteAccountRow && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
++                        textCell.setText(desu.inugram.helpers.privatenet.PnUi.deleteLabel(), false);
+                     } else if (position == deleteAccountRow) {
+                         if (getContactsController().getLoadingDeleteInfo()) {
+                             showLoading = true;
+@@ -1250,7 +1257,7 @@
+                     TextInfoPrivacyCell privacyCell = (TextInfoPrivacyCell) holder.itemView;
+                     boolean last = position == getItemCount() - 1;
+                     if (position == deleteAccountDetailRow) {
+-                        privacyCell.setText(getString("DeleteAccountHelp", R.string.DeleteAccountHelp));
++                        privacyCell.setText(desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) ? desu.inugram.helpers.privatenet.PnUi.deleteHelp() : getString("DeleteAccountHelp", R.string.DeleteAccountHelp));
+                     } else if (position == groupsDetailRow) {
+                         privacyCell.setText(getString("GroupsAndChannelsHelp", R.string.GroupsAndChannelsHelp));
+                     } else if (position == sessionsDetailRow) {

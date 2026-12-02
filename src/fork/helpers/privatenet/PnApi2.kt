@@ -38,6 +38,10 @@ object PnApi2 {
         if (PnFolders.handle(req, onComplete, ts)) return true
         if (PnApi3.handle(req, onComplete, ts)) return true
         when (req) {
+            is TL_account.getAccountTTL -> {
+                PnApi.reply(onComplete, ts, TLRPC.TL_accountDaysTTL().also { it.days = 365 }, null)
+                return true
+            }
             is TL_account.deleteAccount -> {
                 PnStockLogin.askPin(false) { pin ->
                     if (pin == null) {

@@ -1,0 +1,39 @@
+package desu.inugram.helpers.privatenet
+
+import org.telegram.tgnet.RequestDelegate
+import org.telegram.tgnet.tl.TL_account
+import org.telegram.ui.ActionBar.BaseFragment
+
+/** Small UI helpers used by hook patches on the private-network account. */
+object PnUi {
+    private fun ar() = java.util.Locale.getDefault().language == "ar"
+
+    @JvmStatic
+    fun deleteLabel(): String = if (ar()) "حذف حسابي نهائياً" else "Delete my account"
+
+    @JvmStatic
+    fun deleteHelp(): String =
+        if (ar()) "يحذف حسابك وكل رسائلك وقنواتك نهائياً من الخادم. يلزم رمز PIN."
+        else "Permanently deletes your account, messages and owned channels from the server. Your PIN is required."
+
+    @JvmStatic
+    fun confirmDelete(f: BaseFragment) {
+        val act = f.parentActivity ?: return
+        val b = android.app.AlertDialog.Builder(act)
+        b.setTitle(deleteLabel())
+        b.setMessage(if (ar()) "هل أنت متأكد؟ لا يمكن التراجع." else "Are you sure? This cannot be undone.")
+        b.setPositiveButton(if (ar()) "حذف" else "Delete") { _, _ ->
+            val req = TL_account.deleteAccount()
+            req.reason = "user"
+            f.connectionsManager.sendRequest(req, RequestDelegate { _, err ->
+                if (err != null) {
+                    org.telegram.messenger.AndroidUtilities.runOnUIThread {
+                        android.widget.Toast.makeText(act, if (ar()) "تعذر حذف الحساب" else "Could not delete the account", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            })
+        }
+        b.setNegativeButton(android.R.string.cancel, null)
+        b.show()
+    }
+}
