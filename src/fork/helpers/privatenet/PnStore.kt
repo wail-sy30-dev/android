@@ -370,7 +370,7 @@ object PnStore {
 
     fun userTitle(userId: Long): String =
         db.rawQuery("SELECT name, number FROM users WHERE id = ?", arrayOf(userId.toString())).use { c ->
-            if (c.moveToFirst()) c.getString(0).ifEmpty { "#" + c.getString(1) } else "#$userId"
+            if (c.moveToFirst()) c.getString(0).ifEmpty { c.getString(1) } else "$userId"
         }
 
     fun userNumber(userId: Long): String =

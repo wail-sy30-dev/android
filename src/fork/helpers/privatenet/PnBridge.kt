@@ -37,7 +37,6 @@ object PnBridge {
         val slot = PnVirtualAccount.virtualSlot()
         if (slot < 0) return
         val res = buildDialogs()
-        if (res.dialogs.isEmpty()) return
         MessagesController.getInstance(slot)
             .processLoadedDialogs(res, null, null, 0, 0, res.dialogs.size, 3, false, false, false)
     }
@@ -47,7 +46,7 @@ object PnBridge {
         val seenUsers = HashSet<Long>()
         val me = PnClient.me
         if (me != null) {
-            res.users.add(makeUser(me.id, me.name.ifEmpty { "#" + me.number }, me.username, me.number))
+            res.users.add(makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
             seenUsers.add(me.id)
         }
         for (c in PnStore.conversations()) {

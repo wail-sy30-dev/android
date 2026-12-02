@@ -260,6 +260,10 @@ object PnApi {
                             if (full.blocked) full.flags = full.flags or 1
                             if (br.get("blocked_me")?.asBoolean == true) PnBridge.showBlockedNote(sid) else PnStore.removeNote(sid)
                         }
+                        if (sid == PnStockLogin.SERVICE_ID) {
+                            reply(onComplete, ts, r, null)
+                            return@requestWhenReady
+                        }
                         PnClient.requestWhenReady("user.status", mapOf("ids" to listOf(sid))) { sr ->
                             try {
                                 val st = if (PnClient.ok(sr)) sr.getAsJsonObject("status")?.getAsJsonObject(sid.toString()) else null
@@ -569,7 +573,7 @@ object PnApi {
                             if (onlyAdmins && role != "owner" && role != "admin") return@forEach
                             if (query.isNotEmpty() && !(u.name.lowercase().contains(query) || (u.username ?: "").lowercase().contains(query) || u.number.contains(query))) return@forEach
                             PnStore.saveUser(u)
-                            r.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { "#" + u.number }, u.username, ""))
+                            r.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { u.number }, u.username, ""))
                             if (banned) {
                                 val bp = TLRPC.TL_channelParticipantBanned()
                                 bp.peer = TLRPC.TL_peerUser().also { x -> x.user_id = PnVirtualAccount.ID_BASE + u.id }
@@ -638,7 +642,7 @@ object PnApi {
 
     private fun selfUser(): TLRPC.User {
         val me = PnClient.me
-        val shown = if (me == null) "" else me.name.ifEmpty { "#" + me.number }
+        val shown = if (me == null) "" else me.name.ifEmpty { me.number }
         val u = PnBridge.makeUser(me?.id ?: 0, shown, me?.username, me?.number ?: "")
         u.self = true
         return u
@@ -727,7 +731,7 @@ object PnApi {
         val seen = HashSet<Long>()
         val me = PnClient.me
         if (me != null) {
-            res.users.add(PnBridge.makeUser(me.id, me.name.ifEmpty { "#" + me.number }, me.username, me.number))
+            res.users.add(PnBridge.makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
             seen.add(me.id)
         }
         if (peer.type == "channel") {
@@ -813,7 +817,7 @@ object PnApi {
                     for (u in parseUsers(ur)) {
                         if (u.id == PnClient.me?.id) continue
                         PnStore.saveUser(u)
-                        out.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { "#" + u.number }, u.username, ""))
+                        out.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { u.number }, u.username, ""))
                         out.results.add(peerUser(u.id))
                     }
                 }
@@ -841,7 +845,7 @@ object PnApi {
                 PnStore.saveUser(u)
                 val r = TLRPC.TL_contacts_resolvedPeer()
                 r.peer = peerUser(u.id)
-                r.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { "#" + u.number }, u.username, ""))
+                r.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { u.number }, u.username, ""))
                 reply(onComplete, ts, r, null)
             } else {
                 PnClient.requestWhenReady("channel.search", mapOf("query" to uname)) { cr ->

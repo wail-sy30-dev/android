@@ -131,7 +131,7 @@ object PnStockLogin {
             PnVirtualAccount.adopt(account, sess)
             PnCtx.with(sess) { sess.saveSessionFromResponse(res) }
             val me = sess.me
-            val shown = if (me == null) "" else me.name.ifEmpty { "#" + me.number }
+            val shown = if (me == null) "" else me.name.ifEmpty { me.number }
             val u = PnBridge.makeUser(me?.id ?: 0, shown, me?.username, me?.number ?: "")
             u.self = true
             val auth = TLRPC.TL_auth_authorization()
@@ -141,6 +141,8 @@ object PnStockLogin {
             // switch to it, refresh the drawer and reload chats once the stock code has finished.
             AndroidUtilities.runOnUIThread({ reconcile(sess, true) }, 700)
             AndroidUtilities.runOnUIThread({ reconcile(sess, false) }, 2800)
+            AndroidUtilities.runOnUIThread({ reconcile(sess, false) }, 6000)
+            AndroidUtilities.runOnUIThread({ reconcile(sess, false) }, 12000)
         }
     }
 
@@ -159,6 +161,9 @@ object PnStockLogin {
                         org.telegram.ui.LaunchActivity.instance?.switchToAccount(slot, true)
                     }
                     desu.inugram.helpers.dialogs.DrawerHelper.notifyDataChanged()
+                    org.telegram.messenger.NotificationCenter.getInstance(slot).postNotificationName(org.telegram.messenger.NotificationCenter.mainUserInfoChanged)
+                    org.telegram.messenger.NotificationCenter.getInstance(slot).postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload)
+                    PnBridge.sync()
                 } catch (_: Throwable) {
                 }
             }, 300)

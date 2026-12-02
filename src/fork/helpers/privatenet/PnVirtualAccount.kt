@@ -230,7 +230,7 @@ object PnVirtualAccount {
         AndroidUtilities.runOnUIThread {
             val user = TLRPC.TL_user()
             user.id = ID_BASE + me.id
-            user.first_name = me.name.ifEmpty { "#" + me.number }
+            user.first_name = me.name.ifEmpty { me.number }
             user.last_name = ""
             user.username = me.username
             user.phone = me.number
