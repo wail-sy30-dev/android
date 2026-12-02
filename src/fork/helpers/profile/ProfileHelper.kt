@@ -528,8 +528,22 @@ object ProfileHelper {
         Toast.makeText(ApplicationLoader.applicationContext, "Profile cache cleared — close & reopen profile", Toast.LENGTH_LONG).show()
     }
 
+    private fun pnActive(): Boolean = try {
+        desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(UserConfig.selectedAccount)
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun pnNumberFor(userId: Long): String? {
+        if (userId == 0L || !pnActive()) return null
+        val me = try { desu.inugram.helpers.privatenet.PnCtx.cur.me } catch (_: Throwable) { null }
+        if (me != null && desu.inugram.helpers.privatenet.PnVirtualAccount.ID_BASE + me.id == userId) return me.number
+        return null
+    }
+
     @JvmStatic
     fun formatId(userId: Long, chat: TLRPC.Chat?): String {
+        pnNumberFor(userId)?.let { if (it.isNotEmpty()) return it }
         val isBotApi = InuConfig.PROFILE_ID_MODE.value == InuConfig.ProfileIdModeItem.BOT_API_ID
         if (userId != 0L) {
             return userId.toString()
@@ -547,6 +561,7 @@ object ProfileHelper {
     @JvmStatic
     fun getIdSubtitle(user: TLRPC.User?, chat: TLRPC.Chat?): String {
         val base = LocaleController.getString(R.string.InuProfileId)
+        if (pnActive()) return if (LocaleController.isRTL) "رقم الحساب" else "Account number"
         val dc = getDc(user, chat)
         return if (dc != 0) "$base • DC: $dc" else base
     }
@@ -682,6 +697,7 @@ object ProfileHelper {
     @JvmStatic
     fun shouldShowRegDateRow(userId: Long, chat: TLRPC.Chat?): Boolean {
         if (!InuConfig.SHOW_PROFILE_REG_DATE.value) return false
+        if (pnActive() && userId != 0L) return false
         if (userId != 0L) return true
         return chat != null && chat.date != 0
     }
@@ -702,6 +718,7 @@ object ProfileHelper {
 
     @JvmStatic
     fun getDcString(user: TLRPC.User?, chat: TLRPC.Chat?): String {
+        if (pnActive()) return ""
         return when (getDc(user, chat)) {
             1 -> "DC 1 (Miami)"
             2 -> "DC 2 (Amsterdam)"

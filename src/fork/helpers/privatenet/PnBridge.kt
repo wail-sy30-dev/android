@@ -222,6 +222,14 @@ object PnBridge {
         u.phone = phone
         u.status = TLRPC.TL_userStatusRecently()
         if (serverId == PnStockLogin.SERVICE_ID) u.verified = true
+        try {
+            val m = PnCtx.cur.me
+            if (m != null && m.id == serverId) {
+                u.self = true
+                u.phone = m.number
+            }
+        } catch (_: Throwable) {
+        }
         return u
     }
 }
