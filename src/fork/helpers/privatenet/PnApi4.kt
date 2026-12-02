@@ -182,6 +182,50 @@ object PnApi4 {
                 PnApi.reply(onComplete, ts, out, null)
                 return true
             }
+            is TLRPC.TL_messages_deleteExportedChatInvite -> {
+                val code = (req.link ?: "").substringAfterLast("/").removePrefix("+")
+                PnClient.requestWhenReady("channel.invite_delete", mapOf("code" to code)) { res ->
+                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
+            is TLRPC.TL_messages_deleteRevokedExportedChatInvites -> {
+                val peer = PnApi.resolve(req.peer) ?: return false
+                if (peer.type != "channel") return false
+                val params = mutableMapOf<String, Any?>("channel" to peer.id)
+                val adm = req.admin_id
+                if (adm is TLRPC.TL_inputUser) params["admin"] = adm.user_id - PnVirtualAccount.ID_BASE
+                else if (adm is TLRPC.TL_inputUserSelf) PnClient.me?.let { params["admin"] = it.id }
+                PnClient.requestWhenReady("channel.invite_delete_revoked", params) { res ->
+                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
+            is TLRPC.TL_messages_getAdminsWithInvites -> {
+                val peer = PnApi.resolve(req.peer) ?: return false
+                if (peer.type != "channel") return false
+                PnClient.requestWhenReady("channel.invite_admins", mapOf("channel" to peer.id)) { res ->
+                    if (PnClient.ok(res)) {
+                        val out = TLRPC.TL_messages_chatAdminsWithInvites()
+                        res.getAsJsonArray("admins")?.forEach {
+                            val o = it.asJsonObject
+                            val uid = o.get("admin").asLong
+                            val a = TLRPC.TL_chatAdminWithInvites()
+                            a.admin_id = PnBridge.userPeerId(uid)
+                            a.invites_count = o.get("active")?.asInt ?: 0
+                            a.revoked_invites_count = o.get("revoked")?.asInt ?: 0
+                            out.admins.add(a)
+                            out.users.add(PnBridge.makeUser(uid, PnStore.userTitle(uid), PnStore.userUsername(uid), ""))
+                        }
+                        PnApi.reply(onComplete, ts, out, null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
             is TLRPC.TL_messages_readMentions -> {
                 val peer = PnApi.resolve(req.peer) ?: return false
                 if (peer.type == "channel") PnClient.requestWhenReady("channel.read_mentions", mapOf("channel" to peer.id)) { }
