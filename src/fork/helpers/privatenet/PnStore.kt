@@ -224,8 +224,6 @@ object PnStore {
         db.execSQL("UPDATE messages SET pinned = ? WHERE peer_type = ? AND peer_id = ? AND id = ?", arrayOf<Any>(if (on) 1 else 0, peerType, peerId, id))
     }
 
-    /** Drop local rows the server no longer has inside the window it just returned. */
-    @Synchronized
     const val SVC_BASE = 2_100_000_000L
 
     /** Local-only note shown inside a DM (not stored on the server), e.g. "this user has blocked you". */
@@ -278,6 +276,8 @@ object PnStore {
         db.execSQL("DELETE FROM messages WHERE peer_type = 'user' AND peer_id = ? AND id = ?", arrayOf<Any>(peerId, SVC_BASE + peerId))
     }
 
+    /** Drop local rows the server no longer has inside the window it just returned. */
+    @Synchronized
     fun reconcile(peerType: String, peerId: Long, serverIds: Set<Long>, window: Int) {
         if (serverIds.isEmpty()) {
             db.execSQL("DELETE FROM messages WHERE peer_type = ? AND peer_id = ?", arrayOf<Any>(peerType, peerId))
