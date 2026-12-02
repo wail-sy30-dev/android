@@ -72,7 +72,11 @@ class PnSession(var slot: Int) {
     private var reconnectAttempts = 0
     private var manualClose = false
 
-    private val serverUrl: String get() = PnClient.serverUrl
+    private val serverUrl: String get() {
+        val main = PnClient.serverUrl
+        // After two failed attempts alternate with the pre-rename address.
+        return if (main == PnClient.DEFAULT_SERVER_URL && reconnectAttempts % 4 in 2..3) PnClient.FALLBACK_SERVER_URL else main
+    }
 
     private var tokenMem: String? = if (slot >= 0) prefs.getString("acct_${slot}_token", null) else null
     var token: String?

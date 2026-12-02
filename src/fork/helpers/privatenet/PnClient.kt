@@ -25,7 +25,10 @@ object PnClient {
     }
 
     /** Live aboOthmanGram server (Cloudflare Workers edition). */
-    const val DEFAULT_SERVER_URL = "wss://aboothmangram-server.aboothmangram.workers.dev"
+    const val DEFAULT_SERVER_URL = "wss://aboothmangram-server.aboothman.workers.dev"
+
+    /** Address before the workers.dev subdomain was renamed; tried when the main one does not answer. */
+    const val FALLBACK_SERVER_URL = "wss://aboothmangram-server.aboothmangram.workers.dev"
 
     val prefs by lazy {
         ApplicationLoader.applicationContext.getSharedPreferences("aboOthmanGram_privatenet", Context.MODE_PRIVATE)
