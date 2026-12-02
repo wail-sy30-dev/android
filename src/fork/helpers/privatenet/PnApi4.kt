@@ -123,6 +123,33 @@ object PnApi4 {
                 PnApi.reply(onComplete, ts, PnBridge.buildPeerDialogs(peers), null)
                 return true
             }
+            is TLRPC.TL_messages_getUnreadMentions -> {
+                val peer = PnApi.resolve(req.peer) ?: return false
+                if (peer.type != "channel") {
+                    val empty = TLRPC.TL_messages_messages()
+                    empty.count = 0
+                    PnApi.reply(onComplete, ts, empty, null)
+                    return true
+                }
+                PnClient.requestWhenReady("channel.mentions", mapOf("channel" to peer.id, "limit" to req.limit)) { res ->
+                    if (PnClient.ok(res)) {
+                        res.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) }
+                        val rows = res.getAsJsonArray("messages")?.mapNotNull {
+                            PnStore.getMessage("channel", peer.id, it.asJsonObject.get("id").asLong)
+                        } ?: emptyList()
+                        PnApi.reply(onComplete, ts, PnApi.build(peer, rows), null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_messages_readMentions -> {
+                val peer = PnApi.resolve(req.peer) ?: return false
+                if (peer.type == "channel") PnClient.requestWhenReady("channel.read_mentions", mapOf("channel" to peer.id)) { }
+                PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                return true
+            }
             is TLRPC.TL_users_getUsers -> {
                 val ids = req.id.mapNotNull {
                     when (it) {
