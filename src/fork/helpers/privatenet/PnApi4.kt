@@ -116,6 +116,13 @@ object PnApi4 {
                 }
                 return true
             }
+            is TLRPC.TL_messages_getPeerDialogs -> {
+                val peers = req.peers.mapNotNull { dp ->
+                    (dp as? TLRPC.TL_inputDialogPeer)?.peer?.let { p -> PnApi.resolve(p) }
+                }.map { it.type to it.id }
+                PnApi.reply(onComplete, ts, PnBridge.buildPeerDialogs(peers), null)
+                return true
+            }
             is TLRPC.TL_users_getUsers -> {
                 val ids = req.id.mapNotNull {
                     when (it) {

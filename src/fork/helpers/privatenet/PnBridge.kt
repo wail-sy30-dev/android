@@ -69,6 +69,51 @@ object PnBridge {
             .processLoadedDialogs(res, null, null, 0, 0, res.dialogs.size, 3, false, false, false)
     }
 
+    private class DialogBits(val d: TLRPC.TL_dialog, val msg: TLRPC.Message, val chat: TLRPC.Chat?, val user: TLRPC.User?)
+
+    private fun dialogBits(peerType: String, peerId: Long): DialogBits? {
+        val last = PnStore.history(peerType, peerId, 1).lastOrNull() ?: return null
+        val isChannel = peerType == "channel"
+        if (!isChannel && !PnStore.hasUser(peerId)) return null // unresolved peer: show it once its name arrives, never as "deleted account"
+        val dialogId: Long
+        val peer: TLRPC.Peer
+        var chat: TLRPC.Chat? = null
+        var user: TLRPC.User? = null
+        if (isChannel) {
+            dialogId = -channelChatId(peerId)
+            peer = TLRPC.TL_peerChannel().also { it.channel_id = channelChatId(peerId) }
+            chat = makeChannel(peerId, PnStore.channelTitle(peerId), PnStore.channelUsername(peerId))
+        } else {
+            dialogId = userPeerId(peerId)
+            peer = TLRPC.TL_peerUser().also { it.user_id = dialogId }
+            user = makeUser(peerId, PnStore.userTitle(peerId), PnStore.userUsername(peerId), "")
+        }
+        val msg = makeMessage(last, peerType, peerId, false)
+        val d = TLRPC.TL_dialog()
+        d.id = dialogId
+        d.peer = peer
+        d.top_message = msg.id
+        d.last_message_date = msg.date
+        val ds = PnStore.dsettings(peerType, peerId)
+        d.unread_count = ds.unread
+        d.read_inbox_max_id = if (ds.unread > 0) 0 else msg.id
+        d.read_outbox_max_id = PnStore.lastReadOutbox(peerType, peerId)
+        d.notify_settings = TLRPC.TL_peerNotifySettings()
+        if (ds.muteUntil > System.currentTimeMillis()) {
+            d.notify_settings.mute_until = (minOf(ds.muteUntil, Int.MAX_VALUE.toLong() * 1000) / 1000).toInt()
+            d.notify_settings.flags = d.notify_settings.flags or 4
+        }
+        if (ds.pinned) {
+            d.pinned = true
+            d.flags = d.flags or 4
+        }
+        if (ds.unreadMark) {
+            d.unread_mark = true
+            d.flags = d.flags or 8
+        }
+        return DialogBits(d, msg, chat, user)
+    }
+
     fun buildDialogs(): TLRPC.TL_messages_dialogs {
         val res = TLRPC.TL_messages_dialogs()
         val seenUsers = HashSet<Long>()
@@ -78,47 +123,39 @@ object PnBridge {
             seenUsers.add(me.id)
         }
         for (c in PnStore.conversations()) {
-            val last = PnStore.history(c.peerType, c.peerId, 1).lastOrNull() ?: continue
-            val isChannel = c.peerType == "channel"
-            if (!isChannel && !PnStore.hasUser(c.peerId)) continue // unresolved peer: show it once its name arrives, never as "deleted account"
-            val dialogId: Long
-            val peer: TLRPC.Peer
-            if (isChannel) {
-                dialogId = -channelChatId(c.peerId)
-                peer = TLRPC.TL_peerChannel().also { it.channel_id = channelChatId(c.peerId) }
-                res.chats.add(makeChannel(c.peerId, c.title, c.username))
-            } else {
-                dialogId = userPeerId(c.peerId)
-                peer = TLRPC.TL_peerUser().also { it.user_id = dialogId }
-                if (seenUsers.add(c.peerId)) res.users.add(makeUser(c.peerId, c.title, c.username, ""))
-            }
-            val msg = makeMessage(last, c.peerType, c.peerId, false)
-            res.messages.add(msg)
-            val d = TLRPC.TL_dialog()
-            d.id = dialogId
-            d.peer = peer
-            d.top_message = msg.id
-            d.last_message_date = msg.date
-            val ds = PnStore.dsettings(c.peerType, c.peerId)
-            d.unread_count = ds.unread
-            d.read_inbox_max_id = if (ds.unread > 0) 0 else msg.id
-            d.read_outbox_max_id = PnStore.lastReadOutbox(c.peerType, c.peerId)
-            d.notify_settings = TLRPC.TL_peerNotifySettings()
-            if (ds.muteUntil > System.currentTimeMillis()) {
-                d.notify_settings.mute_until = (minOf(ds.muteUntil, Int.MAX_VALUE.toLong() * 1000) / 1000).toInt()
-                d.notify_settings.flags = d.notify_settings.flags or 4
-            }
-            if (ds.pinned) {
-                d.pinned = true
-                d.flags = d.flags or 4
-            }
-            if (ds.unreadMark) {
-                d.unread_mark = true
-                d.flags = d.flags or 8
-            }
-            res.dialogs.add(d)
+            val b = dialogBits(c.peerType, c.peerId) ?: continue
+            b.chat?.let { res.chats.add(it) }
+            if (b.user != null && seenUsers.add(c.peerId)) res.users.add(b.user)
+            res.messages.add(b.msg)
+            res.dialogs.add(b.d)
         }
         res.count = res.dialogs.size
+        return res
+    }
+
+    /** Dialogs for explicitly requested peers (stock messages.getPeerDialogs, e.g. opening a chat from search). */
+    fun buildPeerDialogs(peers: List<Pair<String, Long>>): TLRPC.TL_messages_peerDialogs {
+        val res = TLRPC.TL_messages_peerDialogs()
+        val seenUsers = HashSet<Long>()
+        val me = PnClient.me
+        if (me != null) {
+            res.users.add(makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
+            seenUsers.add(me.id)
+        }
+        for ((t, id) in peers) {
+            val b = dialogBits(t, id) ?: continue
+            b.chat?.let { res.chats.add(it) }
+            if (b.user != null && seenUsers.add(id)) res.users.add(b.user)
+            res.messages.add(b.msg)
+            res.dialogs.add(b.d)
+        }
+        val st = TLRPC.TL_updates_state()
+        st.pts = org.telegram.messenger.MessagesStorage.getInstance(PnVirtualAccount.virtualSlot()).lastPtsValue
+        st.qts = 0
+        st.date = (System.currentTimeMillis() / 1000).toInt()
+        st.seq = 0
+        st.unread_count = 0
+        res.state = st
         return res
     }
 
