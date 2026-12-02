@@ -144,6 +144,35 @@ object PnApi4 {
                 }
                 return true
             }
+            is TLRPC.TL_messages_getMessageReactionsList -> {
+                val peer = PnApi.resolve(req.peer) ?: return false
+                val params = mutableMapOf<String, Any?>("mid" to req.id.toLong(), "limit" to (if (req.limit > 0) req.limit else 50))
+                if (peer.type == "channel") params["channel"] = peer.id else params["peer"] = peer.id
+                (req.reaction as? TLRPC.TL_reactionEmoji)?.let { params["emoji"] = it.emoticon }
+                PnClient.requestWhenReady("msg.reactors", params) { res ->
+                    if (PnClient.ok(res)) {
+                        val out = TLRPC.TL_messages_messageReactionsList()
+                        val seen = HashSet<Long>()
+                        res.getAsJsonArray("reactors")?.forEach {
+                            val o = it.asJsonObject
+                            val uid = o.get("user").asLong
+                            if (seen.add(uid)) {
+                                out.users.add(PnBridge.makeUser(uid, PnStore.userTitle(uid), PnStore.userUsername(uid), ""))
+                            }
+                            val pr = TLRPC.TL_messagePeerReaction()
+                            pr.peer_id = TLRPC.TL_peerUser().also { x -> x.user_id = PnBridge.userPeerId(uid) }
+                            pr.date = (System.currentTimeMillis() / 1000).toInt()
+                            pr.reaction = TLRPC.TL_reactionEmoji().also { x -> x.emoticon = o.get("emoji").asString }
+                            out.reactions.add(pr)
+                        }
+                        out.count = out.reactions.size
+                        PnApi.reply(onComplete, ts, out, null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
             is TLRPC.TL_messages_readMentions -> {
                 val peer = PnApi.resolve(req.peer) ?: return false
                 if (peer.type == "channel") PnClient.requestWhenReady("channel.read_mentions", mapOf("channel" to peer.id)) { }
