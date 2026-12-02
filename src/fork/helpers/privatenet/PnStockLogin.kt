@@ -82,9 +82,15 @@ object PnStockLogin {
         return false
     }
 
-    private fun requestCode(sess: PnSession, phone: String, cb: RequestDelegate?, ts: RequestDelegateTimestamp?) {
+    private fun requestCode(sess: PnSession, phone: String, cb: RequestDelegate?, ts: RequestDelegateTimestamp?, attempt: Int = 0) {
         val number = phone.replace(Regex("\\D"), "")
         sess.requestWhenReady("auth.request_code", if (number.isEmpty()) emptyMap() else mapOf("number" to number)) { res ->
+            if (!PnClient.ok(res) && PnClient.errorCode(res) == "not_connected" && attempt < 2) {
+                // connection missing or dropped: reconnect and try again instead of failing
+                try { sess.disconnect() } catch (_: Throwable) {}
+                requestCode(sess, phone, cb, ts, attempt + 1)
+                return@requestWhenReady
+            }
             if (!PnClient.ok(res)) {
                 val c = PnClient.errorCode(res)
                 done(cb, ts, null, err(if (c == "bad_number" || c == "invalid_number") "PHONE_NUMBER_INVALID" else "PHONE_NUMBER_FLOOD"))
