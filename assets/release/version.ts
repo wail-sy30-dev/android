@@ -50,6 +50,7 @@ const out = {
   'track-state': formatTrackState(next),
   'apk-arm64': apk('arm64'),
   'apk-arm7': apk('armeabi-v7a'),
+  'apk-x86': apk('x86_64'),
   'apk-plugins': apk('arm64', true),
   'apk-arm7-plugins': apk('armeabi-v7a', true),
   tag: `v${base}-${track}.${n}`,
