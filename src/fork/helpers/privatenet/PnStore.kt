@@ -14,7 +14,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_VERSION = 6
+    private const val DB_VERSION = 7
 
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
@@ -64,7 +64,8 @@ object PnStore {
                      photo INTEGER NOT NULL DEFAULT 0,
                      default_banned INTEGER NOT NULL DEFAULT 0,
                      slow_seconds INTEGER NOT NULL DEFAULT 0,
-                     welcome TEXT NOT NULL DEFAULT ''
+                     welcome TEXT NOT NULL DEFAULT '',
+                     verified INTEGER NOT NULL DEFAULT 0
                    )"""
             )
             db.execSQL(
@@ -94,6 +95,9 @@ object PnStore {
                 db.execSQL("ALTER TABLE channels ADD COLUMN default_banned INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE channels ADD COLUMN slow_seconds INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE channels ADD COLUMN welcome TEXT NOT NULL DEFAULT ''")
+            }
+            if (oldVersion < 7) {
+                try { db.execSQL("ALTER TABLE channels ADD COLUMN verified INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
             }
             if (oldVersion < 6) {
                 try { db.execSQL("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
@@ -159,6 +163,7 @@ object PnStore {
         v.put("default_banned", ch.defaultBanned)
         v.put("slow_seconds", ch.slowSeconds)
         v.put("welcome", ch.welcome)
+        v.put("verified", if (ch.verified) 1 else 0)
         db.insertWithOnConflict("channels", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
@@ -409,6 +414,9 @@ object PnStore {
         v.put("reactions", if (out.size() == 0) "" else out.toString())
         db.update("messages", v, "peer_type = ? AND peer_id = ? AND id = ?", arrayOf(peerType, peerId.toString(), id.toString()))
     }
+
+    fun channelVerified(id: Long): Boolean =
+        db.rawQuery("SELECT verified FROM channels WHERE id = ?", arrayOf(id.toString())).use { c -> c.moveToFirst() && c.getLong(0) != 0L }
 
     fun userVerified(userId: Long): Boolean =
         db.rawQuery("SELECT verified FROM users WHERE id = ?", arrayOf(userId.toString())).use { c -> c.moveToFirst() && c.getLong(0) != 0L }

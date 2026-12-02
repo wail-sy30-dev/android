@@ -20,7 +20,7 @@ object PnClient {
     data class PnChannel(
         val id: Long, val title: String, val username: String, val role: String?,
         val about: String = "", val kind: String = "channel", val members: Int = 0, val photo: Long = 0,
-        val defaultBanned: Int = 0, val slowSeconds: Int = 0, val welcome: String = "",
+        val defaultBanned: Int = 0, val slowSeconds: Int = 0, val welcome: String = "", val verified: Boolean = false,
     )
 
     interface Events {
@@ -80,6 +80,7 @@ object PnClient {
             defaultBanned = o.get("default_banned")?.takeIf { !it.isJsonNull }?.asInt ?: 0,
             slowSeconds = o.get("slow_seconds")?.takeIf { !it.isJsonNull }?.asInt ?: 0,
             welcome = o.get("welcome")?.takeIf { !it.isJsonNull }?.asString ?: "",
+            verified = o.get("verified")?.takeIf { !it.isJsonNull }?.let { it.asInt != 0 } ?: false,
         )
     }
 

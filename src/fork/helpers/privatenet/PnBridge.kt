@@ -210,6 +210,7 @@ object PnBridge {
         ch.username = username?.takeIf { it.isNotEmpty() && !Regex("^pv[0-9a-f]{8}$").matches(it) }
         val group = info?.kind == "group"
         ch.broadcast = !group
+        ch.verified = PnStore.channelVerified(serverId)
         ch.megagroup = group
         ch.access_hash = 1L
         ch.photo = PnAvatar.channelPhoto(info?.photo ?: 0L) ?: TLRPC.TL_chatPhotoEmpty()
