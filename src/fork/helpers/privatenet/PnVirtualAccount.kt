@@ -203,6 +203,11 @@ object PnVirtualAccount {
             user.username = me.username
             user.phone = me.number
             user.self = true
+            try {
+                val host = PnClient.serverUrl.replace(Regex("^[a-z]+://"), "").substringBefore("/")
+                if (host.isNotEmpty()) org.telegram.messenger.MessagesController.getInstance(s).linkPrefix = host
+            } catch (_: Throwable) {
+            }
             val cfg = UserConfig.getInstance(s)
             cfg.setCurrentUser(user)
             cfg.saveConfig(true)
