@@ -183,6 +183,32 @@ object PnAvatar {
                 }
                 return true
             }
+            is TLRPC.TL_photos_getUserPhotos -> {
+                val uid: Long = when (val iu = req.user_id) {
+                    is TLRPC.TL_inputUserSelf -> PnClient.me?.id ?: return false
+                    is TLRPC.TL_inputUser -> iu.user_id - PnVirtualAccount.ID_BASE
+                    else -> return false
+                }
+                val ver = if (PnClient.me?.id == uid) maxOf(PnStore.userPhoto(uid), PnClient.me?.photo ?: 0L) else PnStore.userPhoto(uid)
+                val r = TLRPC.TL_photos_photos()
+                if (ver > 0 && req.offset == 0) r.photos.add(photoResult(ver, 0L).photo)
+                r.count = r.photos.size
+                r.users.add(PnBridge.makeUser(uid, PnStore.userTitle(uid), PnStore.userUsername(uid), ""))
+                PnApi.reply(onComplete, ts, r, null)
+                return true
+            }
+            is TLRPC.TL_photos_deletePhotos -> {
+                val me = PnClient.me ?: return false
+                PnClient.requestWhenReady("avatar.set", mapOf("data" to "")) { res ->
+                    if (PnClient.ok(res)) {
+                        PnLive.userChanged(me.copy(photo = 0L))
+                        PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
             is TLRPC.TL_photos_updateProfilePhoto -> {
                 // "remove photo": an empty input photo
                 PnClient.requestWhenReady("avatar.set", mapOf("data" to "")) { res ->
