@@ -179,7 +179,7 @@ class PnSession(var slot: Int) {
             setReady(true)
             try {
                 val myId = me?.id ?: 0L
-                if (myId > 0) request("user.get", mapOf("ids" to listOf(myId))) { ur ->
+                if (myId != 0L) request("user.get", mapOf("ids" to listOf(myId))) { ur ->
                     val u = if (ur.get("ok")?.asBoolean == true) ur.getAsJsonArray("users")?.firstOrNull()?.asJsonObject else null
                     PnClient.parseUser(u)?.let { fresh ->
                         me = fresh

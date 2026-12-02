@@ -135,7 +135,7 @@ object PnAvatar {
         }
         val r = TLRPC.TL_photos_photo()
         r.photo = ph
-        if (userId > 0) r.users.add(PnBridge.makeUser(userId, PnStore.userTitle(userId), PnStore.userUsername(userId), ""))
+        if (userId != 0L) r.users.add(PnBridge.makeUser(userId, PnStore.userTitle(userId), PnStore.userUsername(userId), ""))
         return r
     }
 

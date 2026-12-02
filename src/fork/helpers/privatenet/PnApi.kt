@@ -249,7 +249,6 @@ object PnApi {
                     full.about = about
                     full.notify_settings = TLRPC.TL_peerNotifySettings()
                     full.settings = TLRPC.TL_peerSettings()
-                    if (sid == PnStockLogin.SERVICE_ID) full.contact_require_premium = true
                     val r = TLRPC.TL_users_userFull()
                     r.full_user = full
                     r.users.add(user)
