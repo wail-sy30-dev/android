@@ -129,6 +129,14 @@ object PnBridge {
             msg.reply_to = rh
             msg.flags = msg.flags or 8
         }
+        if (m.fwdName.isNotEmpty() || m.fwdTs > 0) {
+            val fh = TLRPC.TL_messageFwdHeader()
+            fh.from_name = m.fwdName.ifEmpty { "?" }
+            fh.flags = fh.flags or 32
+            fh.date = (m.fwdTs / 1000).toInt()
+            msg.fwd_from = fh
+            msg.flags = msg.flags or TLRPC.MESSAGE_FLAG_FWD
+        }
         if (m.edited > 0) {
             msg.edit_date = (m.edited / 1000).toInt()
             msg.flags = msg.flags or 32768
@@ -317,7 +325,7 @@ object PnBridge {
         val peerType = if (m.channelId != 0L) "channel" else "user"
         val peerId = if (m.channelId != 0L) m.channelId else m.fromId
         if (peerType == "channel") PnStore.removeChannelNote(peerId)
-        val stored = PnStore.StoredMessage(m.id, peerType, peerId, m.fromId, m.toId, m.text, m.ts, false, m.replyTo, m.edited, m.pinned, true, m.expireAt, m.reactions)
+        val stored = PnStore.StoredMessage(m.id, peerType, peerId, m.fromId, m.toId, m.text, m.ts, false, m.replyTo, m.edited, m.pinned, true, m.expireAt, m.reactions, m.fwdName, m.fwdTs)
         val msg = makeMessage(stored, peerType, peerId, true)
         val users = ArrayList<TLRPC.User>()
         val chats = ArrayList<TLRPC.Chat>()

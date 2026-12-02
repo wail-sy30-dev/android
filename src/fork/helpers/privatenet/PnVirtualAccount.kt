@@ -71,6 +71,17 @@ object PnVirtualAccount {
         pending[account] = PnSession(-1)
     }
 
+    /** The user logged out of this slot: end the server session and forget it. */
+    @Synchronized
+    fun removeSession(account: Int) {
+        load()
+        sessions[account]?.let { sess ->
+            try { PnCtx.with(sess) { sess.signOut() } } catch (_: Throwable) {}
+            sessions.remove(account)
+            saveSlots()
+        }
+    }
+
     @Synchronized
     fun dropStale(account: Int) {
         load()

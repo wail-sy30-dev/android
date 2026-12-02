@@ -43,6 +43,7 @@ object PnApi {
     @JvmStatic
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         val slot = PnVirtualAccount.virtualSlot()
+        if (PnApi4.handle(req, onComplete, ts)) return true
         if (PnApi2.handle(req, onComplete, ts)) return true
         when (req) {
             is TLRPC.TL_messages_editMessage -> {
@@ -656,7 +657,7 @@ object PnApi {
         return u
     }
 
-    private fun channelServerId(c: TLRPC.InputChannel?): Long? =
+    internal fun channelServerId(c: TLRPC.InputChannel?): Long? =
         (c as? TLRPC.TL_inputChannel)?.channel_id?.minus(PnBridge.CHANNEL_ID_BASE)?.takeIf { it > 0 }
 
     private fun updatesWithChannel(sid: Long): TLRPC.TL_updates {
@@ -752,7 +753,7 @@ object PnApi {
         }
     }
 
-    private fun build(peer: Peer, rows: List<PnStore.StoredMessage>): TLRPC.messages_Messages {
+    internal fun build(peer: Peer, rows: List<PnStore.StoredMessage>): TLRPC.messages_Messages {
         val res: TLRPC.messages_Messages = if (peer.type == "channel") {
             TLRPC.TL_messages_channelMessages().also { it.pts = 1 }
         } else {
@@ -779,14 +780,14 @@ object PnApi {
         return res
     }
 
-    private fun emptyUpdates(): TLRPC.TL_updates {
+    internal fun emptyUpdates(): TLRPC.TL_updates {
         val u = TLRPC.TL_updates()
         u.date = (System.currentTimeMillis() / 1000).toInt()
         u.seq = 0
         return u
     }
 
-    private fun affected(slot: Int): TLRPC.TL_messages_affectedMessages {
+    internal fun affected(slot: Int): TLRPC.TL_messages_affectedMessages {
         val r = TLRPC.TL_messages_affectedMessages()
         r.pts = MessagesStorage.getInstance(slot).lastPtsValue
         r.pts_count = 0

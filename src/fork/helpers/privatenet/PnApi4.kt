@@ -1,0 +1,214 @@
+package desu.inugram.helpers.privatenet
+
+import com.google.gson.JsonObject
+import org.telegram.messenger.MessagesStorage
+import org.telegram.tgnet.RequestDelegate
+import org.telegram.tgnet.RequestDelegateTimestamp
+import org.telegram.tgnet.TLObject
+import org.telegram.tgnet.TLRPC
+import org.telegram.tgnet.Vector
+import org.telegram.tgnet.tl.TL_update
+
+/**
+ * Fourth batch of stock requests: delete for me vs for both, clear history / delete chat, forward,
+ * load messages by id (reply previews), users by id.
+ */
+object PnApi4 {
+
+    private fun slot() = PnVirtualAccount.virtualSlot()
+
+    fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
+        when (req) {
+            is TLRPC.TL_auth_logOut -> {
+                val sl = slot()
+                PnClient.requestWhenReady("auth.logout", emptyMap<String, Any?>()) { _ ->
+                    PnVirtualAccount.removeSession(sl)
+                    PnApi.reply(onComplete, ts, TLRPC.TL_auth_loggedOut(), null)
+                }
+                return true
+            }
+            is TLRPC.TL_messages_deleteMessages -> {
+                val ids = req.id.map { it.toLong() }
+                val byPeer = ids.groupBy { PnStore.dmPeerOf(it) }
+                val both = req.revoke
+                var left = byPeer.size
+                if (left == 0) { PnApi.reply(onComplete, ts, PnApi.affected(slot()), null); return true }
+                for ((pid, list) in byPeer) {
+                    if (pid == null) {
+                        // not in the local store: nothing to delete on the server we can address
+                        if (--left <= 0) PnApi.reply(onComplete, ts, PnApi.affected(slot()), null)
+                        continue
+                    }
+                    PnClient.requestWhenReady("msg.delete", mapOf("peer" to pid, "ids" to list, "both" to both)) { res ->
+                        if (PnClient.ok(res)) PnLive.deleted("user", pid, res.getAsJsonArray("ids")?.map { it.asLong } ?: list)
+                        if (--left <= 0) PnApi.reply(onComplete, ts, PnApi.affected(slot()), null)
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_messages_deleteHistory -> {
+                val peer = PnApi.resolve(req.peer) ?: return false
+                if (peer.type != "user") return false
+                val params = mutableMapOf<String, Any?>("peer" to peer.id, "both" to req.revoke)
+                if (req.max_id > 0) params["max_id"] = req.max_id.toLong()
+                PnClient.requestWhenReady("msg.clear", params) { res ->
+                    if (PnClient.ok(res)) {
+                        val ids = res.getAsJsonArray("ids")?.map { it.asLong } ?: emptyList()
+                        PnLive.deleted("user", peer.id, ids)
+                        val r = TLRPC.TL_messages_affectedHistory()
+                        r.pts = MessagesStorage.getInstance(slot()).lastPtsValue
+                        r.pts_count = 0
+                        r.offset = 0
+                        PnApi.reply(onComplete, ts, r, null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_messages_forwardMessages -> {
+                val from = PnApi.resolve(req.from_peer) ?: return false
+                val to = PnApi.resolve(req.to_peer) ?: return false
+                forward(from, to, req, onComplete, ts)
+                return true
+            }
+            is TLRPC.TL_messages_getMessages -> {
+                val rows = ArrayList<Pair<PnApi.Peer, PnStore.StoredMessage>>()
+                for (id in req.id) {
+                    val pid = PnStore.dmPeerOf(id.toLong()) ?: continue
+                    PnStore.getMessage("user", pid, id.toLong())?.let { rows.add(PnApi.Peer("user", pid) to it) }
+                }
+                PnApi.reply(onComplete, ts, buildMixed(rows), null)
+                return true
+            }
+            is TLRPC.TL_channels_getMessages -> {
+                val sid = PnApi.channelServerId(req.channel) ?: return false
+                val peer = PnApi.Peer("channel", sid)
+                val want = req.id.map { it.toLong() }
+                val missing = want.filter { PnStore.getMessage("channel", sid, it) == null }
+                val finish = {
+                    val rows = want.mapNotNull { PnStore.getMessage("channel", sid, it) }
+                    PnApi.reply(onComplete, ts, PnApi.build(peer, rows), null)
+                }
+                if (missing.isEmpty() || !PnClient.isReady) finish()
+                else PnClient.requestWhenReady("msg.get", mapOf("channel" to sid, "mids" to missing)) { res ->
+                    if (PnClient.ok(res)) res.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) }
+                    finish()
+                }
+                return true
+            }
+            is TLRPC.TL_users_getUsers -> {
+                val ids = req.id.mapNotNull {
+                    when (it) {
+                        is TLRPC.TL_inputUserSelf -> PnClient.me?.id
+                        is TLRPC.TL_inputUser -> (it.user_id - PnVirtualAccount.ID_BASE).takeIf { v -> v > 0 || v == -1L }
+                        else -> null
+                    }
+                }
+                val out = Vector<TLRPC.User>(TLRPC.User::TLdeserialize)
+                val mk = {
+                    for (id in ids) {
+                        val me = PnClient.me
+                        if (me != null && me.id == id) out.objects.add(PnBridge.makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
+                        else if (PnStore.hasUser(id)) out.objects.add(PnBridge.makeUser(id, PnStore.userTitle(id), PnStore.userUsername(id), ""))
+                    }
+                    PnApi.reply(onComplete, ts, out, null)
+                }
+                val unknown = ids.filter { !PnStore.hasUser(it) && it != PnClient.me?.id }
+                if (unknown.isEmpty() || !PnClient.isReady) mk()
+                else PnClient.requestWhenReady("user.get", mapOf("ids" to unknown)) { res ->
+                    if (PnClient.ok(res)) res.getAsJsonArray("users")?.forEach { PnClient.parseUser(it.asJsonObject)?.let { u -> PnStore.saveUser(u) } }
+                    mk()
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun buildMixed(rows: List<Pair<PnApi.Peer, PnStore.StoredMessage>>): TLRPC.messages_Messages {
+        val res = TLRPC.TL_messages_messages()
+        val seen = HashSet<Long>()
+        val me = PnClient.me
+        if (me != null) {
+            res.users.add(PnBridge.makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
+            seen.add(me.id)
+        }
+        for ((peer, m) in rows) {
+            if (seen.add(peer.id)) res.users.add(PnBridge.makeUser(peer.id, PnStore.userTitle(peer.id), PnStore.userUsername(peer.id), ""))
+            if (seen.add(m.fromId)) res.users.add(PnBridge.makeUser(m.fromId, PnStore.userTitle(m.fromId), PnStore.userUsername(m.fromId), ""))
+            res.messages.add(PnBridge.makeMessage(m, peer.type, peer.id, false))
+        }
+        res.count = rows.size
+        return res
+    }
+
+    /** Send the originals one by one (keeps order), then answer with the new messages as updates. */
+    private fun forward(from: PnApi.Peer, to: PnApi.Peer, req: TLRPC.TL_messages_forwardMessages, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {
+        val items = req.id.mapIndexedNotNull { i, id ->
+            val m = PnStore.getMessage(from.type, from.id, id.toLong()) ?: return@mapIndexedNotNull null
+            if (m.id >= PnStore.SVC_BASE) null else Triple(m, req.random_id.getOrNull(i) ?: 0L, i)
+        }
+        if (items.isEmpty()) {
+            PnApi.reply(onComplete, ts, null, PnApi.error("MESSAGE_ID_INVALID"))
+            return
+        }
+        val upd = TLRPC.TL_updates()
+        upd.date = (System.currentTimeMillis() / 1000).toInt()
+        upd.seq = 0
+        val me = PnClient.me
+        if (me != null) upd.users.add(PnBridge.makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
+        if (to.type == "channel") upd.chats.add(PnBridge.makeChannel(to.id, PnStore.channelTitle(to.id), PnStore.channelUsername(to.id)))
+        else upd.users.add(PnBridge.makeUser(to.id, PnStore.userTitle(to.id), PnStore.userUsername(to.id), ""))
+        val pts = MessagesStorage.getInstance(slot()).lastPtsValue
+        var failed: String? = null
+
+        fun next(k: Int) {
+            if (k >= items.size) {
+                if (upd.updates.isEmpty()) PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(failed ?: "unknown")))
+                else PnApi.reply(onComplete, ts, upd, null)
+                return
+            }
+            val (src, rid, _) = items[k]
+            // Original author for the "Forwarded from" header. A channel post shows the channel, a message of a chat shows its sender.
+            val author = if (src.peerType == "channel" && PnStore.getChannel(src.peerId)?.kind != "group") PnStore.channelTitle(src.peerId)
+            else PnStore.userTitle(src.fromId)
+            val params = mutableMapOf<String, Any?>("text" to src.text)
+            if (!req.drop_author) params["fwd"] = mapOf("name" to author, "ts" to (if (src.fwdTs > 0) src.fwdTs else src.ts))
+            if (src.fwdName.isNotEmpty() && !req.drop_author) params["fwd"] = mapOf("name" to src.fwdName, "ts" to src.fwdTs)
+            val type: String
+            if (to.type == "channel") {
+                type = "channel.post"; params["channel"] = to.id
+            } else {
+                type = "msg.send"; params["to"] = to.id
+            }
+            PnClient.requestWhenReady(type, params) { res ->
+                if (PnClient.ok(res)) {
+                    val m = PnClient.parseMessage(res.getAsJsonObject("message"))
+                    PnStore.saveMessage(m)
+                    val stored = PnStore.getMessage(to.type, to.id, m.id)
+                    if (stored != null) {
+                        val idu = TL_update.TL_updateMessageID()
+                        idu.id = m.id.toInt()
+                        idu.random_id = rid
+                        upd.updates.add(idu)
+                        val tm = PnBridge.makeMessage(stored, to.type, to.id, false)
+                        if (to.type == "channel") {
+                            val u = TL_update.TL_updateNewChannelMessage()
+                            u.message = tm; u.pts = pts + upd.updates.size; u.pts_count = 1
+                            upd.updates.add(u)
+                        } else {
+                            val u = TL_update.TL_updateNewMessage()
+                            u.message = tm; u.pts = pts + upd.updates.size; u.pts_count = 1
+                            upd.updates.add(u)
+                        }
+                    }
+                } else if (failed == null) {
+                    failed = PnClient.errorCode(res)
+                }
+                next(k + 1)
+            }
+        }
+        next(0)
+    }
+}

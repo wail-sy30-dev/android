@@ -16,6 +16,7 @@ object PnClient {
         val id: Long, val fromId: Long, val toId: Long, val channelId: Long, val text: String, val ts: Long, val from: PnUser?,
         val replyTo: Long = 0, val edited: Long = 0, val pinned: Boolean = false, val read: Boolean = true,
         val expireAt: Long = 0, val reactions: String = "",
+        val fwdName: String = "", val fwdTs: Long = 0,
     )
     data class PnChannel(
         val id: Long, val title: String, val username: String, val role: String?,
@@ -111,6 +112,8 @@ object PnClient {
         read = o.get("read")?.takeIf { !it.isJsonNull }?.asBoolean ?: true,
         expireAt = o.get("expire_at")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
         reactions = o.get("reactions")?.takeIf { !it.isJsonNull }?.toString() ?: "",
+        fwdName = o.getAsJsonObject("fwd")?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "",
+        fwdTs = o.getAsJsonObject("fwd")?.get("ts")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
     )
 
     fun ok(res: JsonObject): Boolean = res.get("ok")?.asBoolean ?: false

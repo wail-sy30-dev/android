@@ -14,7 +14,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_VERSION = 7
+    private const val DB_VERSION = 8
 
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
@@ -47,6 +47,8 @@ object PnStore {
                      read INTEGER NOT NULL DEFAULT 1,
                      expire_at INTEGER NOT NULL DEFAULT 0,
                      reactions TEXT NOT NULL DEFAULT '',
+                     fwd_name TEXT NOT NULL DEFAULT '',
+                     fwd_ts INTEGER NOT NULL DEFAULT 0,
                      PRIMARY KEY (peer_type, peer_id, id)
                    )"""
             )
@@ -81,6 +83,10 @@ object PnStore {
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion in 4..7) {
+                try { db.execSQL("ALTER TABLE messages ADD COLUMN fwd_name TEXT NOT NULL DEFAULT ''") } catch (_: Throwable) {}
+                try { db.execSQL("ALTER TABLE messages ADD COLUMN fwd_ts INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
+            }
             if (oldVersion < 2) {
                 db.execSQL("ALTER TABLE channels ADD COLUMN about TEXT")
                 db.execSQL("ALTER TABLE channels ADD COLUMN kind TEXT")
@@ -114,6 +120,8 @@ object PnStore {
                          reactions TEXT NOT NULL DEFAULT '', PRIMARY KEY (peer_type, peer_id, id))"""
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_messages_peer ON messages (peer_type, peer_id, id)")
+                try { db.execSQL("ALTER TABLE messages ADD COLUMN fwd_name TEXT NOT NULL DEFAULT ''") } catch (_: Throwable) {}
+                try { db.execSQL("ALTER TABLE messages ADD COLUMN fwd_ts INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
             }
         }
     }
@@ -123,6 +131,7 @@ object PnStore {
         val fromId: Long, val toId: Long, val text: String, val ts: Long, val mine: Boolean,
         val replyTo: Long = 0, val edited: Long = 0, val pinned: Boolean = false, val read: Boolean = true,
         val expireAt: Long = 0, val reactions: String = "",
+        val fwdName: String = "", val fwdTs: Long = 0,
     )
 
     data class Conversation(
@@ -214,6 +223,8 @@ object PnStore {
         v.put("read", if (msg.read) 1 else 0)
         v.put("expire_at", msg.expireAt)
         v.put("reactions", msg.reactions)
+        v.put("fwd_name", msg.fwdName)
+        v.put("fwd_ts", msg.fwdTs)
         db.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_REPLACE)
         msg.from?.let { saveUser(it) }
     }
@@ -476,5 +487,7 @@ object PnStore {
         read = c.getInt(c.getColumnIndexOrThrow("read")) == 1,
         expireAt = c.getLong(c.getColumnIndexOrThrow("expire_at")),
         reactions = c.getString(c.getColumnIndexOrThrow("reactions")) ?: "",
+        fwdName = c.getString(c.getColumnIndexOrThrow("fwd_name")) ?: "",
+        fwdTs = c.getLong(c.getColumnIndexOrThrow("fwd_ts")),
     )
 }

@@ -274,6 +274,10 @@ class PnSession(var slot: Int) {
                 val peer = obj.get("peer").asLong
                 PnLive.deleted("user", peer, obj.getAsJsonArray("ids").map { it.asLong })
             }
+            "msg.cleared" -> {
+                val peer = obj.get("peer").asLong
+                PnLive.deleted("user", peer, obj.getAsJsonArray("ids")?.map { it.asLong } ?: emptyList())
+            }
             "channel.msg.deleted" -> {
                 val cid = obj.getAsJsonObject("channel").get("id").asLong
                 PnLive.deleted("channel", cid, obj.getAsJsonArray("ids").map { it.asLong })
