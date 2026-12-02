@@ -224,10 +224,11 @@ class PnLoginActivity @JvmOverloads constructor(private val startNumber: String?
                         toast(LocaleController.getString(R.string.InuPnNoSlot))
                         return@runOnUIThread
                     }
+                    val wasPending = sess.slot < 0
                     PnCtx.cur = sess
                     PnClient.saveSessionFromResponse(res)
                     toast(LocaleController.getString(R.string.InuPnSignedIn))
-                    if (sess.slot >= 0 && startNumber != null) {
+                    if (sess.slot >= 0 && (startNumber != null || wasPending)) {
                         val slot = sess.slot
                         finishFragment()
                         try {
