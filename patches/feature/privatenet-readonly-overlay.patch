@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 11:10:00 +0300
+Subject: privatenet: read-only text for the service chat overlay
+
+---
+ 1 file changed, 1 insertion(+)
+
+
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -29698,6 +29698,7 @@
+             bottomOverlayLinksText.setText(AndroidUtilities.replaceSingleTag(LocaleController.formatString(R.string.OnlyPremiumCanMessage, UserObject.getFirstName(currentUser)), Theme.key_chat_messageLinkIn, 0, () -> {
+                 ChatGreetingsView.showPremiumSheet(getContext(), currentAccount, dialog_id, themeDelegate);
+             }));
++            if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) bottomOverlayLinksText.setText(desu.inugram.helpers.privatenet.PnUi.readOnlyText());
+             bottomOverlayLinksText.setClickable(false);
+             showBottomOverlayProgress(false, false);
+         } else if (editingMessageObject == null && chatMode == MODE_QUICK_REPLIES && messages.size() >= getMessagesController().config.quickReplyMessagesLimit.get()) {

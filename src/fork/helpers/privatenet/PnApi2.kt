@@ -10,7 +10,7 @@ import org.telegram.tgnet.tl.TL_account
 object PnApi2 {
 
     private fun userOf(p: TLRPC.InputPeer?): Long? = when (p) {
-        is TLRPC.TL_inputPeerUser -> (p.user_id - PnVirtualAccount.ID_BASE).takeIf { it > 0 }
+        is TLRPC.TL_inputPeerUser -> (p.user_id - PnVirtualAccount.ID_BASE).takeIf { it > 0 || it == -1L }
         else -> null
     }
 

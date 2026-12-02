@@ -4,13 +4,12 @@ Date: Wed, 2 Dec 2026 11:08:00 +0300
 Subject: privatenet: hide Telegram support/FAQ/policy rows in settings
 
 ---
- .../java/org/telegram/ui/ProfileActivity.java | 13 ++++++++-----
- 1 file changed, 8 insertions(+), 5 deletions(-)
+ 1 file changed
 
 
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
-@@ -10932,11 +10932,12 @@
+@@ -11341,10 +11341,11 @@
                  if (premiumRow >= 0 || starsRow >= 0 || tonRow >= 0 || businessRow >= 0 || premiumGiftingRow >= 0) {
                      premiumSectionsRow = rowCount++;
                  }
@@ -18,17 +17,15 @@ Subject: privatenet: hide Telegram support/FAQ/policy rows in settings
 -                questionRow = rowCount++;
 -                faqRow = rowCount++;
 -                policyRow = rowCount++;
--                owpengramRow = rowCount++;
 +                final boolean pnHideHelp = desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount);
 +                helpHeaderRow = pnHideHelp ? -1 : rowCount++;
 +                questionRow = pnHideHelp ? -1 : rowCount++;
 +                faqRow = pnHideHelp ? -1 : rowCount++;
 +                policyRow = pnHideHelp ? -1 : rowCount++;
-+                owpengramRow = pnHideHelp ? -1 : rowCount++;
                  if (BuildVars.LOGS_ENABLED || BuildVars.DEBUG_PRIVATE_VERSION) {
                      helpSectionCell = rowCount++;
                      debugHeaderRow = rowCount++;
-@@ -11084,7 +11085,7 @@
+@@ -11519,7 +11520,7 @@
                      reportDividerRow = rowCount++;
                  }
  

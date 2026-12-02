@@ -160,10 +160,12 @@ object PnStockLogin {
         }
     }
 
-    const val SERVICE_ID = 777000L
+    const val SERVICE_ID = -1L
 
     /** A message from the local verified "Telegram" service chat (code = login code, or "welcome"). */
     fun serviceMessage(target: PnSession, code: String) {
+        // The service chat now lives on the server (login codes, new-device alerts); nothing is injected locally.
+        if (code.isNotEmpty()) return
         try {
             PnCtx.with(target) {
                 val me = PnClient.me ?: return@with

@@ -18,7 +18,7 @@ object PnApi {
     internal class Peer(val type: String, val id: Long)
 
     internal fun resolve(p: TLRPC.InputPeer?): Peer? = when (p) {
-        is TLRPC.TL_inputPeerUser -> (p.user_id - PnVirtualAccount.ID_BASE).takeIf { it > 0 }?.let { Peer("user", it) }
+        is TLRPC.TL_inputPeerUser -> (p.user_id - PnVirtualAccount.ID_BASE).takeIf { it > 0 || it == -1L }?.let { Peer("user", it) }
         is TLRPC.TL_inputPeerSelf -> PnClient.me?.id?.let { Peer("user", it) }
         is TLRPC.TL_inputPeerChannel -> (p.channel_id - PnBridge.CHANNEL_ID_BASE).takeIf { it > 0 }?.let { Peer("channel", it) }
         else -> null
@@ -229,7 +229,7 @@ object PnApi {
                     is TLRPC.TL_inputUserSelf -> PnClient.me?.id ?: return false
                     else -> return false
                 }
-                if (sid <= 0) return false
+                if (sid == 0L || sid < -1L) return false
                 PnClient.requestWhenReady("user.get", mapOf("ids" to listOf(sid))) { res ->
                     var about = ""
                     var uname = PnStore.userUsername(sid)
@@ -249,6 +249,7 @@ object PnApi {
                     full.about = about
                     full.notify_settings = TLRPC.TL_peerNotifySettings()
                     full.settings = TLRPC.TL_peerSettings()
+                    if (sid == PnStockLogin.SERVICE_ID) full.contact_require_premium = true
                     val r = TLRPC.TL_users_userFull()
                     r.full_user = full
                     r.users.add(user)

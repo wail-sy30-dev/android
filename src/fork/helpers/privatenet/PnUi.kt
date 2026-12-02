@@ -15,6 +15,9 @@ object PnUi {
     fun greetingLabel(): String = (if (ar()) "اضغط لإرسال: " else "Tap to send: ") + greetingText()
 
     @JvmStatic
+    fun readOnlyText(): String = if (ar()) "هذه المحادثة للقراءة فقط" else "This chat is read-only"
+
+    @JvmStatic
     fun deleteLabel(): String = if (ar()) "حذف حسابي نهائياً" else "Delete my account"
 
     @JvmStatic
