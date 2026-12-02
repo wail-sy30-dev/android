@@ -14,6 +14,12 @@ object PnApi2 {
         else -> null
     }
 
+    private fun privacyField(k: TLRPC.InputPrivacyKey?): String? = when (k) {
+        is TLRPC.TL_inputPrivacyKeyStatusTimestamp -> "last_seen"
+        is TLRPC.TL_inputPrivacyKeyChatInvite -> "who_add"
+        else -> null
+    }
+
     @JvmStatic
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         if (PnAvatar.handle(req, onComplete, ts)) return true
@@ -49,6 +55,37 @@ object PnApi2 {
                         }
                     }
                     PnApi.reply(onComplete, ts, out, null)
+                }
+                return true
+            }
+            is TL_account.getPrivacy -> {
+                val field = privacyField(req.key)
+                PnClient.requestWhenReady("user.privacy_get") { res ->
+                    val out = TL_account.privacyRules()
+                    var v = "everyone"
+                    if (field != null && PnClient.ok(res)) {
+                        v = res.getAsJsonObject("privacy")?.get(field)?.asString ?: "everyone"
+                    }
+                    out.rules.add(if (v == "nobody") TLRPC.TL_privacyValueDisallowAll() else TLRPC.TL_privacyValueAllowAll())
+                    PnApi.reply(onComplete, ts, out, null)
+                }
+                return true
+            }
+            is TL_account.setPrivacy -> {
+                val field = privacyField(req.key)
+                if (field == null) {
+                    PnApi.reply(onComplete, ts, null, PnApi.error("PRIVACY_KEY_INVALID"))
+                    return true
+                }
+                val everyone = req.rules.any { it is TLRPC.TL_inputPrivacyValueAllowAll }
+                PnClient.requestWhenReady("user.privacy_set", mapOf(field to if (everyone) "everyone" else "nobody")) { res ->
+                    val out = TL_account.privacyRules()
+                    if (PnClient.ok(res)) {
+                        out.rules.add(if (everyone) TLRPC.TL_privacyValueAllowAll() else TLRPC.TL_privacyValueDisallowAll())
+                        PnApi.reply(onComplete, ts, out, null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                    }
                 }
                 return true
             }
