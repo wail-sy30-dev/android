@@ -177,6 +177,17 @@ class PnSession(var slot: Int) {
             isAdmin = res.get("is_admin")?.asBoolean ?: false
             PnVirtualAccount.ensure()
             setReady(true)
+            try {
+                val myId = me?.id ?: 0L
+                if (myId > 0) request("user.get", mapOf("ids" to listOf(myId))) { ur ->
+                    val u = if (ur.get("ok")?.asBoolean == true) ur.getAsJsonArray("users")?.firstOrNull()?.asJsonObject else null
+                    PnClient.parseUser(u)?.let { fresh ->
+                        me = fresh
+                        PnVirtualAccount.ensure()
+                    }
+                }
+            } catch (_: Throwable) {
+            }
             syncFromServer()
         } else if (res.getAsJsonObject("error")?.get("code")?.asString == "bad_token") {
             token = null // session gone; UI should offer sign-in again

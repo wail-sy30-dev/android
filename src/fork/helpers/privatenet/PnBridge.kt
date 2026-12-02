@@ -227,6 +227,8 @@ object PnBridge {
             if (m != null && m.id == serverId) {
                 u.self = true
                 u.phone = m.number
+                if (m.name.isNotEmpty()) u.first_name = m.name
+                if (!m.username.isNullOrEmpty()) u.username = m.username
             }
         } catch (_: Throwable) {
         }
