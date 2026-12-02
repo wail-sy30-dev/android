@@ -329,7 +329,7 @@ object PnBridge {
             u.status = TLRPC.TL_userStatusRecently()
         } else {
             val s = TLRPC.TL_userStatusOffline()
-            s.was_online = (last / 1000).toInt()
+            s.expires = (last / 1000).toInt()
             u.status = s
         }
     }
