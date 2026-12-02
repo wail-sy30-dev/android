@@ -173,6 +173,15 @@ object PnApi4 {
                 }
                 return true
             }
+            is TLRPC.TL_messages_getTopReactions, is TLRPC.TL_messages_getRecentReactions -> {
+                val out = TLRPC.TL_messages_reactions()
+                out.hash = 0
+                for (e in listOf("\uD83D\uDC4D", "\u2764\uFE0F", "\uD83D\uDD25", "\uD83D\uDE02", "\uD83D\uDE2E", "\uD83D\uDE22", "\uD83D\uDC4E", "\uD83C\uDF89")) {
+                    out.reactions.add(TLRPC.TL_reactionEmoji().also { x -> x.emoticon = e })
+                }
+                PnApi.reply(onComplete, ts, out, null)
+                return true
+            }
             is TLRPC.TL_messages_readMentions -> {
                 val peer = PnApi.resolve(req.peer) ?: return false
                 if (peer.type == "channel") PnClient.requestWhenReady("channel.read_mentions", mapOf("channel" to peer.id)) { }
