@@ -183,7 +183,7 @@ object PnApi {
                 val number = changeNumber ?: (req.phone_number ?: "").replace(Regex("\\D"), "")
                 PnClient.requestWhenReady("user.change_number", mapOf("number" to number, "code" to (req.phone_code ?: ""))) { res ->
                     if (PnClient.ok(res)) {
-                        PnClient.parseUser(res.getAsJsonObject("user"))?.let { PnCtx.cur.me = it }
+                        PnClient.parseUser(res.getAsJsonObject("user"))?.let { PnCtx.cur.updateMe(it) }
                         PnVirtualAccount.ensure()
                         changeNumber = null
                         reply(onComplete, ts, selfUser(), null)
