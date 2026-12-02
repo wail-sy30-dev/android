@@ -286,6 +286,15 @@ object PnApi4 {
                 }
                 return true
             }
+            is TLRPC.TL_channels_editCreator -> {
+                val sid = PnApi.channelServerId(req.channel) ?: return false
+                val target = (req.user_id as? TLRPC.TL_inputUser)?.let { it.user_id - PnVirtualAccount.ID_BASE } ?: return false
+                PnClient.requestWhenReady("channel.transfer", mapOf("channel" to sid, "user" to target)) { res ->
+                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, PnApi.emptyUpdates(), null)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
             is TLRPC.TL_messages_readMentions -> {
                 val peer = PnApi.resolve(req.peer) ?: return false
                 if (peer.type == "channel") PnClient.requestWhenReady("channel.read_mentions", mapOf("channel" to peer.id)) { }
