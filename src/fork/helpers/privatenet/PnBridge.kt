@@ -96,8 +96,21 @@ object PnBridge {
         msg.date = (m.ts / 1000).toInt()
         msg.message = m.text
         msg.out = m.mine
-        msg.unread = unread
+        msg.unread = unread || (m.mine && !m.read)
         msg.media = TLRPC.TL_messageMediaEmpty()
+        if (m.replyTo > 0) {
+            val rh = TLRPC.TL_messageReplyHeader()
+            rh.reply_to_msg_id = m.replyTo.toInt()
+            rh.flags = rh.flags or 16
+            msg.reply_to = rh
+            msg.flags = msg.flags or 8
+        }
+        if (m.edited > 0) {
+            msg.edit_date = (m.edited / 1000).toInt()
+            msg.flags = msg.flags or 32768
+        }
+        if (m.pinned) msg.pinned = true
+        reactionsOf(m.reactions)?.let { msg.reactions = it; msg.flags = msg.flags or 1048576 }
         msg.peer_id = peer
         msg.dialog_id = dialogId
         val broadcast = peerType == "channel" && PnStore.getChannel(peerId)?.kind != "group"
@@ -111,6 +124,28 @@ object PnBridge {
             msg.flags = msg.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
         }
         return msg
+    }
+
+    fun reactionsOf(json: String): TLRPC.TL_messageReactions? {
+        if (json.isEmpty()) return null
+        return try {
+            val arr = com.google.gson.JsonParser.parseString(json).asJsonArray
+            if (arr.size() == 0) return null
+            val r = TLRPC.TL_messageReactions()
+            for (e in arr) {
+                val o = e.asJsonObject
+                val rc = TLRPC.TL_reactionCount()
+                val re = TLRPC.TL_reactionEmoji()
+                re.emoticon = o.get("emoji").asString
+                rc.reaction = re
+                rc.count = o.get("count").asInt
+                if (o.get("mine")?.asBoolean == true) { rc.chosen = true; rc.flags = rc.flags or 1 }
+                r.results.add(rc)
+            }
+            r
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     fun makeChannel(serverId: Long, title: String, username: String?): TLRPC.Chat {

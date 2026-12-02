@@ -14,7 +14,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_VERSION = 3
+    private const val DB_VERSION = 4
 
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
@@ -33,14 +33,21 @@ object PnStore {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(
                 """CREATE TABLE messages (
-                     id INTEGER PRIMARY KEY,
+                     id INTEGER NOT NULL,
                      peer_type TEXT NOT NULL,          -- 'user' or 'channel'
                      peer_id INTEGER NOT NULL,         -- other user id, or channel id
                      from_id INTEGER NOT NULL,
                      to_id INTEGER NOT NULL,
                      text TEXT NOT NULL,
                      ts INTEGER NOT NULL,
-                     mine INTEGER NOT NULL DEFAULT 0
+                     mine INTEGER NOT NULL DEFAULT 0,
+                     reply_to INTEGER NOT NULL DEFAULT 0,
+                     edited INTEGER NOT NULL DEFAULT 0,
+                     pinned INTEGER NOT NULL DEFAULT 0,
+                     read INTEGER NOT NULL DEFAULT 1,
+                     expire_at INTEGER NOT NULL DEFAULT 0,
+                     reactions TEXT NOT NULL DEFAULT '',
+                     PRIMARY KEY (peer_type, peer_id, id)
                    )"""
             )
             db.execSQL("CREATE INDEX idx_messages_peer ON messages (peer_type, peer_id, id)")
@@ -73,12 +80,27 @@ object PnStore {
             if (oldVersion < 3) {
                 db.execSQL("ALTER TABLE channels ADD COLUMN members INTEGER")
             }
+            if (oldVersion < 4) {
+                // message ids of DMs and channels overlap on the server: rebuild with a composite key (history is re-fetched)
+                db.execSQL("DROP TABLE IF EXISTS messages")
+                db.execSQL(
+                    """CREATE TABLE messages (
+                         id INTEGER NOT NULL, peer_type TEXT NOT NULL, peer_id INTEGER NOT NULL,
+                         from_id INTEGER NOT NULL, to_id INTEGER NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL,
+                         mine INTEGER NOT NULL DEFAULT 0, reply_to INTEGER NOT NULL DEFAULT 0, edited INTEGER NOT NULL DEFAULT 0,
+                         pinned INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 1, expire_at INTEGER NOT NULL DEFAULT 0,
+                         reactions TEXT NOT NULL DEFAULT '', PRIMARY KEY (peer_type, peer_id, id))"""
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_messages_peer ON messages (peer_type, peer_id, id)")
+            }
         }
     }
 
     data class StoredMessage(
         val id: Long, val peerType: String, val peerId: Long,
         val fromId: Long, val toId: Long, val text: String, val ts: Long, val mine: Boolean,
+        val replyTo: Long = 0, val edited: Long = 0, val pinned: Boolean = false, val read: Boolean = true,
+        val expireAt: Long = 0, val reactions: String = "",
     )
 
     data class Conversation(
@@ -153,8 +175,34 @@ object PnStore {
         v.put("text", msg.text)
         v.put("ts", msg.ts)
         v.put("mine", if (msg.fromId == myId) 1 else 0)
-        db.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_IGNORE)
+        v.put("reply_to", msg.replyTo)
+        v.put("edited", msg.edited)
+        v.put("pinned", if (msg.pinned) 1 else 0)
+        v.put("read", if (msg.read) 1 else 0)
+        v.put("expire_at", msg.expireAt)
+        v.put("reactions", msg.reactions)
+        db.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_REPLACE)
         msg.from?.let { saveUser(it) }
+    }
+
+    @Synchronized
+    fun deleteMessages(peerType: String, peerId: Long, ids: List<Long>) {
+        for (id in ids) db.delete("messages", "peer_type = ? AND peer_id = ? AND id = ?", arrayOf(peerType, peerId.toString(), id.toString()))
+    }
+
+    @Synchronized
+    fun markReadUpTo(peerId: Long, upTo: Long) {
+        db.execSQL("UPDATE messages SET read = 1 WHERE peer_type = 'user' AND peer_id = ? AND mine = 1 AND id <= ?", arrayOf<Any>(peerId, upTo))
+    }
+
+    fun getMessage(peerType: String, peerId: Long, id: Long): StoredMessage? =
+        db.rawQuery("SELECT * FROM messages WHERE peer_type = ? AND peer_id = ? AND id = ?", arrayOf(peerType, peerId.toString(), id.toString())).use {
+            if (it.moveToFirst()) readMessage(it) else null
+        }
+
+    @Synchronized
+    fun setPinned(peerType: String, peerId: Long, id: Long, on: Boolean) {
+        db.execSQL("UPDATE messages SET pinned = ? WHERE peer_type = ? AND peer_id = ? AND id = ?", arrayOf<Any>(if (on) 1 else 0, peerType, peerId, id))
     }
 
     // ---- reads ----
@@ -246,5 +294,11 @@ object PnStore {
         text = c.getString(c.getColumnIndexOrThrow("text")),
         ts = c.getLong(c.getColumnIndexOrThrow("ts")),
         mine = c.getInt(c.getColumnIndexOrThrow("mine")) == 1,
+        replyTo = c.getLong(c.getColumnIndexOrThrow("reply_to")),
+        edited = c.getLong(c.getColumnIndexOrThrow("edited")),
+        pinned = c.getInt(c.getColumnIndexOrThrow("pinned")) == 1,
+        read = c.getInt(c.getColumnIndexOrThrow("read")) == 1,
+        expireAt = c.getLong(c.getColumnIndexOrThrow("expire_at")),
+        reactions = c.getString(c.getColumnIndexOrThrow("reactions")) ?: "",
     )
 }

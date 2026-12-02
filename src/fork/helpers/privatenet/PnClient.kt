@@ -12,7 +12,11 @@ import org.telegram.messenger.ApplicationLoader
 object PnClient {
 
     data class PnUser(val id: Long, val number: String, val name: String, val username: String?, val created: Long = 0)
-    data class PnMessage(val id: Long, val fromId: Long, val toId: Long, val channelId: Long, val text: String, val ts: Long, val from: PnUser?)
+    data class PnMessage(
+        val id: Long, val fromId: Long, val toId: Long, val channelId: Long, val text: String, val ts: Long, val from: PnUser?,
+        val replyTo: Long = 0, val edited: Long = 0, val pinned: Boolean = false, val read: Boolean = true,
+        val expireAt: Long = 0, val reactions: String = "",
+    )
     data class PnChannel(
         val id: Long, val title: String, val username: String, val role: String?,
         val about: String = "", val kind: String = "channel", val members: Int = 0,
@@ -93,6 +97,12 @@ object PnClient {
         text = o.get("text")?.asString ?: "",
         ts = o.get("ts")?.asLong ?: 0,
         from = parseUser(o.getAsJsonObject("from")),
+        replyTo = o.get("reply_to")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
+        edited = o.get("edited")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
+        pinned = o.get("pinned")?.takeIf { !it.isJsonNull }?.asBoolean ?: false,
+        read = o.get("read")?.takeIf { !it.isJsonNull }?.asBoolean ?: true,
+        expireAt = o.get("expire_at")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
+        reactions = o.get("reactions")?.takeIf { !it.isJsonNull }?.toString() ?: "",
     )
 
     fun ok(res: JsonObject): Boolean = res.get("ok")?.asBoolean ?: false
