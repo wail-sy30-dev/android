@@ -53,7 +53,7 @@ object PnStore {
                    )"""
             )
             db.execSQL("CREATE INDEX idx_messages_peer ON messages (peer_type, peer_id, id)")
-            db.execSQL("CREATE TABLE dsettings (peer_type TEXT NOT NULL, peer_id INTEGER NOT NULL, mute_until INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0, ttl INTEGER NOT NULL DEFAULT 0, unread INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (peer_type, peer_id))")
+            db.execSQL("CREATE TABLE dsettings (peer_type TEXT NOT NULL, peer_id INTEGER NOT NULL, mute_until INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0, ttl INTEGER NOT NULL DEFAULT 0, unread INTEGER NOT NULL DEFAULT 0, unread_mark INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (peer_type, peer_id))")
             db.execSQL(
                 """CREATE TABLE channels (
                      id INTEGER PRIMARY KEY,
@@ -96,7 +96,7 @@ object PnStore {
                 db.execSQL("ALTER TABLE channels ADD COLUMN members INTEGER")
             }
             if (oldVersion < 5) {
-                db.execSQL("CREATE TABLE IF NOT EXISTS dsettings (peer_type TEXT NOT NULL, peer_id INTEGER NOT NULL, mute_until INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0, ttl INTEGER NOT NULL DEFAULT 0, unread INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (peer_type, peer_id))")
+                db.execSQL("CREATE TABLE IF NOT EXISTS dsettings (peer_type TEXT NOT NULL, peer_id INTEGER NOT NULL, mute_until INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0, ttl INTEGER NOT NULL DEFAULT 0, unread INTEGER NOT NULL DEFAULT 0, unread_mark INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (peer_type, peer_id))")
                 db.execSQL("ALTER TABLE users ADD COLUMN photo INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE channels ADD COLUMN photo INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE channels ADD COLUMN default_banned INTEGER NOT NULL DEFAULT 0")
