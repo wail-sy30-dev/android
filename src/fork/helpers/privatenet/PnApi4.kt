@@ -66,6 +66,25 @@ object PnApi4 {
                 }
                 return true
             }
+            is TLRPC.TL_channels_deleteHistory -> {
+                val sid = PnApi.channelServerId(req.channel) ?: return false
+                val params = mutableMapOf<String, Any?>("channel" to sid)
+                if (req.max_id > 0) params["max_id"] = req.max_id.toLong()
+                PnClient.requestWhenReady("channel.clear", params) { res ->
+                    if (PnClient.ok(res)) {
+                        val ids = res.getAsJsonArray("ids")?.map { it.asLong } ?: emptyList()
+                        PnLive.deleted("channel", sid, ids)
+                        val r = TLRPC.TL_messages_affectedHistory()
+                        r.pts = MessagesStorage.getInstance(slot()).lastPtsValue
+                        r.pts_count = 0
+                        r.offset = 0
+                        PnApi.reply(onComplete, ts, r, null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
             is TLRPC.TL_messages_forwardMessages -> {
                 val from = PnApi.resolve(req.from_peer) ?: return false
                 val to = PnApi.resolve(req.to_peer) ?: return false

@@ -308,6 +308,10 @@ class PnSession(var slot: Int) {
                 val cid = obj.getAsJsonObject("channel").get("id").asLong
                 PnLive.deleted("channel", cid, obj.getAsJsonArray("ids").map { it.asLong })
             }
+            "channel.cleared" -> {
+                val cid = obj.getAsJsonObject("channel").get("id").asLong
+                PnLive.deleted("channel", cid, obj.getAsJsonArray("ids")?.map { it.asLong } ?: emptyList())
+            }
             "msg.read" -> PnLive.outboxRead(obj.get("peer").asLong, obj.get("up_to").asLong)
             "typing" -> PnLive.typing(
                 obj.get("user")?.takeIf { !it.isJsonNull }?.asLong ?: obj.get("peer").asLong,
