@@ -318,10 +318,36 @@ class PnSession(var slot: Int) {
 
     /** Pull the chat list from the server so a fresh install or second device has every chat. */
     fun syncFromServer() {
+        request("dialog.list_settings") { sr ->
+            if (PnClient.ok(sr)) {
+                val myId = me?.id ?: 0L
+                sr.getAsJsonArray("settings")?.forEach {
+                    val o = it.asJsonObject
+                    val chat = o.get("chat").asString
+                    val mute = o.get("mute_until")?.asLong ?: 0L
+                    val pin = (o.get("pinned")?.asInt ?: 0) == 1
+                    val ttl = o.get("ttl")?.asInt ?: 0
+                    if (chat.startsWith("c")) {
+                        chat.substring(1).toLongOrNull()?.let { id -> PnStore.saveDsettings("channel", id, mute, pin, ttl) }
+                    } else if (chat.startsWith("u")) {
+                        val ids = chat.substring(1).split("_").mapNotNull { s -> s.toLongOrNull() }
+                        val other = ids.firstOrNull { id -> id != myId }
+                        if (other != null) PnStore.saveDsettings("user", other, mute, pin, ttl)
+                    }
+                }
+            }
+        }
         request("msg.dialogs") { res ->
             if (PnClient.ok(res)) {
                 res.getAsJsonArray("messages")?.forEach {
                     val o = it.asJsonObject
+                    val unread = o.get("unread")?.takeIf { x -> !x.isJsonNull }?.asInt
+                    if (unread != null) {
+                        val myId = me?.id ?: 0L
+                        val from = o.get("from_id")?.asLong ?: 0L
+                        val to = o.get("to_id")?.asLong ?: 0L
+                        PnStore.saveDsettings("user", if (from == myId) to else from, unread = unread)
+                    }
                     PnClient.parseUser(o.getAsJsonObject("to"))?.let { u -> PnStore.saveUser(u) }
                     PnClient.parseUser(o.getAsJsonObject("from"))?.let { u -> PnStore.saveUser(u) }
                     PnStore.saveMessage(PnClient.parseMessage(o))

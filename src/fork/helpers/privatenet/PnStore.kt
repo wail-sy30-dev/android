@@ -51,6 +51,7 @@ object PnStore {
                    )"""
             )
             db.execSQL("CREATE INDEX idx_messages_peer ON messages (peer_type, peer_id, id)")
+            db.execSQL("CREATE TABLE dsettings (peer_type TEXT NOT NULL, peer_id INTEGER NOT NULL, mute_until INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0, ttl INTEGER NOT NULL DEFAULT 0, unread INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (peer_type, peer_id))")
             db.execSQL(
                 """CREATE TABLE channels (
                      id INTEGER PRIMARY KEY,
@@ -83,6 +84,7 @@ object PnStore {
                 db.execSQL("ALTER TABLE channels ADD COLUMN members INTEGER")
             }
             if (oldVersion < 5) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS dsettings (peer_type TEXT NOT NULL, peer_id INTEGER NOT NULL, mute_until INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0, ttl INTEGER NOT NULL DEFAULT 0, unread INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (peer_type, peer_id))")
                 db.execSQL("ALTER TABLE users ADD COLUMN photo INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE channels ADD COLUMN photo INTEGER NOT NULL DEFAULT 0")
             }
@@ -233,6 +235,34 @@ object PnStore {
         db.rawQuery("SELECT peer_id FROM messages WHERE peer_type = 'user' AND id = ? LIMIT 1", arrayOf(id.toString())).use {
             if (it.moveToFirst()) it.getLong(0) else null
         }
+
+    data class DSettings(val muteUntil: Long = 0, val pinned: Boolean = false, val ttl: Int = 0, val unread: Int = 0)
+
+    fun dsettings(peerType: String, peerId: Long): DSettings =
+        db.rawQuery("SELECT mute_until, pinned, ttl, unread FROM dsettings WHERE peer_type = ? AND peer_id = ?", arrayOf(peerType, peerId.toString())).use {
+            if (it.moveToFirst()) DSettings(it.getLong(0), it.getInt(1) == 1, it.getInt(2), it.getInt(3)) else DSettings()
+        }
+
+    @Synchronized
+    fun saveDsettings(peerType: String, peerId: Long, mute: Long? = null, pinned: Boolean? = null, ttl: Int? = null, unread: Int? = null) {
+        val o = dsettings(peerType, peerId)
+        val v = ContentValues()
+        v.put("peer_type", peerType)
+        v.put("peer_id", peerId)
+        v.put("mute_until", mute ?: o.muteUntil)
+        v.put("pinned", if (pinned ?: o.pinned) 1 else 0)
+        v.put("ttl", ttl ?: o.ttl)
+        v.put("unread", unread ?: o.unread)
+        db.insertWithOnConflict("dsettings", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    /** Highest id of my own messages in a DM that the peer has read (channels: everything is read). */
+    fun lastReadOutbox(peerType: String, peerId: Long): Int {
+        if (peerType == "channel") return Int.MAX_VALUE / 2
+        return db.rawQuery("SELECT MAX(id) FROM messages WHERE peer_type = 'user' AND peer_id = ? AND mine = 1 AND read = 1", arrayOf(peerId.toString())).use {
+            if (it.moveToFirst() && !it.isNull(0)) it.getInt(0) else 0
+        }
+    }
 
     // ---- reads ----
 

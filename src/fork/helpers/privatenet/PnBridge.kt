@@ -71,10 +71,19 @@ object PnBridge {
             d.peer = peer
             d.top_message = msg.id
             d.last_message_date = msg.date
-            d.unread_count = 0
-            d.read_inbox_max_id = msg.id
-            d.read_outbox_max_id = msg.id
+            val ds = PnStore.dsettings(c.peerType, c.peerId)
+            d.unread_count = ds.unread
+            d.read_inbox_max_id = if (ds.unread > 0) 0 else msg.id
+            d.read_outbox_max_id = PnStore.lastReadOutbox(c.peerType, c.peerId)
             d.notify_settings = TLRPC.TL_peerNotifySettings()
+            if (ds.muteUntil > System.currentTimeMillis()) {
+                d.notify_settings.mute_until = (minOf(ds.muteUntil, Int.MAX_VALUE.toLong() * 1000) / 1000).toInt()
+                d.notify_settings.flags = d.notify_settings.flags or 4
+            }
+            if (ds.pinned) {
+                d.pinned = true
+                d.flags = d.flags or 4
+            }
             res.dialogs.add(d)
         }
         res.count = res.dialogs.size
