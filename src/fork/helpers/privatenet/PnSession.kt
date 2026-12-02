@@ -21,8 +21,9 @@ class PnSession(var slot: Int) {
     var listener: PnClient.Events? = null
 
     var me: PnClient.PnUser? = null
-    fun updateMe(u: PnClient.PnUser) { me = u }
         private set
+
+    fun updateMe(u: PnClient.PnUser) { me = u }
     var isAdmin: Boolean = false
         private set
     val isConnected: Boolean get() = ws != null
