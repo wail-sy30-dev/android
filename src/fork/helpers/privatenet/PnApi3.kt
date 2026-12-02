@@ -101,14 +101,11 @@ object PnApi3 {
             is TLRPC.TL_channels_exportMessageLink -> {
                 val sid = (req.channel as? TLRPC.TL_inputChannel)?.channel_id?.minus(PnBridge.CHANNEL_ID_BASE)?.takeIf { it > 0 } ?: return false
                 val un = PnStore.channelUsername(sid) ?: ""
-                if (un.isEmpty() || Regex("^pv[0-9a-f]{8}$").matches(un)) {
-                    PnApi.reply(onComplete, ts, null, PnApi.error("CHANNEL_PRIVATE"))
-                } else {
-                    val l = TLRPC.TL_exportedMessageLink()
-                    l.link = "https://" + linkHost() + "/" + un + "/" + req.id
-                    l.html = l.link
-                    PnApi.reply(onComplete, ts, l, null)
-                }
+                val l = TLRPC.TL_exportedMessageLink()
+                val priv = un.isEmpty() || Regex("^pv[0-9a-f]{8}$").matches(un)
+                l.link = "https://" + linkHost() + "/" + (if (priv) "c/$sid" else un) + "/" + req.id
+                l.html = l.link
+                PnApi.reply(onComplete, ts, l, null)
                 return true
             }
             is TLRPC.TL_messages_exportChatInvite -> {

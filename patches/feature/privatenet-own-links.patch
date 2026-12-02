@@ -9,7 +9,7 @@ Subject: privatenet: our t./g. worker links open inside the app like t.me links
 
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java
 +++ b/TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java
-@@ -369,7 +369,19 @@
+@@ -369,7 +369,24 @@
          inu_openUrl(context, uri, _allowCustom, tryTelegraph, forceNotInternalForApps, inCaseLoading, browser, allowIntent, allowInAppBrowser, forceRequest, keepWebAuthTokens);
      }
  
@@ -17,7 +17,12 @@ Subject: privatenet: our t./g. worker links open inside the app like t.me links
 +        try {
 +            String h = uri != null ? uri.getHost() : null;
 +            if (h != null && h.toLowerCase().matches("^[tg]\\.[a-z0-9-]+\\.workers\\.dev$")) {
-+                return Uri.parse("https://t.me" + (uri.getEncodedPath() == null ? "" : uri.getEncodedPath()) + (uri.getEncodedQuery() == null ? "" : "?" + uri.getEncodedQuery()));
++                String path = uri.getEncodedPath() == null ? "" : uri.getEncodedPath();
++                java.util.regex.Matcher cm = java.util.regex.Pattern.compile("^/c/(\\d{1,9})(/.*)?$").matcher(path);
++                if (cm.matches()) {
++                    path = "/c/" + (7800000000L + Long.parseLong(cm.group(1))) + (cm.group(2) == null ? "" : cm.group(2));
++                }
++                return Uri.parse("https://t.me" + path + (uri.getEncodedQuery() == null ? "" : "?" + uri.getEncodedQuery()));
 +            }
 +        } catch (Exception ignore) {
 +        }
@@ -29,7 +34,7 @@ Subject: privatenet: our t./g. worker links open inside the app like t.me links
          if (context == null || uri == null) {
              return;
          }
-@@ -766,6 +778,7 @@
+@@ -766,6 +783,7 @@
      }
  
      public static boolean isInternalUri(Uri uri, boolean all, boolean[] forceBrowser) {
