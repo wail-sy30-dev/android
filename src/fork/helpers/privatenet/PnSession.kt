@@ -368,12 +368,13 @@ class PnSession(var slot: Int) {
                     val mute = o.get("mute_until")?.asLong ?: 0L
                     val pin = (o.get("pinned")?.asInt ?: 0) == 1
                     val ttl = o.get("ttl")?.asInt ?: 0
+                    val unreadMark = (o.get("unread_mark")?.asInt ?: 0) == 1
                     if (chat.startsWith("c")) {
-                        chat.substring(1).toLongOrNull()?.let { id -> PnStore.saveDsettings("channel", id, mute, pin, ttl) }
+                        chat.substring(1).toLongOrNull()?.let { id -> PnStore.saveDsettings("channel", id, mute, pin, ttl, unreadMark = unreadMark) }
                     } else if (chat.startsWith("u")) {
                         val ids = chat.substring(1).split("_").mapNotNull { s -> s.toLongOrNull() }
                         val other = ids.firstOrNull { id -> id != myId }
-                        if (other != null) PnStore.saveDsettings("user", other, mute, pin, ttl)
+                        if (other != null) PnStore.saveDsettings("user", other, mute, pin, ttl, unreadMark = unreadMark)
                     }
                 }
             }

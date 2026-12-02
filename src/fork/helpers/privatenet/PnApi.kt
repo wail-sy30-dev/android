@@ -91,6 +91,7 @@ object PnApi {
                 return true
             }
             is TLRPC.TL_channels_readHistory -> {
+                channelServerId(req.channel)?.let { sid -> PnStore.saveDsettings("channel", sid, unreadMark = false) }
                 reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
                 return true
             }
@@ -206,6 +207,7 @@ object PnApi {
             }
             is TLRPC.TL_messages_readHistory -> {
                 val rp = resolve(req.peer) ?: return false
+                PnStore.saveDsettings(rp.type, rp.id, unreadMark = false)
                 if (rp.type == "user") {
                     val upTo = if (req.max_id > 0) req.max_id.toLong() else (PnStore.history("user", rp.id, 1).lastOrNull()?.id ?: 0L)
                     if (upTo > 0) PnClient.requestWhenReady("msg.read", mapOf("peer" to rp.id, "up_to" to upTo)) { }
@@ -641,10 +643,6 @@ object PnApi {
                 val r = TLRPC.TL_messages_peerSettings()
                 r.settings = TLRPC.TL_peerSettings()
                 reply(onComplete, ts, r, null)
-                return true
-            }
-            is TLRPC.TL_channels_readHistory -> {
-                reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
                 return true
             }
         }

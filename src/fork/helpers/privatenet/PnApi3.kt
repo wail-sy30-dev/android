@@ -65,6 +65,21 @@ object PnApi3 {
                 }
                 return true
             }
+            is TLRPC.TL_messages_markDialogUnread -> {
+                val peer = PnApi.resolve((req.peer as? TLRPC.TL_inputDialogPeer)?.peer) ?: return false
+                val p = peerParams(peer)
+                p["unread_mark"] = req.unread
+                PnClient.requestWhenReady("dialog.settings", p) { res ->
+                    if (PnClient.ok(res)) {
+                        PnStore.saveDsettings(peer.type, peer.id, unreadMark = req.unread)
+                        PnBridge.sync()
+                        PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
             is TL_account.updateNotifySettings -> {
                 val peer = PnApi.resolve((req.peer as? TLRPC.TL_inputNotifyPeer)?.peer) ?: return false
                 val until = req.settings?.mute_until ?: 0

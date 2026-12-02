@@ -14,7 +14,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_VERSION = 8
+    private const val DB_VERSION = 9
 
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
@@ -104,6 +104,9 @@ object PnStore {
             }
             if (oldVersion < 7) {
                 try { db.execSQL("ALTER TABLE channels ADD COLUMN verified INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
+            }
+            if (oldVersion < 9) {
+                try { db.execSQL("ALTER TABLE dsettings ADD COLUMN unread_mark INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
             }
             if (oldVersion < 6) {
                 try { db.execSQL("ALTER TABLE users ADD COLUMN verified INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
@@ -327,15 +330,15 @@ object PnStore {
             if (it.moveToFirst()) it.getLong(0) else null
         }
 
-    data class DSettings(val muteUntil: Long = 0, val pinned: Boolean = false, val ttl: Int = 0, val unread: Int = 0)
+    data class DSettings(val muteUntil: Long = 0, val pinned: Boolean = false, val ttl: Int = 0, val unread: Int = 0, val unreadMark: Boolean = false)
 
     fun dsettings(peerType: String, peerId: Long): DSettings =
-        db.rawQuery("SELECT mute_until, pinned, ttl, unread FROM dsettings WHERE peer_type = ? AND peer_id = ?", arrayOf(peerType, peerId.toString())).use {
-            if (it.moveToFirst()) DSettings(it.getLong(0), it.getInt(1) == 1, it.getInt(2), it.getInt(3)) else DSettings()
+        db.rawQuery("SELECT mute_until, pinned, ttl, unread, unread_mark FROM dsettings WHERE peer_type = ? AND peer_id = ?", arrayOf(peerType, peerId.toString())).use {
+            if (it.moveToFirst()) DSettings(it.getLong(0), it.getInt(1) == 1, it.getInt(2), it.getInt(3), it.getInt(4) == 1) else DSettings()
         }
 
     @Synchronized
-    fun saveDsettings(peerType: String, peerId: Long, mute: Long? = null, pinned: Boolean? = null, ttl: Int? = null, unread: Int? = null) {
+    fun saveDsettings(peerType: String, peerId: Long, mute: Long? = null, pinned: Boolean? = null, ttl: Int? = null, unread: Int? = null, unreadMark: Boolean? = null) {
         val o = dsettings(peerType, peerId)
         val v = ContentValues()
         v.put("peer_type", peerType)
@@ -344,6 +347,7 @@ object PnStore {
         v.put("pinned", if (pinned ?: o.pinned) 1 else 0)
         v.put("ttl", ttl ?: o.ttl)
         v.put("unread", unread ?: o.unread)
+        v.put("unread_mark", if (unreadMark ?: o.unreadMark) 1 else 0)
         db.insertWithOnConflict("dsettings", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 

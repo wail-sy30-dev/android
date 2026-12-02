@@ -112,6 +112,10 @@ object PnBridge {
                 d.pinned = true
                 d.flags = d.flags or 4
             }
+            if (ds.unreadMark) {
+                d.unread_mark = true
+                d.flags = d.flags or 8
+            }
             res.dialogs.add(d)
         }
         res.count = res.dialogs.size
