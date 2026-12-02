@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 11:30:00 +0300
+Subject: privatenet: accept any number code (e.g. +000) when signing in to the private server
+
+---
+ 1 file changed, 4 insertions(+)
+
+
+--- a/TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+@@ -2169,6 +2169,10 @@
+                             currentCountry = country;
+                             setCountryHint(text, country);
+                             countryState = COUNTRY_STATE_NOT_SET_OR_VALID;
++                        } else if (abuOthmanServer) {
++                            setCountryButtonText(getString(R.string.InuPnAbuOthmanServer));
++                            phoneField.setHintText(null);
++                            countryState = COUNTRY_STATE_NOT_SET_OR_VALID;
+                         } else {
+                             setCountryButtonText(null);
+                             phoneField.setHintText(null);
