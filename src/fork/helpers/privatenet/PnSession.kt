@@ -112,7 +112,7 @@ class PnSession(var slot: Int) {
                 reconnectAttempts = 0
                 main.post { PnCtx.with(this@PnSession) { listener?.onConnectionChanged(true) } }
                 val t = token
-                if (t != null) request("auth.resume", mapOf("token" to t)) { res -> handleResume(res) }
+                if (t != null) request("auth.resume", mapOf("token" to t, "device" to ("entinyGram " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL))) { res -> handleResume(res) }
                 else main.post { setReady(true) } // no account yet: the open socket is enough for auth.request_code / auth.sign_in
             }
 

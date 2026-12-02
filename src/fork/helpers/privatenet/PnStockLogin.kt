@@ -104,7 +104,7 @@ object PnStockLogin {
     }
 
     private fun finish(account: Int, sess: PnSession, pin: String, cb: RequestDelegate?, ts: RequestDelegateTimestamp?) {
-        val params = mutableMapOf("number" to sess.loginNumber, "code" to (sess.loginCode ?: ""), "pin" to pin)
+        val params = mutableMapOf("number" to sess.loginNumber, "code" to (sess.loginCode ?: ""), "pin" to pin, "device" to ("entinyGram " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL))
         if (sess.loginIsNew && sess.loginName.isNotEmpty()) params["name"] = sess.loginName
         sess.request("auth.sign_in", params) { res: JsonObject ->
             sess.loginCode = null

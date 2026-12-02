@@ -15,23 +15,23 @@ import org.telegram.tgnet.tl.TL_account
  */
 object PnApi {
 
-    private class Peer(val type: String, val id: Long)
+    internal class Peer(val type: String, val id: Long)
 
-    private fun resolve(p: TLRPC.InputPeer?): Peer? = when (p) {
+    internal fun resolve(p: TLRPC.InputPeer?): Peer? = when (p) {
         is TLRPC.TL_inputPeerUser -> (p.user_id - PnVirtualAccount.ID_BASE).takeIf { it > 0 }?.let { Peer("user", it) }
         is TLRPC.TL_inputPeerSelf -> PnClient.me?.id?.let { Peer("user", it) }
         is TLRPC.TL_inputPeerChannel -> (p.channel_id - PnBridge.CHANNEL_ID_BASE).takeIf { it > 0 }?.let { Peer("channel", it) }
         else -> null
     }
 
-    private fun reply(onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?, res: TLObject?, error: TLRPC.TL_error?) {
+    internal fun reply(onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?, res: TLObject?, error: TLRPC.TL_error?) {
         AndroidUtilities.runOnUIThread {
             onComplete?.run(res, error)
             ts?.run(res, error, 0L)
         }
     }
 
-    private fun error(text: String): TLRPC.TL_error {
+    internal fun error(text: String): TLRPC.TL_error {
         val e = TLRPC.TL_error()
         e.code = 400
         e.text = text
@@ -43,6 +43,7 @@ object PnApi {
     @JvmStatic
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         val slot = PnVirtualAccount.virtualSlot()
+        if (PnApi2.handle(req, onComplete, ts)) return true
         when (req) {
             is TLRPC.TL_messages_editMessage -> {
                 val peer = resolve(req.peer) ?: return false
@@ -571,12 +572,18 @@ object PnApi {
         return false
     }
 
-    private fun tgError(code: String): String = when (code) {
+    internal fun tgError(code: String): String = when (code) {
         "username_taken" -> "USERNAME_OCCUPIED"
         "bad_username" -> "USERNAME_INVALID"
         "not_channel_admin", "not_channel_owner" -> "CHAT_ADMIN_REQUIRED"
         "channel_not_found" -> "CHANNEL_INVALID"
         "bad_title" -> "CHAT_TITLE_EMPTY"
+        "blocked" -> "USER_IS_BLOCKED"
+        "privacy_restricted" -> "USER_PRIVACY_RESTRICTED"
+        "send_not_allowed" -> "CHAT_WRITE_FORBIDDEN"
+        "not_allowed" -> "CHAT_ADMIN_REQUIRED"
+        "message_not_found" -> "MESSAGE_ID_INVALID"
+        "slow_mode" -> "SLOWMODE_WAIT_30"
         else -> code.uppercase()
     }
 

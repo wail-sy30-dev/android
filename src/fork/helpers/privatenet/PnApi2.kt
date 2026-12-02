@@ -1,0 +1,101 @@
+package desu.inugram.helpers.privatenet
+
+import org.telegram.tgnet.RequestDelegate
+import org.telegram.tgnet.RequestDelegateTimestamp
+import org.telegram.tgnet.TLObject
+import org.telegram.tgnet.TLRPC
+import org.telegram.tgnet.tl.TL_account
+
+/** Second batch of virtual-account requests: blocking, devices (sessions). */
+object PnApi2 {
+
+    private fun userOf(p: TLRPC.InputPeer?): Long? = when (p) {
+        is TLRPC.TL_inputPeerUser -> (p.user_id - PnVirtualAccount.ID_BASE).takeIf { it > 0 }
+        else -> null
+    }
+
+    @JvmStatic
+    fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
+        when (req) {
+            is TLRPC.TL_contacts_block -> {
+                val uid = userOf(req.id) ?: return false
+                PnClient.requestWhenReady("user.block", mapOf("user" to uid, "on" to true)) { res ->
+                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
+            is TLRPC.TL_contacts_unblock -> {
+                val uid = userOf(req.id) ?: return false
+                PnClient.requestWhenReady("user.block", mapOf("user" to uid, "on" to false)) { res ->
+                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
+            is TLRPC.TL_contacts_getBlocked -> {
+                PnClient.requestWhenReady("user.blocked_list") { res ->
+                    val out = TLRPC.TL_contacts_blocked()
+                    if (PnClient.ok(res)) {
+                        res.getAsJsonArray("users")?.forEach {
+                            val u = PnClient.parseUser(it.asJsonObject) ?: return@forEach
+                            PnStore.saveUser(u)
+                            out.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { "#" + u.number }, u.username, ""))
+                            val pb = TLRPC.TL_peerBlocked()
+                            pb.peer_id = TLRPC.TL_peerUser().also { p -> p.user_id = PnBridge.userPeerId(u.id) }
+                            pb.date = (System.currentTimeMillis() / 1000).toInt()
+                            out.blocked.add(pb)
+                        }
+                    }
+                    PnApi.reply(onComplete, ts, out, null)
+                }
+                return true
+            }
+            is TL_account.getAuthorizations -> {
+                PnClient.requestWhenReady("sessions.list") { res ->
+                    val out = TL_account.authorizations()
+                    out.authorization_ttl_days = 365
+                    if (PnClient.ok(res)) {
+                        res.getAsJsonArray("sessions")?.forEach {
+                            val o = it.asJsonObject
+                            val a = TLRPC.TL_authorization()
+                            a.hash = o.get("sid").asLong
+                            a.current = o.get("current")?.asBoolean ?: false
+                            a.official_app = true
+                            val dev = o.get("device")?.asString ?: ""
+                            a.device_model = dev
+                            a.platform = "Android"
+                            a.system_version = ""
+                            a.app_name = "entinyGram"
+                            a.app_version = ""
+                            a.date_created = ((o.get("created")?.asLong ?: 0L) / 1000).toInt()
+                            a.date_active = ((o.get("last_active")?.asLong ?: 0L) / 1000).toInt()
+                            a.ip = ""
+                            a.country = ""
+                            a.region = ""
+                            if (a.current) a.hash = 0
+                            out.authorizations.add(a)
+                        }
+                    }
+                    PnApi.reply(onComplete, ts, out, null)
+                }
+                return true
+            }
+            is TL_account.resetAuthorization -> {
+                PnClient.requestWhenReady("sessions.terminate", mapOf("sid" to req.hash)) { res ->
+                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
+            is TLRPC.TL_auth_resetAuthorizations -> {
+                PnClient.requestWhenReady("sessions.terminate_others") { res ->
+                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
+        }
+        return false
+    }
+}
