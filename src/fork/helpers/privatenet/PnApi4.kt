@@ -399,6 +399,49 @@ object PnApi4 {
                 PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
                 return true
             }
+            is TL_account.getPassword -> {
+                PnClient.requestWhenReady("user.pin_hint", emptyMap<String, Any?>()) { res ->
+                    val hint = if (PnClient.ok(res)) (res.get("hint")?.takeIf { !it.isJsonNull }?.asString ?: "") else ""
+                    PnSrpHook.clear()
+                    PnApi.reply(onComplete, ts, PnSrpHook.passwordObject(true, hint), null)
+                }
+                return true
+            }
+            is TL_account.getPasswordSettings -> {
+                PnApi.reply(onComplete, ts, TL_account.passwordSettings(), null)
+                return true
+            }
+            is TL_account.updatePasswordSettings -> {
+                val ns = req.new_settings
+                val newPw = PnSrpHook.last()
+                if (ns == null || ns.new_algo == null || newPw == null) {
+                    // turning the password off is not offered: the password is the account's login password
+                    PnApi.reply(onComplete, ts, null, PnApi.error("NEW_SETTINGS_INVALID"))
+                    return true
+                }
+                val hint = ns.hint ?: ""
+                val candidates = (PnSrpHook.others(newPw) + newPw).distinct()
+                fun attempt(i: Int) {
+                    if (i >= candidates.size) {
+                        PnSrpHook.clear()
+                        PnApi.reply(onComplete, ts, null, PnApi.error("PASSWORD_HASH_INVALID"))
+                        return
+                    }
+                    PnClient.requestWhenReady("user.change_pin", mapOf("old_pin" to candidates[i], "new_pin" to newPw, "hint" to hint)) { res ->
+                        if (PnClient.ok(res)) {
+                            PnSrpHook.clear()
+                            PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                        } else if (PnClient.errorCode(res) == "wrong_pin") {
+                            attempt(i + 1)
+                        } else {
+                            PnSrpHook.clear()
+                            PnApi.reply(onComplete, ts, null, PnApi.error(if (PnClient.errorCode(res) == "weak_pin") "PASSWORD_HASH_INVALID" else PnApi.tgError(PnClient.errorCode(res))))
+                        }
+                    }
+                }
+                attempt(0)
+                return true
+            }
             is TLRPC.TL_messages_readMentions -> {
                 val peer = PnApi.resolve(req.peer) ?: return false
                 if (peer.type == "channel") PnClient.requestWhenReady("channel.read_mentions", mapOf("channel" to peer.id)) { }

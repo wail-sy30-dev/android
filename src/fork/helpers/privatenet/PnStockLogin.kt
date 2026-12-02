@@ -63,11 +63,28 @@ object PnStockLogin {
                 } else if (sess.loginIsNew) {
                     done(cb, ts, TLRPC.TL_auth_authorizationSignUpRequired(), null)
                 } else {
-                    askPin(false) { pin ->
-                        if (pin == null) done(cb, ts, null, err("PHONE_CODE_EXPIRED"))
-                        else finish(account, sess, pin, cb, ts)
+                    // the stock two-step password screen asks for the account password
+                    sess.request("auth.pin_info", mapOf("number" to sess.loginNumber, "code" to (sess.loginCode ?: ""))) { res: JsonObject ->
+                        if (!PnClient.ok(res)) {
+                            done(cb, ts, null, err("PHONE_CODE_INVALID"))
+                        } else {
+                            sess.loginHint = res.get("hint")?.takeIf { !it.isJsonNull }?.asString ?: ""
+                            PnSrpHook.clear()
+                            done(cb, ts, null, err("SESSION_PASSWORD_NEEDED"))
+                        }
                     }
                 }
+                return true
+            }
+            is org.telegram.tgnet.tl.TL_account.getPassword -> {
+                done(cb, ts, PnSrpHook.passwordObject(true, sess.loginHint), null)
+                return true
+            }
+            is TLRPC.TL_auth_checkPassword -> {
+                val pin = PnSrpHook.last()
+                PnSrpHook.clear()
+                if (pin == null) done(cb, ts, null, err("PASSWORD_HASH_INVALID"))
+                else finish(account, sess, pin, cb, ts, "PASSWORD_HASH_INVALID")
                 return true
             }
             is TLRPC.TL_auth_signUp -> {
@@ -109,16 +126,17 @@ object PnStockLogin {
         }
     }
 
-    private fun finish(account: Int, sess: PnSession, pin: String, cb: RequestDelegate?, ts: RequestDelegateTimestamp?) {
+    private fun finish(account: Int, sess: PnSession, pin: String, cb: RequestDelegate?, ts: RequestDelegateTimestamp?, wrongPinError: String = "PHONE_CODE_EXPIRED") {
         val params = mutableMapOf("number" to sess.loginNumber, "code" to (sess.loginCode ?: ""), "pin" to pin, "device" to ("entinyGram " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL))
         if (sess.loginIsNew && sess.loginName.isNotEmpty()) params["name"] = sess.loginName
         sess.request("auth.sign_in", params) { res: JsonObject ->
-            sess.loginCode = null
+            if (PnClient.ok(res) || PnClient.errorCode(res) !in listOf("wrong_pin", "pin_required")) sess.loginCode = null
             if (!PnClient.ok(res)) {
                 val c = PnClient.errorCode(res)
-                if (c == "wrong_pin" || c == "pin_required") toast(LocaleController.getString(R.string.InuPnWrongPin))
-                else toast(c)
-                done(cb, ts, null, err("PHONE_CODE_EXPIRED"))
+                if (wrongPinError == "PHONE_CODE_EXPIRED" && (c == "wrong_pin" || c == "pin_required")) toast(LocaleController.getString(R.string.InuPnWrongPin))
+                else if (c != "wrong_pin" && c != "pin_required") toast(c)
+                // a wrong password keeps the code usable: the stock password screen shows its own error and lets the user retry
+                done(cb, ts, null, err(if (c == "wrong_pin" || c == "pin_required") wrongPinError else "PHONE_CODE_EXPIRED"))
                 return@request
             }
             val uid = PnClient.parseUser(res.getAsJsonObject("user"))?.id

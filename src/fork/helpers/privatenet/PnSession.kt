@@ -126,6 +126,7 @@ class PnSession(var slot: Int) {
     var loginNumber: String = ""
     var loginIsNew: Boolean = false
     var loginName: String = ""
+    var loginHint: String = ""
 
     // ---- connection ----
 
