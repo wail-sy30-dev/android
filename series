@@ -735,3 +735,5 @@ feature/privatenet-login-entry.patch
 feature/privatenet-virtual-account.patch
 feature/privatenet-hide-rows.patch
 feature/privatenet-greeting.patch
+feature/privatenet-settings-rows.patch
+feature/privatenet-no-forward.patch

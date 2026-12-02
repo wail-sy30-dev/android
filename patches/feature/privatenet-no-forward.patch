@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 11:10:00 +0300
+Subject: privatenet: no Forward / favorites / translate bar / add-contact on the private server
+
+---
+ .../src/main/java/org/telegram/messenger/MessageObject.java | 1 +
+ .../src/main/java/org/telegram/ui/ChatActivity.java         | 6 +++---
+ .../src/main/java/org/telegram/ui/ProfileActivity.java      | 2 +-
+ 3 files changed, 5 insertions(+), 4 deletions(-)
+
+
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/MessageObject.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/MessageObject.java
+@@ -11955,2 +11955,3 @@
+         if (isQuickReply()) return false;
++        if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) return false;
+         if (type == TYPE_GIFT_STARS || type == TYPE_GIFT_THEME_UPDATE || type == TYPE_SUGGEST_BIRTHDAY || type == TYPE_GIFT_OFFER || type == TYPE_SHARING_OFFER || type == TYPE_COMMUNITY_CHANGED) return false;
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -9890,7 +9890,7 @@
+     }
+ 
+     private void createTranslateButton() {
+-        if (translateButton != null || getContext() == null) {
++        if (translateButton != null || getContext() == null || desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
+             return;
+         }
+ 
+@@ -10810,9 +10810,9 @@
+             if (isSavedMessages) {
+                 actionModeViews.add(actionMode.addItemWithWidth(tag_message, R.drawable.menu_tag_edit, dp(48), LocaleController.getString(R.string.AccDescrTagMessage)));
+             }
+-            actionModeViews.add(actionMode.addItemWithWidth(star, R.drawable.msg_fave, dp(48), LocaleController.getString(R.string.AddToFavorites)));
++            if (!desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) actionModeViews.add(actionMode.addItemWithWidth(star, R.drawable.msg_fave, dp(48), LocaleController.getString(R.string.AddToFavorites)));
+             actionModeViews.add(actionMode.addItemWithWidth(copy, R.drawable.msg_copy, dp(48), LocaleController.getString(R.string.Copy)));
+-            if (!isSavedMessages && getDialogId() != UserObject.VERIFY) {
++            if (!isSavedMessages && getDialogId() != UserObject.VERIFY && !desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
+                 actionModeViews.add(actionMode.addItemWithWidth(forward, R.drawable.msg_forward, dp(48), LocaleController.getString(R.string.Forward)));
+             }
+             actionModeViews.add(actionMode.addItemWithWidth(share, R.drawable.msg_shareout, dp(48), LocaleController.getString(R.string.ShareFile)));
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+@@ -11065,7 +11065,7 @@
+                     divider = true;
+                 }
+ 
+-                if (!myProfile && showAddToContacts && user != null && !user.contact && !user.bot && !UserObject.isService(user.id)) {
++                if (!myProfile && !desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) && showAddToContacts && user != null && !user.contact && !user.bot && !UserObject.isService(user.id)) {
+                     addToContactsRow = rowCount++;
+                     divider = true;
+                 }
