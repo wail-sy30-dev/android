@@ -169,7 +169,13 @@ object PnBridge {
         ch.access_hash = 1L
         ch.photo = PnAvatar.channelPhoto(info?.photo ?: 0L) ?: TLRPC.TL_chatPhotoEmpty()
         ch.date = (System.currentTimeMillis() / 1000).toInt()
-        ch.default_banned_rights = TLRPC.TL_chatBannedRights()
+        ch.default_banned_rights = TLRPC.TL_chatBannedRights().also {
+            val b = info?.defaultBanned ?: 0
+            it.send_messages = (b and 1) != 0
+            it.invite_users = (b and 2) != 0
+            it.pin_messages = (b and 4) != 0
+            it.change_info = (b and 8) != 0
+        }
         ch.flags = ch.flags or 262144
         ch.participants_count = if (info != null && info.members > 0) info.members else 1
         when (info?.role) {

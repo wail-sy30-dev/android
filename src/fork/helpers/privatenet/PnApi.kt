@@ -284,6 +284,21 @@ object PnApi {
                     full.participants_count = if (n > 0) n else (PnStore.getChannel(sid)?.members?.takeIf { it > 0 } ?: 1)
                     full.admins_count = admins
                     full.can_view_participants = true
+                    PnStore.getChannel(sid)?.let { ci ->
+                        if (ci.slowSeconds > 0) {
+                            full.slowmode_seconds = ci.slowSeconds
+                            full.flags = full.flags or 131072
+                        }
+                    }
+                    val ds = PnStore.dsettings("channel", sid)
+                    if (ds.ttl > 0) {
+                        full.ttl_period = ds.ttl
+                        full.flags = full.flags or 16777216
+                    }
+                    if (ds.muteUntil > System.currentTimeMillis()) {
+                        full.notify_settings.mute_until = (minOf(ds.muteUntil, Int.MAX_VALUE.toLong() * 1000) / 1000).toInt()
+                        full.notify_settings.flags = full.notify_settings.flags or 4
+                    }
                     val r = TLRPC.TL_messages_chatFull()
                     r.full_chat = full
                     r.chats.add(chat)

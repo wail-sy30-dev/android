@@ -61,7 +61,10 @@ object PnStore {
                      about TEXT,
                      kind TEXT,
                      members INTEGER,
-                     photo INTEGER NOT NULL DEFAULT 0
+                     photo INTEGER NOT NULL DEFAULT 0,
+                     default_banned INTEGER NOT NULL DEFAULT 0,
+                     slow_seconds INTEGER NOT NULL DEFAULT 0,
+                     welcome TEXT NOT NULL DEFAULT ''
                    )"""
             )
             db.execSQL(
@@ -87,6 +90,9 @@ object PnStore {
                 db.execSQL("CREATE TABLE IF NOT EXISTS dsettings (peer_type TEXT NOT NULL, peer_id INTEGER NOT NULL, mute_until INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0, ttl INTEGER NOT NULL DEFAULT 0, unread INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (peer_type, peer_id))")
                 db.execSQL("ALTER TABLE users ADD COLUMN photo INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE channels ADD COLUMN photo INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE channels ADD COLUMN default_banned INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE channels ADD COLUMN slow_seconds INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE channels ADD COLUMN welcome TEXT NOT NULL DEFAULT ''")
             }
             if (oldVersion < 4) {
                 // message ids of DMs and channels overlap on the server: rebuild with a composite key (history is re-fetched)
@@ -141,6 +147,9 @@ object PnStore {
         v.put("kind", if (ch.role == null && old != null && ch.kind == "channel") old.kind else ch.kind)
         v.put("members", if (ch.members > 0) ch.members else (old?.members ?: 0))
         v.put("photo", if (ch.role == null && ch.photo == 0L) (old?.photo ?: 0L) else ch.photo)
+        v.put("default_banned", ch.defaultBanned)
+        v.put("slow_seconds", ch.slowSeconds)
+        v.put("welcome", ch.welcome)
         db.insertWithOnConflict("channels", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
@@ -152,10 +161,10 @@ object PnStore {
     }
 
     fun getChannel(id: Long): PnClient.PnChannel? =
-        db.rawQuery("SELECT id, title, username, role, about, kind, members, photo FROM channels WHERE id = ?", arrayOf(id.toString())).use { c ->
+        db.rawQuery("SELECT id, title, username, role, about, kind, members, photo, default_banned, slow_seconds, welcome FROM channels WHERE id = ?", arrayOf(id.toString())).use { c ->
             if (c.moveToFirst()) PnClient.PnChannel(
                 c.getLong(0), c.getString(1), c.getString(2), c.getString(3),
-                c.getString(4) ?: "", c.getString(5) ?: "channel", c.getInt(6), c.getLong(7),
+                c.getString(4) ?: "", c.getString(5) ?: "channel", c.getInt(6), c.getLong(7), c.getInt(8), c.getInt(9), c.getString(10) ?: "",
             ) else null
         }
 
