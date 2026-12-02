@@ -222,6 +222,33 @@ object PnAvatar {
                 return true
             }
             is TLRPC.TL_upload_getFile -> {
+                val pl = req.location as? TLRPC.TL_inputPhotoFileLocation
+                if (pl != null) {
+                    // full-size view from a photo list: the photo id is the avatar version
+                    val serveBytes = { data: ByteArray ->
+                        val from = req.offset.toInt().coerceAtMost(data.size)
+                        val to = (from + req.limit).coerceAtMost(data.size)
+                        val r = TLRPC.TL_upload_file()
+                        r.type = TLRPC.TL_storage_fileJpeg()
+                        r.mtime = 0
+                        val nb = NativeByteBuffer(to - from)
+                        nb.writeBytes(data, from, to - from)
+                        nb.position(0)
+                        r.bytes = nb
+                        PnApi.reply(onComplete, ts, r, null)
+                    }
+                    val cached = ApplicationLoader.applicationContext.cacheDir.listFiles { f -> f.name.startsWith("pn_avatar_") && f.name.endsWith("_" + pl.id + ".jpg") }?.firstOrNull()
+                    if (cached != null) {
+                        serveBytes(cached.readBytes())
+                    } else {
+                        PnClient.requestWhenReady("avatar.get", mapOf("ver" to pl.id)) { res ->
+                            val b64 = if (PnClient.ok(res)) res.get("data")?.asString ?: "" else ""
+                            if (b64.isEmpty()) PnApi.reply(onComplete, ts, null, PnApi.error("LOCATION_INVALID"))
+                            else serveBytes(Base64.decode(b64, Base64.NO_WRAP))
+                        }
+                    }
+                    return true
+                }
                 val l = req.location as? TLRPC.TL_inputPeerPhotoFileLocation ?: return false
                 val kind: String
                 val id: Long
