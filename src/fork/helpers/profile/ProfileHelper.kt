@@ -554,7 +554,10 @@ object ProfileHelper {
 
     @JvmStatic
     fun formatId(userId: Long, chat: TLRPC.Chat?): String {
-        pnNumberFor(userId)?.let { if (it.isNotEmpty()) return it }
+        if (pnActive()) {
+            if (userId != 0L) return "Id" + (userId - desu.inugram.helpers.privatenet.PnVirtualAccount.ID_BASE)
+            if (chat != null) return "Id" + (chat.id - desu.inugram.helpers.privatenet.PnBridge.CHANNEL_ID_BASE)
+        }
         val isBotApi = InuConfig.PROFILE_ID_MODE.value == InuConfig.ProfileIdModeItem.BOT_API_ID
         if (userId != 0L) {
             return userId.toString()
@@ -572,7 +575,7 @@ object ProfileHelper {
     @JvmStatic
     fun getIdSubtitle(user: TLRPC.User?, chat: TLRPC.Chat?): String {
         val base = LocaleController.getString(R.string.InuProfileId)
-        if (pnActive()) return if (LocaleController.isRTL) "رقم الحساب" else "Account number"
+        if (pnActive()) return if (LocaleController.isRTL) "المعرّف" else "ID"
         val dc = getDc(user, chat)
         return if (dc != 0) "$base • DC: $dc" else base
     }
