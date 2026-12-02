@@ -249,7 +249,7 @@ object PnApi {
             is TLRPC.TL_channels_createChannel -> {
                 val title = req.title ?: ""
                 val group = req.megagroup
-                val temp = "pn" + java.lang.Long.toHexString(System.nanoTime()).takeLast(8)
+                val temp = "c" + java.lang.Long.toString(java.util.concurrent.ThreadLocalRandom.current().nextLong(36L * 36 * 36 * 36 * 36), 36).padStart(5, '0')
                 val params = mapOf("title" to title, "username" to temp, "about" to (req.about ?: ""), "kind" to if (group) "group" else "channel")
                 PnClient.requestWhenReady("channel.create", params) { res ->
                     if (PnClient.ok(res)) {

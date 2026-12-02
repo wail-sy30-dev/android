@@ -534,6 +534,11 @@ object ProfileHelper {
         false
     }
 
+    private fun pnCreated(userId: Long): Long {
+        if (pnNumberFor(userId) == null) return 0
+        return try { desu.inugram.helpers.privatenet.PnCtx.cur.me?.created ?: 0 } catch (_: Throwable) { 0 }
+    }
+
     private fun pnNumberFor(userId: Long): String? {
         if (userId == 0L || !pnActive()) return null
         val me = try { desu.inugram.helpers.privatenet.PnCtx.cur.me } catch (_: Throwable) { null }
@@ -697,7 +702,7 @@ object ProfileHelper {
     @JvmStatic
     fun shouldShowRegDateRow(userId: Long, chat: TLRPC.Chat?): Boolean {
         if (!InuConfig.SHOW_PROFILE_REG_DATE.value) return false
-        if (pnActive() && userId != 0L) return false
+        if (pnActive() && userId != 0L) return pnCreated(userId) > 0
         if (userId != 0L) return true
         return chat != null && chat.date != 0
     }
@@ -765,6 +770,7 @@ object ProfileHelper {
     @JvmStatic
     fun getRegDateValue(userId: Long, chat: TLRPC.Chat?): String {
         if (userId != 0L) {
+            if (pnActive()) { val c = pnCreated(userId); return if (c > 0) formatShortDate(c) else "" }
             return getRegDate(userId) ?: ""
         }
         if (chat != null && chat.date != 0) {

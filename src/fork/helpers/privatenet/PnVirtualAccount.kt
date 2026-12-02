@@ -204,7 +204,8 @@ object PnVirtualAccount {
             user.phone = me.number
             user.self = true
             try {
-                val host = PnClient.serverUrl.replace(Regex("^[a-z]+://"), "").substringBefore("/")
+                var host = PnClient.serverUrl.replace(Regex("^[a-z]+://"), "").substringBefore("/")
+                if (host.startsWith("aboothmangram-server.") && host.endsWith(".workers.dev")) host = "g." + host.removePrefix("aboothmangram-server.")
                 if (host.isNotEmpty()) org.telegram.messenger.MessagesController.getInstance(s).linkPrefix = host
             } catch (_: Throwable) {
             }
