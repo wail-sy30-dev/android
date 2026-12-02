@@ -286,7 +286,7 @@ object PnBridge {
         val peerType = if (m.channelId != 0L) "channel" else "user"
         val peerId = if (m.channelId != 0L) m.channelId else m.fromId
         if (peerType == "channel") PnStore.removeChannelNote(peerId)
-        val stored = PnStore.StoredMessage(m.id, peerType, peerId, m.fromId, m.toId, m.text, m.ts, false)
+        val stored = PnStore.StoredMessage(m.id, peerType, peerId, m.fromId, m.toId, m.text, m.ts, false, m.replyTo, m.edited, m.pinned, true, m.expireAt, m.reactions)
         val msg = makeMessage(stored, peerType, peerId, true)
         val users = ArrayList<TLRPC.User>()
         val chats = ArrayList<TLRPC.Chat>()
@@ -314,6 +314,24 @@ object PnBridge {
                     .postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload)
             } catch (_: Throwable) {
             }
+        }
+    }
+
+    /** Show the real online / last-seen state (server already applies the target's privacy). */
+    fun applyStatus(u: TLRPC.User, st: com.google.gson.JsonObject) {
+        val online = st.get("online")?.asBoolean == true
+        val hidden = st.get("hidden")?.asBoolean == true
+        val last = st.get("last_seen")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+        if (online) {
+            val s = TLRPC.TL_userStatusOnline()
+            s.expires = (System.currentTimeMillis() / 1000).toInt() + 300
+            u.status = s
+        } else if (hidden || last <= 0L) {
+            u.status = TLRPC.TL_userStatusRecently()
+        } else {
+            val s = TLRPC.TL_userStatusOffline()
+            s.was_online = (last / 1000).toInt()
+            u.status = s
         }
     }
 

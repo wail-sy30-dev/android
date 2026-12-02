@@ -249,6 +249,8 @@ object PnApi {
                     full.about = about
                     full.notify_settings = TLRPC.TL_peerNotifySettings()
                     full.settings = TLRPC.TL_peerSettings()
+                    full.can_pin_message = true
+                    full.flags = full.flags or 128
                     val r = TLRPC.TL_users_userFull()
                     r.full_user = full
                     r.users.add(user)
@@ -258,7 +260,14 @@ object PnApi {
                             if (full.blocked) full.flags = full.flags or 1
                             if (br.get("blocked_me")?.asBoolean == true) PnBridge.showBlockedNote(sid) else PnStore.removeNote(sid)
                         }
-                        reply(onComplete, ts, r, null)
+                        PnClient.requestWhenReady("user.status", mapOf("ids" to listOf(sid))) { sr ->
+                            try {
+                                val st = if (PnClient.ok(sr)) sr.getAsJsonObject("status")?.getAsJsonObject(sid.toString()) else null
+                                if (st != null) PnBridge.applyStatus(user, st)
+                            } catch (_: Throwable) {
+                            }
+                            reply(onComplete, ts, r, null)
+                        }
                     }
                 }
                 return true
