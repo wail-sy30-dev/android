@@ -674,7 +674,7 @@ object PnApi {
             "admin" -> TLRPC.TL_channelParticipantAdmin().also { it.admin_rights = PnBridge.fullRights() }
             else -> TLRPC.TL_channelParticipant()
         }
-        p.user_id = uid
+        // do NOT set p.user_id: the stock admin/member lists drop any participant whose legacy user_id equals the signed-in user
         p.peer = TLRPC.TL_peerUser().also { it.user_id = uid }
         p.date = (System.currentTimeMillis() / 1000).toInt()
         return p
@@ -701,13 +701,33 @@ object PnApi {
 
     private fun history(peer: Peer, req: TLRPC.TL_messages_getHistory, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {
         val limit = req.limit.coerceIn(1, 100)
-        val respond = {
-            if (req.add_offset < 0) {
-                reply(onComplete, ts, build(peer, emptyList()), null)
-            } else {
-                val before = if (req.offset_id > 0) req.offset_id.toLong() else 0L
-                val rows = PnStore.history(peer.type, peer.id, limit, before).reversed()
-                reply(onComplete, ts, build(peer, rows), null)
+        val offsetId = if (req.offset_id > 0) req.offset_id.toLong() else 0L
+        val addOffset = req.add_offset
+        // Same rule as Telegram: newest-first list, start at the first message older than offset_id, then shift by add_offset.
+        fun slice(): Pair<List<PnStore.StoredMessage>, Boolean> {
+            val desc = PnStore.history(peer.type, peer.id, 3000).reversed()
+            val p = if (offsetId > 0) desc.indexOfFirst { it.id < offsetId }.let { if (it < 0) desc.size else it } else 0
+            val start = (p + addOffset).coerceAtLeast(0)
+            val sub = desc.drop(start).take(limit)
+            return sub to (start + limit > desc.size)
+        }
+        var exhausted = false
+        fun finish() {
+            reply(onComplete, ts, build(peer, slice().first), null)
+        }
+        fun more() {
+            val (sub, needMore) = slice()
+            if (!needMore || exhausted || !PnClient.isReady) {
+                reply(onComplete, ts, build(peer, sub), null)
+                return
+            }
+            val oldest = PnStore.history(peer.type, peer.id, 3000).filter { it.id < PnStore.SVC_BASE }.minOfOrNull { it.id } ?: 0L
+            val params = if (peer.type == "channel") mapOf("channel" to peer.id, "limit" to 100, "before_id" to oldest) else mapOf("peer" to peer.id, "limit" to 100, "before_id" to oldest)
+            PnClient.requestWhenReady(if (peer.type == "channel") "channel.history" else "msg.history", params) { res ->
+                var n = 0
+                if (PnClient.ok(res)) res.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)); n++ }
+                if (n == 0) exhausted = true
+                more()
             }
         }
         val merge = { res: JsonObject ->
@@ -720,11 +740,11 @@ object PnApi {
                 }
                 PnStore.reconcile(peer.type, peer.id, ids, 100)
             }
-            respond()
+            more()
         }
         if (!PnClient.isReady) {
             PnClient.connect()
-            respond()
+            finish()
         } else if (peer.type == "channel") {
             PnClient.requestWhenReady("channel.history", mapOf("channel" to peer.id, "limit" to 100), merge)
         } else {
@@ -784,6 +804,13 @@ object PnApi {
                 r.pts = MessagesStorage.getInstance(slot).lastPtsValue + 1
                 r.pts_count = 1
                 r.date = (msg.ts / 1000).toInt()
+                try {
+                    val tmp = TLRPC.TL_message()
+                    tmp.message = msg.text
+                    PnBridge.addEntities(tmp)
+                    if (tmp.entities.isNotEmpty()) { r.entities.addAll(tmp.entities); r.flags = r.flags or 128 }
+                } catch (_: Throwable) {
+                }
                 reply(onComplete, ts, r, null)
             } else {
                 if (peer.type == "user" && PnClient.errorCode(res) == "blocked") PnBridge.showBlockedNote(peer.id)

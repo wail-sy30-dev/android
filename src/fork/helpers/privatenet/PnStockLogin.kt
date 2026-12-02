@@ -93,7 +93,7 @@ object PnStockLogin {
             }
             if (!PnClient.ok(res)) {
                 val c = PnClient.errorCode(res)
-                done(cb, ts, null, err(if (c == "bad_number" || c == "invalid_number") "PHONE_NUMBER_INVALID" else "PHONE_NUMBER_FLOOD"))
+                done(cb, ts, null, err(if (c == "bad_number" || c == "invalid_number") "PHONE_NUMBER_INVALID" else "PN_" + c.uppercase()))
                 return@requestWhenReady
             }
             val code = res.get("code").asString

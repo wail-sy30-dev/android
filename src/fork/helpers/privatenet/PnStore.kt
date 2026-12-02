@@ -163,7 +163,7 @@ object PnStore {
         v.put("default_banned", ch.defaultBanned)
         v.put("slow_seconds", ch.slowSeconds)
         v.put("welcome", ch.welcome)
-        v.put("verified", if (ch.verified) 1 else 0)
+        v.put("verified", if (ch.verified || channelVerified(ch.id)) 1 else 0)
         db.insertWithOnConflict("channels", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 

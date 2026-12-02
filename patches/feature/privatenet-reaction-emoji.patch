@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 14:55:00 +0300
+Subject: privatenet: draw plain emoji in the reaction bubble when no Telegram reaction art exists
+
+---
+ TMessagesProj/src/main/java/org/telegram/ui/Components/Reactions/ReactionsLayoutInBubble.java | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/Reactions/ReactionsLayoutInBubble.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/Reactions/ReactionsLayoutInBubble.java
+@@ -951,6 +951,12 @@
+                         //imageReceiver.setImage(ImageLocation.getForDocument(r.static_icon), "40_40", svgThumb, "webp", r, 1);
+                         SvgHelper.SvgDrawable svgThumb = DocumentObject.getSvgThumb(r.static_icon, Theme.key_windowBackgroundGray, 1.0f);
+                         imageReceiver.setImage(ImageLocation.getForDocument(r.center_icon), "40_40_lastreactframe", svgThumb, "webp", r, 1);
++                    } else {
++                        // privatenet: no Telegram reaction art for our own server, draw the plain emoji
++                        android.graphics.drawable.Drawable pnEmoji = org.telegram.messenger.Emoji.getEmojiDrawable(visibleReaction.emojicon);
++                        if (pnEmoji != null) {
++                            imageReceiver.setImageBitmap(pnEmoji);
++                        }
+                     }
+                 } else if (visibleReaction.documentId != 0) {
+                     animatedEmojiDrawable = new AnimatedEmojiDrawable(getCacheType(), currentAccount, visibleReaction.documentId);

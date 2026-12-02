@@ -71,6 +71,15 @@ object PnVirtualAccount {
         pending[account] = PnSession(-1)
     }
 
+    @Synchronized
+    fun dropStale(account: Int) {
+        load()
+        if (sessions.remove(account) != null) {
+            saveSlots()
+            diag("login: dropped stale session of slot $account")
+        }
+    }
+
     @JvmStatic
     @Synchronized
     fun endPending(account: Int) {
@@ -123,7 +132,10 @@ object PnVirtualAccount {
     @JvmStatic
     fun handleRequest(account: Int, req: org.telegram.tgnet.TLObject?, onComplete: RequestDelegate?, onCompleteTs: RequestDelegateTimestamp?) {
         var ps = pendingFor(account)
-        if (ps == null && req is org.telegram.tgnet.TLRPC.TL_auth_sendCode && !sessions.containsKey(account)) {
+        if (ps == null && req is org.telegram.tgnet.TLRPC.TL_auth_sendCode) {
+            // The stock UI only asks for a code on a slot that has no signed-in account. A session still registered
+            // for that slot is a leftover (for example from a deleted account): drop it so a fresh login can start.
+            dropStale(account)
             beginPending(account)
             ps = pendingFor(account)
         }
@@ -165,7 +177,7 @@ object PnVirtualAccount {
         if (req is org.telegram.tgnet.TLRPC.TL_auth_sendCode || req is org.telegram.tgnet.TLRPC.TL_auth_resendCode || req is org.telegram.tgnet.TLRPC.TL_auth_signIn) {
             val err = TLRPC.TL_error()
             err.code = 400
-            err.text = "PHONE_NUMBER_FLOOD"
+            err.text = "PN_LOGIN_UNAVAILABLE"
             AndroidUtilities.runOnUIThread {
                 onComplete?.run(null, err)
                 onCompleteTs?.run(null, err, 0L)
