@@ -224,7 +224,8 @@ object PnBridge {
         ch.photo = PnAvatar.channelPhoto(info?.photo ?: 0L) ?: TLRPC.TL_chatPhotoEmpty()
         ch.date = (System.currentTimeMillis() / 1000).toInt()
         ch.default_banned_rights = TLRPC.TL_chatBannedRights().also {
-            val b = info?.defaultBanned ?: 0
+            // a broadcast channel bans everything for plain members (stock: otherwise a subscriber is offered pin/edit)
+            val b = if (group) (info?.defaultBanned ?: 0) else 15
             it.send_messages = (b and 1) != 0
             it.invite_users = (b and 2) != 0
             it.pin_messages = (b and 4) != 0

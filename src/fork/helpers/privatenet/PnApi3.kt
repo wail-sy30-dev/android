@@ -123,21 +123,30 @@ object PnApi3 {
             is TLRPC.TL_messages_getExportedChatInvites -> {
                 val peer = PnApi.resolve(req.peer) ?: return false
                 if (peer.type != "channel") return false
-                PnClient.requestWhenReady("channel.invite_list", mapOf("channel" to peer.id)) { res ->
-                    val out = TLRPC.TL_messages_exportedChatInvites()
-                    if (PnClient.ok(res)) {
-                        res.getAsJsonArray("invites")?.forEach {
-                            val o = it.asJsonObject
-                            val revoked = (o.get("revoked")?.asInt ?: 0) == 1
-                            if (revoked == req.revoked) {
-                                out.invites.add(inviteOf(o.get("code").asString, o.get("uses")?.asInt ?: 0, revoked, o.get("created")?.asLong ?: 0L))
+                val listInvites = {
+                    PnClient.requestWhenReady("channel.invite_list", mapOf("channel" to peer.id)) { res ->
+                        val out = TLRPC.TL_messages_exportedChatInvites()
+                        if (PnClient.ok(res)) {
+                            res.getAsJsonArray("invites")?.forEach {
+                                val o = it.asJsonObject
+                                val revoked = (o.get("revoked")?.asInt ?: 0) == 1
+                                if (revoked == req.revoked) {
+                                    out.invites.add(inviteOf(o.get("code").asString, o.get("uses")?.asInt ?: 0, revoked, o.get("created")?.asLong ?: 0L))
+                                }
                             }
                         }
+                        out.count = out.invites.size
+                        PnClient.me?.let { out.users.add(PnBridge.makeUser(it.id, it.name, it.username, it.number)) }
+                        if (!PnClient.ok(res) || (!req.revoked && out.invites.isEmpty())) {
+                            // stock reads invites.get(0): never answer a non-revoked list with nothing
+                            PnApi.reply(onComplete, ts, null, PnApi.error("CHAT_ADMIN_REQUIRED"))
+                        } else {
+                            PnApi.reply(onComplete, ts, out, null)
+                        }
                     }
-                    out.count = out.invites.size
-                    PnClient.me?.let { out.users.add(PnBridge.makeUser(it.id, it.name, it.username, it.number)) }
-                    PnApi.reply(onComplete, ts, out, null)
                 }
+                if (req.revoked) listInvites()
+                else PnClient.requestWhenReady("channel.invite_ensure", mapOf("channel" to peer.id)) { _ -> listInvites() }
                 return true
             }
             is TLRPC.TL_messages_editExportedChatInvite -> {

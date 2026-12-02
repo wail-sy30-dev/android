@@ -312,7 +312,10 @@ object PnApi {
                     full.notify_settings = TLRPC.TL_peerNotifySettings()
                     full.participants_count = if (n > 0) n else (PnStore.getChannel(sid)?.members?.takeIf { it > 0 } ?: 1)
                     full.admins_count = admins
-                    full.can_view_participants = true
+                    val myRole = PnStore.getChannel(sid)?.role
+                    val privileged = myRole == "owner" || myRole == "admin"
+                    full.can_view_participants = privileged || PnStore.getChannel(sid)?.kind == "group"
+                    full.can_set_username = myRole == "owner"
                     PnStore.getChannel(sid)?.let { ci ->
                         if (ci.slowSeconds > 0) {
                             full.slowmode_seconds = ci.slowSeconds
@@ -572,6 +575,10 @@ object PnApi {
                 val none = filter is TLRPC.TL_channelParticipantsBots
                 val type = if (banned) "channel.bans" else "channel.members"
                 PnClient.requestWhenReady(type, mapOf("channel" to sid)) { res ->
+                    if (!PnClient.ok(res) && PnClient.errorCode(res) == "not_channel_admin") {
+                        reply(onComplete, ts, null, error("CHAT_ADMIN_REQUIRED"))
+                        return@requestWhenReady
+                    }
                     val r = TLRPC.TL_channels_channelParticipants()
                     r.chats.add(PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid)))
                     if (PnClient.ok(res) && !none) {
