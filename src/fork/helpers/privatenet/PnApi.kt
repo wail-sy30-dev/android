@@ -688,7 +688,7 @@ object PnApi {
         return u
     }
 
-    private fun participant(userId: Long, role: String): TLRPC.ChannelParticipant {
+    internal fun participant(userId: Long, role: String): TLRPC.ChannelParticipant {
         val uid = PnVirtualAccount.ID_BASE + userId
         val p: TLRPC.ChannelParticipant = when (role) {
             "owner" -> TLRPC.TL_channelParticipantCreator().also { it.admin_rights = PnBridge.fullRights() }

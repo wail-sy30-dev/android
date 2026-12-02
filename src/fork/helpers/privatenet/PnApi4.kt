@@ -226,6 +226,66 @@ object PnApi4 {
                 }
                 return true
             }
+            is TLRPC.TL_channels_getAdminLog -> {
+                val sid = PnApi.channelServerId(req.channel) ?: return false
+                val params = mutableMapOf<String, Any?>("channel" to sid, "limit" to (if (req.limit > 0) req.limit else 50))
+                if (req.max_id > 0) params["max_id"] = req.max_id
+                if (!req.q.isNullOrEmpty()) params["q"] = req.q
+                val adm = req.admins.mapNotNull { (it as? TLRPC.TL_inputUser)?.let { u -> u.user_id - PnVirtualAccount.ID_BASE } }
+                if (adm.isNotEmpty()) params["admins"] = adm
+                PnClient.requestWhenReady("channel.admin_log", params) { res ->
+                    if (PnClient.ok(res)) {
+                        val out = TLRPC.TL_channels_adminLogResults()
+                        out.chats.add(PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid)))
+                        val seen = HashSet<Long>()
+                        fun addUser(uid: Long) {
+                            if (uid > 0 && seen.add(uid)) out.users.add(PnBridge.makeUser(uid, PnStore.userTitle(uid), PnStore.userUsername(uid), ""))
+                        }
+                        res.getAsJsonArray("events")?.forEach {
+                            val o = it.asJsonObject
+                            val actor = o.get("user").asLong
+                            val target = o.get("target")?.asLong ?: 0L
+                            val extra = o.get("extra")?.asString ?: ""
+                            val kind = o.get("action").asString
+                            val action: TLRPC.ChannelAdminLogEventAction? = when (kind) {
+                                "promote", "demote" -> TLRPC.TL_channelAdminLogEventActionParticipantToggleAdmin().also { a ->
+                                    a.prev_participant = PnApi.participant(target, if (kind == "promote") "member" else "admin")
+                                    a.new_participant = PnApi.participant(target, if (kind == "promote") "admin" else "member")
+                                }
+                                "ban", "kick", "unban" -> TLRPC.TL_channelAdminLogEventActionParticipantToggleBan().also { a ->
+                                    val banned = TLRPC.TL_channelParticipantBanned().also { b ->
+                                        b.peer = TLRPC.TL_peerUser().also { x -> x.user_id = PnBridge.userPeerId(target) }
+                                        b.date = (o.get("ts").asLong / 1000).toInt()
+                                        b.banned_rights = TLRPC.TL_chatBannedRights().also { r -> r.view_messages = true }
+                                    }
+                                    val plain = PnApi.participant(target, "member")
+                                    a.prev_participant = if (kind == "unban") banned else plain
+                                    a.new_participant = if (kind == "unban") plain else banned
+                                }
+                                "edit" -> TLRPC.TL_channelAdminLogEventActionChangeTitle().also { a ->
+                                    a.prev_value = ""
+                                    a.new_value = extra
+                                }
+                                else -> null
+                            }
+                            if (action != null) {
+                                val ev = TLRPC.TL_channelAdminLogEvent()
+                                ev.id = o.get("id").asLong
+                                ev.date = (o.get("ts").asLong / 1000).toInt()
+                                ev.user_id = PnBridge.userPeerId(actor)
+                                ev.action = action
+                                addUser(actor)
+                                addUser(target)
+                                out.events.add(ev)
+                            }
+                        }
+                        PnApi.reply(onComplete, ts, out, null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
             is TLRPC.TL_messages_readMentions -> {
                 val peer = PnApi.resolve(req.peer) ?: return false
                 if (peer.type == "channel") PnClient.requestWhenReady("channel.read_mentions", mapOf("channel" to peer.id)) { }
