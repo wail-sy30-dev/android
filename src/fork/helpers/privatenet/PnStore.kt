@@ -14,7 +14,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_VERSION = 9
+    private const val DB_VERSION = 10
 
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
@@ -67,7 +67,8 @@ object PnStore {
                      default_banned INTEGER NOT NULL DEFAULT 0,
                      slow_seconds INTEGER NOT NULL DEFAULT 0,
                      welcome TEXT NOT NULL DEFAULT '',
-                     verified INTEGER NOT NULL DEFAULT 0
+                     verified INTEGER NOT NULL DEFAULT 0,
+                     cflags INTEGER NOT NULL DEFAULT 0
                    )"""
             )
             db.execSQL(
@@ -104,6 +105,9 @@ object PnStore {
             }
             if (oldVersion < 7) {
                 try { db.execSQL("ALTER TABLE channels ADD COLUMN verified INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
+            }
+            if (oldVersion < 10) {
+                try { db.execSQL("ALTER TABLE channels ADD COLUMN cflags INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
             }
             if (oldVersion < 9) {
                 try { db.execSQL("ALTER TABLE dsettings ADD COLUMN unread_mark INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
@@ -175,6 +179,7 @@ object PnStore {
         v.put("default_banned", ch.defaultBanned)
         v.put("slow_seconds", ch.slowSeconds)
         v.put("welcome", ch.welcome)
+        v.put("cflags", ch.cflags)
         v.put("verified", if (ch.verified || channelVerified(ch.id)) 1 else 0)
         db.insertWithOnConflict("channels", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -187,10 +192,10 @@ object PnStore {
     }
 
     fun getChannel(id: Long): PnClient.PnChannel? =
-        db.rawQuery("SELECT id, title, username, role, about, kind, members, photo, default_banned, slow_seconds, welcome FROM channels WHERE id = ?", arrayOf(id.toString())).use { c ->
+        db.rawQuery("SELECT id, title, username, role, about, kind, members, photo, default_banned, slow_seconds, welcome, cflags FROM channels WHERE id = ?", arrayOf(id.toString())).use { c ->
             if (c.moveToFirst()) PnClient.PnChannel(
                 c.getLong(0), c.getString(1), c.getString(2), c.getString(3),
-                c.getString(4) ?: "", c.getString(5) ?: "channel", c.getInt(6), c.getLong(7), c.getInt(8), c.getInt(9), c.getString(10) ?: "",
+                c.getString(4) ?: "", c.getString(5) ?: "channel", c.getInt(6), c.getLong(7), c.getInt(8), c.getInt(9), c.getString(10) ?: "", false, c.getInt(11),
             ) else null
         }
 

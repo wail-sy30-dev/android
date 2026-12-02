@@ -301,6 +301,10 @@ object PnBridge {
             it.change_info = (b and 8) != 0
         }
         ch.flags = ch.flags or 262144
+        val cf = info?.cflags ?: 0
+        ch.signatures = (cf and 1) != 0
+        ch.noforwards = (cf and 2) != 0
+        ch.join_to_send = (cf and 8) != 0
         ch.participants_count = if (info != null && info.members > 0) info.members else 1
         when (info?.role) {
             "owner" -> {

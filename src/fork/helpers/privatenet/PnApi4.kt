@@ -295,6 +295,51 @@ object PnApi4 {
                 }
                 return true
             }
+            is TLRPC.TL_channels_toggleSignatures -> {
+                val sid = PnApi.channelServerId(req.channel) ?: return false
+                PnClient.requestWhenReady("channel.settings", mapOf("channel" to sid, "signatures" to req.signatures_enabled)) { res ->
+                    if (PnClient.ok(res)) {
+                        res.getAsJsonObject("channel")?.let { PnStore.saveChannel(PnClient.parseChannel(it).copy(role = PnStore.getChannel(sid)?.role)) }
+                        PnBridge.onChannelChanged(sid)
+                        PnApi.reply(onComplete, ts, PnApi.emptyUpdates(), null)
+                    } else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
+            is TLRPC.TL_channels_togglePreHistoryHidden -> {
+                val sid = PnApi.channelServerId(req.channel) ?: return false
+                PnClient.requestWhenReady("channel.settings", mapOf("channel" to sid, "prehidden" to req.enabled)) { res ->
+                    if (PnClient.ok(res)) {
+                        res.getAsJsonObject("channel")?.let { PnStore.saveChannel(PnClient.parseChannel(it).copy(role = PnStore.getChannel(sid)?.role)) }
+                        PnBridge.onChannelChanged(sid)
+                        PnApi.reply(onComplete, ts, PnApi.emptyUpdates(), null)
+                    } else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
+            is TLRPC.TL_channels_toggleJoinToSend -> {
+                val sid = PnApi.channelServerId(req.channel) ?: return false
+                PnClient.requestWhenReady("channel.settings", mapOf("channel" to sid, "join_to_send" to req.enabled)) { res ->
+                    if (PnClient.ok(res)) {
+                        res.getAsJsonObject("channel")?.let { PnStore.saveChannel(PnClient.parseChannel(it).copy(role = PnStore.getChannel(sid)?.role)) }
+                        PnBridge.onChannelChanged(sid)
+                        PnApi.reply(onComplete, ts, PnApi.emptyUpdates(), null)
+                    } else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
+            is TLRPC.TL_messages_toggleNoForwards -> {
+                val peer = PnApi.resolve(req.peer) ?: return false
+                if (peer.type != "channel") return false
+                PnClient.requestWhenReady("channel.settings", mapOf("channel" to peer.id, "noforwards" to req.enabled)) { res ->
+                    if (PnClient.ok(res)) {
+                        res.getAsJsonObject("channel")?.let { PnStore.saveChannel(PnClient.parseChannel(it).copy(role = PnStore.getChannel(peer.id)?.role)) }
+                        PnBridge.onChannelChanged(peer.id)
+                        PnApi.reply(onComplete, ts, PnApi.emptyUpdates(), null)
+                    } else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
             is TLRPC.TL_messages_readMentions -> {
                 val peer = PnApi.resolve(req.peer) ?: return false
                 if (peer.type == "channel") PnClient.requestWhenReady("channel.read_mentions", mapOf("channel" to peer.id)) { }
