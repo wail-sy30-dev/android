@@ -7,6 +7,7 @@ import org.telegram.tgnet.RequestDelegateTimestamp
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.Vector
+import org.telegram.tgnet.tl.TL_account
 import org.telegram.tgnet.tl.TL_update
 
 /**
@@ -372,6 +373,29 @@ object PnApi4 {
                 return true
             }
             is TLRPC.TL_messages_reportSpam, is TLRPC.TL_messages_hidePeerSettingsBar -> {
+                PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                return true
+            }
+            is TL_account.getWebAuthorizations -> {
+                PnApi.reply(onComplete, ts, TL_account.webAuthorizations(), null)
+                return true
+            }
+            is TL_account.getContentSettings -> {
+                val out = TL_account.contentSettings()
+                out.sensitive_enabled = false
+                out.sensitive_can_change = false
+                PnApi.reply(onComplete, ts, out, null)
+                return true
+            }
+            is TL_account.getGlobalPrivacySettings -> {
+                PnApi.reply(onComplete, ts, TLRPC.TL_globalPrivacySettings(), null)
+                return true
+            }
+            is TL_account.setGlobalPrivacySettings -> {
+                PnApi.reply(onComplete, ts, req.settings ?: TLRPC.TL_globalPrivacySettings(), null)
+                return true
+            }
+            is TL_account.setAuthorizationTTL, is TL_account.changeAuthorizationSettings -> {
                 PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
                 return true
             }
