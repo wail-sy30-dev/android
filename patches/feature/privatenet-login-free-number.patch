@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 11:50:00 +0300
+Subject: privatenet: no country matching or number formatting when the server box is ticked
+
+---
+ 1 file changed, 9 insertions(+)
+
+
+--- a/TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java
+@@ -2081,6 +2081,14 @@
+                     ignoreOnTextChange = true;
+                     String text = PhoneFormat.stripExceptNumbers(codeField.getText().toString());
+                     codeField.setText(text);
++                    if (abuOthmanServer && text.length() != 0) {
++                        setCountryButtonText(getString(R.string.InuPnAbuOthmanServer));
++                        phoneField.setHintText(null);
++                        countryState = COUNTRY_STATE_NOT_SET_OR_VALID;
++                        codeField.setSelection(codeField.getText().length());
++                        ignoreOnTextChange = false;
++                        return;
++                    }
+                     if (text.length() == 0) {
+                         setCountryButtonText(null);
+                         phoneField.setHintText(null);
+@@ -2430,6 +2438,7 @@
+                 aboOthmanServerBox.setOnClickListener(v -> {
+                     abuOthmanServer = !abuOthmanServer;
+                     ((CheckBoxCell) v).setChecked(abuOthmanServer, true);
++                    codeField.setText(codeField.getText().toString());
+                 });
+             }
+ 
