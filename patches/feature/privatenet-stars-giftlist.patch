@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 23:10:00 +0300
+Subject: privatenet: show the gift store on our accounts (stargifts_blocked defaults to true)
+
+---
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftSheet.java b/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftSheet.java
+index 0000000..0000000 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftSheet.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Gifts/GiftSheet.java
+@@ -1202,7 +1202,7 @@
+                 }
+             }
+         }
+-        if (!MessagesController.getInstance(currentAccount).stargiftsBlocked && (!gifts.isEmpty() || userSettings != null && !userSettings.disallow_unique_stargifts && myGifts != null && !myGifts.gifts.isEmpty())) {
++        if ((!MessagesController.getInstance(currentAccount).stargiftsBlocked || desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) && (!gifts.isEmpty() || userSettings != null && !userSettings.disallow_unique_stargifts && myGifts != null && !myGifts.gifts.isEmpty())) {
+             if (!pushedTopView) {
+                 items.add(UItem.asCustom(topView));
+             } else {

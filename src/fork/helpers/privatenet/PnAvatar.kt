@@ -86,10 +86,20 @@ object PnAvatar {
         return os.toByteArray()
     }
 
+    private fun diag(text: String) {
+        org.telegram.messenger.AndroidUtilities.runOnUIThread {
+            try {
+                android.widget.Toast.makeText(ApplicationLoader.applicationContext, text, android.widget.Toast.LENGTH_LONG).show()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     private fun upload(inputFile: TLRPC.InputFile?, channelId: Long?, onDone: (Boolean, String) -> Unit) {
         val raw = assemble(inputFile)
         val b64 = raw?.let { shrink(it) }
         if (b64 == null) {
+            diag("avatar: file " + (if (inputFile == null) "missing" else if (raw == null) "parts missing" else "not an image (" + raw.size + " bytes)"))
             onDone(false, "PHOTO_INVALID")
             return
         }
@@ -112,6 +122,7 @@ object PnAvatar {
                 }
                 onDone(true, "")
             } else {
+                diag("avatar: server refused (" + PnClient.errorCode(res) + ")")
                 onDone(false, PnApi.tgError(PnClient.errorCode(res)))
             }
         }
