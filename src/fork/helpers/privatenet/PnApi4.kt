@@ -340,6 +340,41 @@ object PnApi4 {
                 }
                 return true
             }
+            is TLRPC.TL_messages_getCommonChats -> {
+                val target = (req.user_id as? TLRPC.TL_inputUser)?.let { it.user_id - PnVirtualAccount.ID_BASE } ?: return false
+                PnClient.requestWhenReady("user.common_groups", mapOf("user" to target, "limit" to (if (req.limit > 0) req.limit else 100))) { res ->
+                    val out = TLRPC.TL_messages_chats()
+                    if (PnClient.ok(res)) {
+                        res.getAsJsonArray("channels")?.forEach {
+                            val c = PnClient.parseChannel(it.asJsonObject)
+                            PnStore.saveChannel(c)
+                            out.chats.add(PnBridge.makeChannel(c.id, c.title, c.username))
+                        }
+                        PnApi.reply(onComplete, ts, out, null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_messages_getOnlines -> {
+                val peer = PnApi.resolve(req.peer) ?: return false
+                if (peer.type != "channel") return false
+                PnClient.requestWhenReady("channel.online_count", mapOf("channel" to peer.id)) { res ->
+                    if (PnClient.ok(res)) {
+                        val out = TLRPC.TL_chatOnlines()
+                        out.onlines = res.get("online")?.asInt ?: 0
+                        PnApi.reply(onComplete, ts, out, null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_messages_reportSpam, is TLRPC.TL_messages_hidePeerSettingsBar -> {
+                PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                return true
+            }
             is TLRPC.TL_messages_readMentions -> {
                 val peer = PnApi.resolve(req.peer) ?: return false
                 if (peer.type == "channel") PnClient.requestWhenReady("channel.read_mentions", mapOf("channel" to peer.id)) { }
