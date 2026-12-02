@@ -53,10 +53,15 @@ object PnAvatar {
 
     private fun bytesOf(b: NativeByteBuffer?): ByteArray? {
         if (b == null) return null
-        val n = b.limit() - b.position()
+        // The stock uploader fills this buffer and leaves position at the end; the wire format is "everything
+        // from 0 to limit" (see NativeByteBuffer.writeByteBuffer), so read it the same way.
+        val n = b.limit()
         if (n <= 0) return ByteArray(0)
         val out = ByteArray(n)
+        val pos = b.position()
+        b.rewind()
         b.readBytes(out, false)
+        b.position(pos)
         return out
     }
 
