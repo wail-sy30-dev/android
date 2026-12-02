@@ -205,6 +205,27 @@ object PnStore {
         db.execSQL("UPDATE messages SET pinned = ? WHERE peer_type = ? AND peer_id = ? AND id = ?", arrayOf<Any>(if (on) 1 else 0, peerType, peerId, id))
     }
 
+    /** Drop local rows the server no longer has inside the window it just returned. */
+    @Synchronized
+    fun reconcile(peerType: String, peerId: Long, serverIds: Set<Long>, window: Int) {
+        if (serverIds.isEmpty()) {
+            db.execSQL("DELETE FROM messages WHERE peer_type = ? AND peer_id = ?", arrayOf<Any>(peerType, peerId))
+            return
+        }
+        val minId = serverIds.min()
+        val local = ArrayList<Long>()
+        db.rawQuery("SELECT id FROM messages WHERE peer_type = ? AND peer_id = ? AND id >= ?", arrayOf(peerType, peerId.toString(), minId.toString())).use {
+            while (it.moveToNext()) local.add(it.getLong(0))
+        }
+        for (id in local) if (id !in serverIds) deleteMessages(peerType, peerId, listOf(id))
+    }
+
+    /** Find which user conversation holds a DM id (ids are unique across DMs on the server). */
+    fun dmPeerOf(id: Long): Long? =
+        db.rawQuery("SELECT peer_id FROM messages WHERE peer_type = 'user' AND id = ? LIMIT 1", arrayOf(id.toString())).use {
+            if (it.moveToFirst()) it.getLong(0) else null
+        }
+
     // ---- reads ----
 
     fun history(peerType: String, peerId: Long, limit: Int = 50, beforeId: Long = 0): List<StoredMessage> {

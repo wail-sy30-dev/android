@@ -44,6 +44,127 @@ object PnApi {
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         val slot = PnVirtualAccount.virtualSlot()
         when (req) {
+            is TLRPC.TL_messages_editMessage -> {
+                val peer = resolve(req.peer) ?: return false
+                val params = mutableMapOf<String, Any?>("mid" to req.id.toLong(), "text" to (req.message ?: ""))
+                if (peer.type == "channel") params["channel"] = peer.id
+                PnClient.requestWhenReady("msg.edit", params) { res ->
+                    if (PnClient.ok(res)) {
+                        val m = PnClient.parseMessage(res.getAsJsonObject("message"))
+                        PnStore.saveMessage(m)
+                        PnLive.replace(peer.type, peer.id, m.id)
+                        reply(onComplete, ts, emptyUpdates(), null)
+                    } else {
+                        reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_messages_deleteMessages -> {
+                val ids = req.id.map { it.toLong() }
+                val byPeer = ids.groupBy { PnStore.dmPeerOf(it) }
+                val first = byPeer.keys.firstOrNull() ?: return false
+                var left = byPeer.size
+                for ((pid, list) in byPeer) {
+                    if (pid == null) { left--; continue }
+                    PnClient.requestWhenReady("msg.delete", mapOf("peer" to pid, "ids" to list, "both" to req.revoke)) { res ->
+                        if (PnClient.ok(res)) PnLive.deleted("user", pid, res.getAsJsonArray("ids")?.map { it.asLong } ?: list)
+                        if (--left <= 0) reply(onComplete, ts, affected(slot), null)
+                    }
+                }
+                if (left <= 0) reply(onComplete, ts, affected(slot), null)
+                return true
+            }
+            is TLRPC.TL_channels_deleteMessages -> {
+                val sid = channelServerId(req.channel) ?: return false
+                val ids = req.id.map { it.toLong() }
+                PnClient.requestWhenReady("msg.delete", mapOf("channel" to sid, "ids" to ids)) { res ->
+                    if (PnClient.ok(res)) {
+                        PnLive.deleted("channel", sid, res.getAsJsonArray("ids")?.map { it.asLong } ?: emptyList())
+                        reply(onComplete, ts, affected(slot), null)
+                    } else {
+                        reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_channels_readHistory -> {
+                reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                return true
+            }
+            is TLRPC.TL_messages_setTyping -> {
+                val peer = resolve(req.peer) ?: return false
+                if (req.action is TLRPC.TL_sendMessageTypingAction) {
+                    val params = if (peer.type == "channel") mapOf("channel" to peer.id) else mapOf("peer" to peer.id)
+                    PnClient.requestWhenReady("msg.typing", params) { }
+                }
+                reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                return true
+            }
+            is TLRPC.TL_messages_updatePinnedMessage -> {
+                val peer = resolve(req.peer) ?: return false
+                val params = mutableMapOf<String, Any?>("mid" to req.id.toLong(), "on" to !req.unpin)
+                if (peer.type == "channel") params["channel"] = peer.id else params["peer"] = peer.id
+                PnClient.requestWhenReady("msg.pin", params) { res ->
+                    if (PnClient.ok(res)) {
+                        PnStore.setPinned(peer.type, peer.id, req.id.toLong(), !req.unpin)
+                        PnLive.replace(peer.type, peer.id, req.id.toLong())
+                        reply(onComplete, ts, emptyUpdates(), null)
+                    } else {
+                        reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_messages_sendReaction -> {
+                val peer = resolve(req.peer) ?: return false
+                val emoji = (req.reaction.firstOrNull() as? TLRPC.TL_reactionEmoji)?.emoticon ?: ""
+                val params = mutableMapOf<String, Any?>("mid" to req.msg_id.toLong(), "emoji" to emoji)
+                if (peer.type == "channel") params["channel"] = peer.id else params["peer"] = peer.id
+                PnClient.requestWhenReady("msg.react", params) { res ->
+                    if (PnClient.ok(res)) {
+                        val gp = if (peer.type == "channel") mapOf("channel" to peer.id, "mids" to listOf(req.msg_id.toLong()))
+                        else mapOf("peer" to peer.id, "mids" to listOf(req.msg_id.toLong()))
+                        PnClient.requestWhenReady("msg.get", gp) { gr ->
+                            if (PnClient.ok(gr)) gr.getAsJsonArray("messages")?.forEach {
+                                PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject))
+                            }
+                            PnLive.replace(peer.type, peer.id, req.msg_id.toLong())
+                        }
+                        reply(onComplete, ts, emptyUpdates(), null)
+                    } else {
+                        reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_messages_search -> {
+                val peer = resolve(req.peer) ?: return false
+                val pinned = req.filter is TLRPC.TL_inputMessagesFilterPinned
+                val q = req.q ?: ""
+                if (!pinned && q.isEmpty()) {
+                    reply(onComplete, ts, build(peer, emptyList()), null)
+                    return true
+                }
+                val type = if (pinned) "msg.pins" else "msg.search"
+                val params = mutableMapOf<String, Any?>()
+                if (peer.type == "channel") params["channel"] = peer.id else params["peer"] = peer.id
+                if (!pinned) params["query"] = q
+                PnClient.requestWhenReady(type, params) { res ->
+                    if (PnClient.ok(res)) {
+                        val rows = ArrayList<PnStore.StoredMessage>()
+                        res.getAsJsonArray("messages")?.forEach {
+                            val m = PnClient.parseMessage(it.asJsonObject)
+                            PnStore.saveMessage(m)
+                            PnStore.getMessage(peer.type, peer.id, m.id)?.let { r -> rows.add(r) }
+                        }
+                        reply(onComplete, ts, build(peer, rows.sortedByDescending { it.id }), null)
+                    } else {
+                        reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
             is TLRPC.TL_messages_getDialogs -> {
                 reply(onComplete, ts, PnBridge.buildDialogs(), null)
                 return true
@@ -55,11 +176,15 @@ object PnApi {
             }
             is TLRPC.TL_messages_sendMessage -> {
                 val peer = resolve(req.peer) ?: return false
-                send(slot, peer, req.message ?: "", onComplete, ts)
+                send(slot, peer, req.message ?: "", (req.reply_to as? TLRPC.TL_inputReplyToMessage)?.reply_to_msg_id?.toLong() ?: 0L, onComplete, ts)
                 return true
             }
             is TLRPC.TL_messages_readHistory -> {
-                if (resolve(req.peer) == null) return false
+                val rp = resolve(req.peer) ?: return false
+                if (rp.type == "user") {
+                    val upTo = if (req.max_id > 0) req.max_id.toLong() else (PnStore.history("user", rp.id, 1).lastOrNull()?.id ?: 0L)
+                    if (upTo > 0) PnClient.requestWhenReady("msg.read", mapOf("peer" to rp.id, "up_to" to upTo)) { }
+                }
                 val r = TLRPC.TL_messages_affectedMessages()
                 r.pts = MessagesStorage.getInstance(slot).lastPtsValue
                 r.pts_count = 0
@@ -522,7 +647,13 @@ object PnApi {
         }
         val merge = { res: JsonObject ->
             if (PnClient.ok(res)) {
-                res.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) }
+                val ids = HashSet<Long>()
+                res.getAsJsonArray("messages")?.forEach {
+                    val m = PnClient.parseMessage(it.asJsonObject)
+                    ids.add(m.id)
+                    PnStore.saveMessage(m)
+                }
+                PnStore.reconcile(peer.type, peer.id, ids, 100)
             }
             respond()
         }
@@ -563,7 +694,21 @@ object PnApi {
         return res
     }
 
-    private fun send(slot: Int, peer: Peer, text: String, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {
+    private fun emptyUpdates(): TLRPC.TL_updates {
+        val u = TLRPC.TL_updates()
+        u.date = (System.currentTimeMillis() / 1000).toInt()
+        u.seq = 0
+        return u
+    }
+
+    private fun affected(slot: Int): TLRPC.TL_messages_affectedMessages {
+        val r = TLRPC.TL_messages_affectedMessages()
+        r.pts = MessagesStorage.getInstance(slot).lastPtsValue
+        r.pts_count = 0
+        return r
+    }
+
+    private fun send(slot: Int, peer: Peer, text: String, replyTo: Long, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {
         val done = { res: JsonObject ->
             if (PnClient.ok(res)) {
                 val msg = PnClient.parseMessage(res.getAsJsonObject("message"))
@@ -580,9 +725,9 @@ object PnApi {
             }
         }
         if (peer.type == "channel") {
-            PnClient.requestWhenReady("channel.post", mapOf("channel" to peer.id, "text" to text), done)
+            PnClient.requestWhenReady("channel.post", mapOf("channel" to peer.id, "text" to text, "reply_to" to replyTo), done)
         } else {
-            PnClient.requestWhenReady("msg.send", mapOf("to" to peer.id, "text" to text), done)
+            PnClient.requestWhenReady("msg.send", mapOf("to" to peer.id, "text" to text, "reply_to" to replyTo), done)
         }
     }
 

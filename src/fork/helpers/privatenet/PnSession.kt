@@ -258,10 +258,60 @@ class PnSession(var slot: Int) {
                 PnStore.saveChannel(c)
                 PnBridge.onChannelChanged(c.id)
             }
+            "msg.edited" -> {
+                val m = PnClient.parseMessage(obj.getAsJsonObject("message"))
+                m.from?.let { u -> PnStore.saveUser(u) }
+                PnStore.saveMessage(m)
+                val peer = if (m.fromId == me?.id) m.toId else m.fromId
+                PnLive.replace("user", peer, m.id)
+            }
+            "channel.msg.edited" -> {
+                val m = PnClient.parseMessage(obj.getAsJsonObject("message"))
+                PnStore.saveMessage(m)
+                PnLive.replace("channel", m.channelId, m.id)
+            }
+            "msg.deleted" -> {
+                val peer = obj.get("peer").asLong
+                PnLive.deleted("user", peer, obj.getAsJsonArray("ids").map { it.asLong })
+            }
+            "channel.msg.deleted" -> {
+                val cid = obj.getAsJsonObject("channel").get("id").asLong
+                PnLive.deleted("channel", cid, obj.getAsJsonArray("ids").map { it.asLong })
+            }
+            "msg.read" -> PnLive.outboxRead(obj.get("peer").asLong, obj.get("up_to").asLong)
+            "typing" -> PnLive.typing(
+                obj.get("user")?.takeIf { !it.isJsonNull }?.asLong ?: obj.get("peer").asLong,
+                obj.get("channel")?.takeIf { !it.isJsonNull }?.asLong ?: 0L,
+            )
+            "msg.pinned", "msg.reactions" -> refreshOne(obj)
+            "user.updated" -> {
+                val u = PnClient.parseUser(obj.getAsJsonObject("user"))
+                if (u != null) {
+                    if (u.id == me?.id) updateMe(u)
+                    PnLive.userChanged(u)
+                }
+            }
+            "dialog.updated", "user.deleted" -> PnBridge.sync()
             "channel.deleted" -> {
                 val id = obj.getAsJsonObject("channel").get("id").asLong
                 PnStore.removeChannel(id)
                 PnBridge.sync()
+            }
+        }
+    }
+
+    /** A pin or reaction changed: fetch that message again and refresh it in the open chat. */
+    private fun refreshOne(obj: JsonObject) {
+        val id = obj.get("id").asLong
+        val ch = obj.get("channel")?.takeIf { !it.isJsonNull }?.asLong
+        val params = if (ch != null) mapOf("channel" to ch, "mids" to listOf(id)) else mapOf("peer" to obj.get("peer").asLong, "mids" to listOf(id))
+        request("msg.get", params) { res ->
+            if (PnClient.ok(res)) {
+                res.getAsJsonArray("messages")?.forEach {
+                    val m = PnClient.parseMessage(it.asJsonObject)
+                    PnStore.saveMessage(m)
+                    if (ch != null) PnLive.replace("channel", ch, m.id) else PnLive.replace("user", obj.get("peer").asLong, m.id)
+                }
             }
         }
     }
