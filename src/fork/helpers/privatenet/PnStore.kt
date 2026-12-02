@@ -321,6 +321,9 @@ object PnStore {
             if (c.moveToFirst()) c.getString(0).ifEmpty { "#" + c.getString(1) } else "#$userId"
         }
 
+    fun userNumber(userId: Long): String =
+        db.rawQuery("SELECT number FROM users WHERE id = ?", arrayOf(userId.toString())).use { c -> if (c.moveToFirst()) c.getString(0) ?: "" else "" }
+
     fun userPhoto(userId: Long): Long =
         db.rawQuery("SELECT photo FROM users WHERE id = ?", arrayOf(userId.toString())).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
 

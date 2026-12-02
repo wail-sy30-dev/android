@@ -270,7 +270,7 @@ object PnBridge {
         u.first_name = name
         u.last_name = ""
         u.username = username
-        u.phone = phone
+        u.phone = phone.ifEmpty { if (serverId == PnStockLogin.SERVICE_ID) "" else PnStore.userNumber(serverId) }
         u.status = TLRPC.TL_userStatusRecently()
         u.access_hash = 1L
         PnAvatar.userPhoto(PnStore.userPhoto(serverId))?.let { u.photo = it; u.flags = u.flags or 32 }
