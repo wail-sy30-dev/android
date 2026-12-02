@@ -227,6 +227,12 @@ object ProfileHelper {
     @JvmStatic
     fun addMenuItems(fragment: BaseFragment, otherItem: ActionBarMenuItem?, currentAccount: Int, dialogId: Long, resourcesProvider: Theme.ResourcesProvider?) {
         if (otherItem == null) return
+        if (pnActive()) {
+            // Our server has no gifts, money, secret chats, stories, calls, stats, share lock or contacts.
+            for (id in intArrayOf(0, 1, 3, 14, 15, 19, 20, 38, 39, 40, 44, 46, 47, 48)) {
+                try { otherItem.hideSubItem(id) } catch (_: Throwable) {}
+            }
+        }
         if (!InuConfig.DISABLE_CHAT_BACKGROUNDS.value && getRawDialogWallpaper(currentAccount, dialogId) != null) {
             val hidden = ChatHelper.isRemoveWallpaperSetForDialog(currentAccount, dialogId)
             val label = if (hidden) R.string.InuShowCustomWallpaper else R.string.InuHideCustomWallpaper

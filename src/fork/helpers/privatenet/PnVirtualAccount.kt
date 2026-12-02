@@ -207,6 +207,7 @@ object PnVirtualAccount {
                 var host = PnClient.serverUrl.replace(Regex("^[a-z]+://"), "").substringBefore("/")
                 if (host.startsWith("aboothmangram-server.") && host.endsWith(".workers.dev")) host = "t." + host.removePrefix("aboothmangram-server.")
                 if (host.isNotEmpty()) org.telegram.messenger.MessagesController.getInstance(s).linkPrefix = host
+                org.telegram.messenger.MessagesController.getInstance(s).storiesPosting = "disabled"
             } catch (_: Throwable) {
             }
             val cfg = UserConfig.getInstance(s)
