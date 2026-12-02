@@ -211,7 +211,7 @@ object PnAvatar {
                     val from = req.offset.toInt().coerceAtMost(data.size)
                     val to = (from + req.limit).coerceAtMost(data.size)
                     val r = TLRPC.TL_upload_file()
-                    r.type = TLRPC.TL_storage_jpeg()
+                    r.type = TLRPC.TL_storage_fileJpeg()
                     r.mtime = 0
                     val nb = NativeByteBuffer(to - from)
                     nb.writeBytes(data, from, to - from)
