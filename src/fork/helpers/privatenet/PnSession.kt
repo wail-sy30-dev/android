@@ -271,6 +271,8 @@ class PnSession(var slot: Int) {
                 l?.onNewMessage(m)
                 PnBridge.onIncoming(m)
             }
+            "stars.changed" -> PnStars.onChanged(slot)
+            "gift.received" -> PnStars.onGiftReceived(slot, me?.id ?: 0L)
             "channel.msg.new" -> {
                 val ch = obj.getAsJsonObject("channel")
                 val m = PnClient.parseMessage(obj.getAsJsonObject("message"))

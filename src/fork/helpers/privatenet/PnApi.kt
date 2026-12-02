@@ -44,6 +44,7 @@ object PnApi {
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         val slot = PnVirtualAccount.virtualSlot()
         if (PnApi4.handle(req, onComplete, ts)) return true
+        if (PnStars.handle(req, onComplete, ts)) return true
         if (PnApi2.handle(req, onComplete, ts)) return true
         when (req) {
             is TLRPC.TL_messages_editMessage -> {
@@ -287,7 +288,7 @@ object PnApi {
                             if (br.get("blocked_me")?.asBoolean == true) PnBridge.showBlockedNote(sid) else PnStore.removeNote(sid)
                         }
                         if (sid == PnStockLogin.SERVICE_ID) {
-                            reply(onComplete, ts, r, null)
+                            PnStars.withGifts(sid, full) { reply(onComplete, ts, r, null) }
                             return@requestWhenReady
                         }
                         PnClient.requestWhenReady("user.status", mapOf("ids" to listOf(sid))) { sr ->
@@ -296,7 +297,7 @@ object PnApi {
                                 if (st != null) PnBridge.applyStatus(user, st)
                             } catch (_: Throwable) {
                             }
-                            reply(onComplete, ts, r, null)
+                            PnStars.withGifts(sid, full) { reply(onComplete, ts, r, null) }
                         }
                     }
                 }
