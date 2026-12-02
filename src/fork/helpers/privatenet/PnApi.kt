@@ -382,16 +382,34 @@ object PnApi {
             }
             is TLRPC.TL_channels_getParticipants -> {
                 val sid = channelServerId(req.channel) ?: return false
-                PnClient.requestWhenReady("channel.members", mapOf("channel" to sid)) { res ->
+                val filter = req.filter
+                val banned = filter is TLRPC.TL_channelParticipantsKicked || filter is TLRPC.TL_channelParticipantsBanned
+                val query = (filter as? TLRPC.TL_channelParticipantsSearch)?.q?.trim()?.lowercase() ?: ""
+                val onlyAdmins = filter is TLRPC.TL_channelParticipantsAdmins
+                val none = filter is TLRPC.TL_channelParticipantsBots
+                val type = if (banned) "channel.bans" else "channel.members"
+                PnClient.requestWhenReady(type, mapOf("channel" to sid)) { res ->
                     val r = TLRPC.TL_channels_channelParticipants()
                     r.chats.add(PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid)))
-                    if (PnClient.ok(res)) {
-                        res.getAsJsonArray("members")?.forEach {
+                    if (PnClient.ok(res) && !none) {
+                        res.getAsJsonArray(if (banned) "users" else "members")?.forEach {
                             val o = it.asJsonObject
                             val u = PnClient.parseUser(o) ?: return@forEach
+                            val role = o.get("role")?.takeIf { x -> !x.isJsonNull }?.asString ?: "member"
+                            if (onlyAdmins && role != "owner" && role != "admin") return@forEach
+                            if (query.isNotEmpty() && !(u.name.lowercase().contains(query) || (u.username ?: "").lowercase().contains(query) || u.number.contains(query))) return@forEach
                             PnStore.saveUser(u)
                             r.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { "#" + u.number }, u.username, ""))
-                            r.participants.add(participant(u.id, o.get("role")?.asString ?: "member"))
+                            if (banned) {
+                                val bp = TLRPC.TL_channelParticipantBanned()
+                                bp.peer = TLRPC.TL_peerUser().also { x -> x.user_id = PnVirtualAccount.ID_BASE + u.id }
+                                bp.kicked_by = 0
+                                bp.date = (System.currentTimeMillis() / 1000).toInt()
+                                bp.banned_rights = TLRPC.TL_chatBannedRights().also { x -> x.view_messages = true }
+                                r.participants.add(bp)
+                            } else {
+                                r.participants.add(participant(u.id, role))
+                            }
                         }
                     }
                     r.count = r.participants.size
