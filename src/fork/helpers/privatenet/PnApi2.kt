@@ -20,12 +20,41 @@ object PnApi2 {
         else -> null
     }
 
+    /** The server ended this session (log out from another device, account deleted): sign out locally. */
+    fun localLogout() {
+        val slot = PnVirtualAccount.virtualSlot()
+        if (slot < 0) return
+        org.telegram.messenger.AndroidUtilities.runOnUIThread {
+            try {
+                org.telegram.messenger.MessagesController.getInstance(slot).performLogout(1)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     @JvmStatic
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         if (PnAvatar.handle(req, onComplete, ts)) return true
         if (PnFolders.handle(req, onComplete, ts)) return true
         if (PnApi3.handle(req, onComplete, ts)) return true
         when (req) {
+            is TL_account.deleteAccount -> {
+                PnStockLogin.askPin(false) { pin ->
+                    if (pin == null) {
+                        PnApi.reply(onComplete, ts, null, PnApi.error("PASSWORD_HASH_INVALID"))
+                    } else {
+                        PnClient.requestWhenReady("user.delete", mapOf("pin" to pin)) { res ->
+                            if (PnClient.ok(res)) {
+                                PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                                localLogout()
+                            } else {
+                                PnApi.reply(onComplete, ts, null, PnApi.error(if (PnClient.errorCode(res) == "wrong_pin") "PASSWORD_HASH_INVALID" else PnApi.tgError(PnClient.errorCode(res))))
+                            }
+                        }
+                    }
+                }
+                return true
+            }
             is TLRPC.TL_contacts_block -> {
                 val uid = userOf(req.id) ?: return false
                 PnClient.requestWhenReady("user.block", mapOf("user" to uid, "on" to true)) { res ->

@@ -193,7 +193,7 @@ object PnStockLogin {
         }
     }
 
-    private fun askPin(isNew: Boolean, cb: (String?) -> Unit) {
+    internal fun askPin(isNew: Boolean, cb: (String?) -> Unit) {
         AndroidUtilities.runOnUIThread {
             val act = org.telegram.ui.LaunchActivity.instance
             if (act == null) {

@@ -291,6 +291,7 @@ class PnSession(var slot: Int) {
                     PnLive.userChanged(u)
                 }
             }
+            "session.terminated" -> PnApi2.localLogout()
             "dialog.updated", "user.deleted" -> PnBridge.sync()
             "channel.deleted" -> {
                 val id = obj.getAsJsonObject("channel").get("id").asLong
