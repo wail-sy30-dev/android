@@ -555,8 +555,8 @@ object ProfileHelper {
     @JvmStatic
     fun formatId(userId: Long, chat: TLRPC.Chat?): String {
         if (pnActive()) {
-            if (userId != 0L) return "Id" + (userId - desu.inugram.helpers.privatenet.PnVirtualAccount.ID_BASE)
-            if (chat != null) return "Id" + (chat.id - desu.inugram.helpers.privatenet.PnBridge.CHANNEL_ID_BASE)
+            if (userId != 0L) return (userId - desu.inugram.helpers.privatenet.PnVirtualAccount.ID_BASE).toString()
+            if (chat != null) return (chat.id - desu.inugram.helpers.privatenet.PnBridge.CHANNEL_ID_BASE).toString()
         }
         val isBotApi = InuConfig.PROFILE_ID_MODE.value == InuConfig.ProfileIdModeItem.BOT_API_ID
         if (userId != 0L) {
