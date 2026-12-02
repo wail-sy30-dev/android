@@ -250,7 +250,13 @@ object PnApi {
                     val r = TLRPC.TL_users_userFull()
                     r.full_user = full
                     r.users.add(user)
-                    reply(onComplete, ts, r, null)
+                    PnClient.requestWhenReady("user.block_state", mapOf("user" to sid)) { br ->
+                        if (PnClient.ok(br)) {
+                            full.blocked = br.get("by_me")?.asBoolean ?: false
+                            if (full.blocked) full.flags = full.flags or 1
+                        }
+                        reply(onComplete, ts, r, null)
+                    }
                 }
                 return true
             }
