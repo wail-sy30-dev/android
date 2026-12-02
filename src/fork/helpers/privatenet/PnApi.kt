@@ -272,6 +272,10 @@ object PnApi {
                 }
                 return true
             }
+            is TLRPC.TL_channels_getAdminedPublicChannels -> {
+                reply(onComplete, ts, TLRPC.TL_messages_chats(), null)
+                return true
+            }
             is TLRPC.TL_channels_getFullChannel -> {
                 val ic = req.channel as? TLRPC.TL_inputChannel ?: return false
                 val sid = ic.channel_id - PnBridge.CHANNEL_ID_BASE
@@ -311,10 +315,21 @@ object PnApi {
                         full.notify_settings.mute_until = (minOf(ds.muteUntil, Int.MAX_VALUE.toLong() * 1000) / 1000).toInt()
                         full.notify_settings.flags = full.notify_settings.flags or 4
                     }
-                    val r = TLRPC.TL_messages_chatFull()
-                    r.full_chat = full
-                    r.chats.add(chat)
-                    reply(onComplete, ts, r, null)
+                    val finish = { inv: TLRPC.TL_chatInviteExported? ->
+                        if (inv != null) {
+                            full.exported_invite = inv
+                            full.flags = full.flags or 8388608
+                        }
+                        val r = TLRPC.TL_messages_chatFull()
+                        r.full_chat = full
+                        r.chats.add(chat)
+                        reply(onComplete, ts, r, null)
+                    }
+                    if (PnStore.getChannel(sid)?.role == "owner" || PnStore.getChannel(sid)?.role == "admin") {
+                        PnClient.requestWhenReady("channel.invite_ensure", mapOf("channel" to sid)) { ir ->
+                            finish(if (PnClient.ok(ir)) PnApi3.inviteFor(ir.get("code").asString) else null)
+                        }
+                    } else finish(null)
                 }
                 return true
             }
@@ -408,7 +423,7 @@ object PnApi {
             is TLRPC.TL_channels_createChannel -> {
                 val title = req.title ?: ""
                 val group = req.megagroup
-                val temp = "c" + java.lang.Long.toString(java.util.concurrent.ThreadLocalRandom.current().nextLong(36L * 36 * 36 * 36 * 36), 36).padStart(5, '0')
+                val temp = "pv" + java.lang.Long.toString(java.util.concurrent.ThreadLocalRandom.current().nextLong(16L * 16 * 16 * 16 * 16 * 16 * 16 * 16), 16).padStart(8, '0')
                 val params = mapOf("title" to title, "username" to temp, "about" to (req.about ?: ""), "kind" to if (group) "group" else "channel")
                 PnClient.requestWhenReady("channel.create", params) { res ->
                     if (PnClient.ok(res)) {
@@ -429,10 +444,6 @@ object PnApi {
             is TLRPC.TL_channels_updateUsername -> {
                 val sid = channelServerId(req.channel) ?: return false
                 val uname = (req.username ?: "").removePrefix("@")
-                if (uname.isEmpty()) {
-                    reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
-                    return true
-                }
                 editChannel(sid, mapOf("username" to uname), onComplete, ts) { TLRPC.TL_boolTrue() }
                 return true
             }

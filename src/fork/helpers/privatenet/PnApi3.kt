@@ -26,6 +26,14 @@ object PnApi3 {
         return u
     }
 
+    fun linkHost(): String {
+        var host = PnClient.serverUrl.replace(Regex("^[a-z]+://"), "").substringBefore("/")
+        if (host.startsWith("aboothmangram-server.") && host.endsWith(".workers.dev")) host = "t." + host.removePrefix("aboothmangram-server.")
+        return host
+    }
+
+    fun inviteFor(code: String): TLRPC.TL_chatInviteExported = inviteOf(code, 0, false, System.currentTimeMillis())
+
     private fun inviteOf(code: String, uses: Int, revoked: Boolean, created: Long): TLRPC.TL_chatInviteExported {
         var host = PnClient.serverUrl.replace(Regex("^[a-z]+://"), "").substringBefore("/")
         if (host.startsWith("aboothmangram-server.") && host.endsWith(".workers.dev")) host = "t." + host.removePrefix("aboothmangram-server.")
@@ -87,6 +95,19 @@ object PnApi3 {
                 p["ttl"] = req.period
                 PnClient.requestWhenReady("dialog.settings", p) { res ->
                     ack(res, onComplete, ts, { PnStore.saveDsettings(peer.type, peer.id, ttl = req.period) }, updates())
+                }
+                return true
+            }
+            is TLRPC.TL_channels_exportMessageLink -> {
+                val sid = (req.channel as? TLRPC.TL_inputChannel)?.channel_id?.minus(PnBridge.CHANNEL_ID_BASE)?.takeIf { it > 0 } ?: return false
+                val un = PnStore.channelUsername(sid) ?: ""
+                if (un.isEmpty() || Regex("^pv[0-9a-f]{8}$").matches(un)) {
+                    PnApi.reply(onComplete, ts, null, PnApi.error("CHANNEL_PRIVATE"))
+                } else {
+                    val l = TLRPC.TL_exportedMessageLink()
+                    l.link = "https://" + linkHost() + "/" + un + "/" + req.id
+                    l.html = l.link
+                    PnApi.reply(onComplete, ts, l, null)
                 }
                 return true
             }

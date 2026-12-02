@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 11:45:00 +0300
+Subject: privatenet: our t./g. worker links open inside the app like t.me links
+
+---
+ 1 file changed, 13 insertions(+)
+
+
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java
+@@ -369,7 +369,19 @@
+         inu_openUrl(context, uri, _allowCustom, tryTelegraph, forceNotInternalForApps, inCaseLoading, browser, allowIntent, allowInAppBrowser, forceRequest, keepWebAuthTokens);
+     }
+ 
++    public static Uri pn_fixUri(Uri uri) {
++        try {
++            String h = uri != null ? uri.getHost() : null;
++            if (h != null && h.toLowerCase().matches("^[tg]\\.[a-z0-9-]+\\.workers\\.dev$")) {
++                return Uri.parse("https://t.me" + (uri.getEncodedPath() == null ? "" : uri.getEncodedPath()) + (uri.getEncodedQuery() == null ? "" : "?" + uri.getEncodedQuery()));
++            }
++        } catch (Exception ignore) {
++        }
++        return uri;
++    }
++
+     private static void inu_openUrl(final Context context, Uri uri, boolean _allowCustom, boolean tryTelegraph, boolean forceNotInternalForApps, Progress inCaseLoading, String browser, boolean allowIntent, boolean allowInAppBrowser, boolean forceRequest, boolean keepWebAuthTokens) {
++        uri = pn_fixUri(uri);
+         if (context == null || uri == null) {
+             return;
+         }
+@@ -766,6 +778,7 @@
+     }
+ 
+     public static boolean isInternalUri(Uri uri, boolean all, boolean[] forceBrowser) {
++        uri = pn_fixUri(uri);
+         String host = AndroidUtilities.getHostAuthority(uri);
+         host = host != null ? host.toLowerCase() : "";
+ 

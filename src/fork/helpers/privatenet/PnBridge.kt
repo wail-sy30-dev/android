@@ -177,7 +177,7 @@ object PnBridge {
         val ch = TLRPC.TL_channel()
         ch.id = channelChatId(serverId)
         ch.title = title
-        ch.username = username?.ifEmpty { null }
+        ch.username = username?.takeIf { it.isNotEmpty() && !Regex("^pv[0-9a-f]{8}$").matches(it) }
         val group = info?.kind == "group"
         ch.broadcast = !group
         ch.megagroup = group
