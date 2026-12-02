@@ -122,13 +122,23 @@ object PnVirtualAccount {
 
     @JvmStatic
     fun handleRequest(account: Int, req: org.telegram.tgnet.TLObject?, onComplete: RequestDelegate?, onCompleteTs: RequestDelegateTimestamp?) {
-        val ps = pendingFor(account)
+        var ps = pendingFor(account)
+        if (ps == null && req is org.telegram.tgnet.TLRPC.TL_auth_sendCode && !sessions.containsKey(account)) {
+            beginPending(account)
+            ps = pendingFor(account)
+        }
         if (ps != null) {
             try {
                 if (req != null && PnStockLogin.handle(account, ps, req, onComplete, onCompleteTs)) return
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                diag("login: " + t.javaClass.simpleName + " " + (t.message ?: ""))
             }
-            failRequest(onComplete, onCompleteTs)
+            failLogin(req, onComplete, onCompleteTs)
+            return
+        }
+        if (req is org.telegram.tgnet.TLRPC.TL_auth_sendCode) {
+            diag("login: no session for slot " + account)
+            failLogin(req, onComplete, onCompleteTs)
             return
         }
         val s = sessionFor(account)
@@ -139,6 +149,28 @@ object PnVirtualAccount {
             }
         }
         failRequest(onComplete, onCompleteTs)
+    }
+
+    private fun diag(text: String) {
+        AndroidUtilities.runOnUIThread {
+            try {
+                android.widget.Toast.makeText(org.telegram.messenger.ApplicationLoader.applicationContext, text, android.widget.Toast.LENGTH_LONG).show()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /** Login requests that cannot be served must show a visible error (code 406 is ignored silently by the stock UI). */
+    private fun failLogin(req: org.telegram.tgnet.TLObject?, onComplete: RequestDelegate?, onCompleteTs: RequestDelegateTimestamp?) {
+        if (req is org.telegram.tgnet.TLRPC.TL_auth_sendCode || req is org.telegram.tgnet.TLRPC.TL_auth_resendCode || req is org.telegram.tgnet.TLRPC.TL_auth_signIn) {
+            val err = TLRPC.TL_error()
+            err.code = 400
+            err.text = "PHONE_NUMBER_FLOOD"
+            AndroidUtilities.runOnUIThread {
+                onComplete?.run(null, err)
+                onCompleteTs?.run(null, err, 0L)
+            }
+        } else failRequest(onComplete, onCompleteTs)
     }
 
     @JvmStatic
