@@ -56,8 +56,33 @@ class PnSession(var slot: Int) {
         }
     }
 
+    @Volatile
+    private var syncing = false
+    private val syncReset = Runnable { setSyncing(false) }
+
+    /** Stock connection state shown in the chat-list header: 1 connecting, 3 connected, 5 updating. */
+    fun connState(): Int = if (ws == null || !isReady) 1 else if (syncing) 5 else 3
+
+    fun notifyConn() {
+        main.post {
+            try {
+                if (slot >= 0) org.telegram.messenger.NotificationCenter.getInstance(slot)
+                    .postNotificationName(org.telegram.messenger.NotificationCenter.didUpdateConnectionState)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    private fun setSyncing(v: Boolean) {
+        syncing = v
+        main.removeCallbacks(syncReset)
+        if (v) main.postDelayed(syncReset, 25000)
+        notifyConn()
+    }
+
     private fun setReady(v: Boolean) {
         isReady = v
+        notifyConn()
         if (v) {
             val list = synchronized(waiting) { ArrayList(waiting).also { waiting.clear() } }
             for (r in list) main.post(r)
@@ -121,6 +146,7 @@ class PnSession(var slot: Int) {
             override fun onClosed(reason: String) {
                 ws = null
                 isReady = false
+                notifyConn()
                 for ((_, cb) in pending) cb(errObj("disconnected"))
                 pending.clear()
                 main.post { PnCtx.with(this@PnSession) { listener?.onConnectionChanged(false) } }
@@ -323,7 +349,7 @@ class PnSession(var slot: Int) {
 
     /** Pull the chat list from the server so a fresh install or second device has every chat. */
     fun syncFromServer() {
-        PnStockLogin.syncBanner(true)
+        setSyncing(true)
         request("dialog.list_settings") { sr ->
             if (PnClient.ok(sr)) {
                 val myId = me?.id ?: 0L
@@ -370,7 +396,7 @@ class PnSession(var slot: Int) {
                 }
                 if (chans.isEmpty()) {
                     PnBridge.sync()
-                    PnStockLogin.syncBanner(false)
+                    setSyncing(false)
                     return@request
                 }
                 var left = chans.size
@@ -378,7 +404,7 @@ class PnSession(var slot: Int) {
                     request("channel.history", mapOf("channel" to c.id, "limit" to 1)) { hr ->
                         if (PnClient.ok(hr)) hr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) }
                         left--
-                        if (left == 0) { PnBridge.sync(); PnStockLogin.syncBanner(false) }
+                        if (left == 0) { PnBridge.sync(); setSyncing(false) }
                     }
                 }
             }

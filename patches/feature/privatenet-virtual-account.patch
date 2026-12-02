@@ -5,7 +5,7 @@ Subject: privatenet: virtual account never uses MTProto
 
 ---
  .../java/org/telegram/tgnet/ConnectionsManager.java | 10 ++++++++++
- 1 file changed, 10 insertions(+)
+ 1 file changed, 11 insertions(+)
 
 
 --- a/TMessagesProj/src/main/java/org/telegram/tgnet/ConnectionsManager.java
@@ -22,7 +22,15 @@ Subject: privatenet: virtual account never uses MTProto
          if (desu.inugram.helpers.ai.AiComposeHelper.maybeCompose(currentAccount, requestToken, object, onComplete, onCompleteTimestamp)) {
              return;
          }
-@@ -723,6 +728,11 @@
+@@ -699,6 +704,7 @@
+     }
+ 
+     public int getConnectionState() {
++        if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) return desu.inugram.helpers.privatenet.PnVirtualAccount.connectionState(currentAccount);
+         if (connectionState == ConnectionStateConnected && isUpdating) {
+             return ConnectionStateUpdating;
+         }
+@@ -723,6 +729,11 @@
      }
  
      public void init(int version, int layer, int apiId, String deviceModel, String systemVersion, String appVersion, String langCode, String systemLangCode, String configPath, String logPath, String regId, String cFingerprint, int timezoneOffset, long userId, boolean userPremium, boolean enablePushConnection) {

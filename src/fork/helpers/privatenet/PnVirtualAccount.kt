@@ -116,6 +116,14 @@ object PnVirtualAccount {
         return sessions.containsKey(account) || pending.containsKey(account)
     }
 
+    @JvmStatic
+    @Synchronized
+    fun connectionState(account: Int): Int {
+        load()
+        val s = sessions[account] ?: pending[account] ?: return 1
+        return s.connState()
+    }
+
     @Synchronized
     fun sessionFor(slot: Int): PnSession? {
         load()
