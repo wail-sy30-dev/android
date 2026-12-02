@@ -14,7 +14,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_VERSION = 4
+    private const val DB_VERSION = 5
 
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
@@ -59,7 +59,8 @@ object PnStore {
                      role TEXT,
                      about TEXT,
                      kind TEXT,
-                     members INTEGER
+                     members INTEGER,
+                     photo INTEGER NOT NULL DEFAULT 0
                    )"""
             )
             db.execSQL(
@@ -67,7 +68,8 @@ object PnStore {
                      id INTEGER PRIMARY KEY,
                      number TEXT NOT NULL,
                      name TEXT NOT NULL,
-                     username TEXT
+                     username TEXT,
+                     photo INTEGER NOT NULL DEFAULT 0
                    )"""
             )
         }
@@ -79,6 +81,10 @@ object PnStore {
             }
             if (oldVersion < 3) {
                 db.execSQL("ALTER TABLE channels ADD COLUMN members INTEGER")
+            }
+            if (oldVersion < 5) {
+                db.execSQL("ALTER TABLE users ADD COLUMN photo INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE channels ADD COLUMN photo INTEGER NOT NULL DEFAULT 0")
             }
             if (oldVersion < 4) {
                 // message ids of DMs and channels overlap on the server: rebuild with a composite key (history is re-fetched)
@@ -117,6 +123,7 @@ object PnStore {
         v.put("number", u.number)
         v.put("name", u.name)
         v.put("username", u.username)
+        v.put("photo", u.photo)
         db.insertWithOnConflict("users", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
@@ -131,6 +138,7 @@ object PnStore {
         v.put("about", if (ch.about.isEmpty() && ch.role == null) old?.about ?: "" else ch.about)
         v.put("kind", if (ch.role == null && old != null && ch.kind == "channel") old.kind else ch.kind)
         v.put("members", if (ch.members > 0) ch.members else (old?.members ?: 0))
+        v.put("photo", if (ch.role == null && ch.photo == 0L) (old?.photo ?: 0L) else ch.photo)
         db.insertWithOnConflict("channels", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
@@ -142,10 +150,10 @@ object PnStore {
     }
 
     fun getChannel(id: Long): PnClient.PnChannel? =
-        db.rawQuery("SELECT id, title, username, role, about, kind, members FROM channels WHERE id = ?", arrayOf(id.toString())).use { c ->
+        db.rawQuery("SELECT id, title, username, role, about, kind, members, photo FROM channels WHERE id = ?", arrayOf(id.toString())).use { c ->
             if (c.moveToFirst()) PnClient.PnChannel(
                 c.getLong(0), c.getString(1), c.getString(2), c.getString(3),
-                c.getString(4) ?: "", c.getString(5) ?: "channel", c.getInt(6),
+                c.getString(4) ?: "", c.getString(5) ?: "channel", c.getInt(6), c.getLong(7),
             ) else null
         }
 
@@ -273,6 +281,9 @@ object PnStore {
         db.rawQuery("SELECT name, number FROM users WHERE id = ?", arrayOf(userId.toString())).use { c ->
             if (c.moveToFirst()) c.getString(0).ifEmpty { "#" + c.getString(1) } else "#$userId"
         }
+
+    fun userPhoto(userId: Long): Long =
+        db.rawQuery("SELECT photo FROM users WHERE id = ?", arrayOf(userId.toString())).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
 
     fun userUsername(userId: Long): String? =
         db.rawQuery("SELECT username FROM users WHERE id = ?", arrayOf(userId.toString())).use { c ->

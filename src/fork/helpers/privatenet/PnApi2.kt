@@ -16,6 +16,7 @@ object PnApi2 {
 
     @JvmStatic
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
+        if (PnAvatar.handle(req, onComplete, ts)) return true
         when (req) {
             is TLRPC.TL_contacts_block -> {
                 val uid = userOf(req.id) ?: return false

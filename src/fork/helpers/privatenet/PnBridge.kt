@@ -157,7 +157,8 @@ object PnBridge {
         val group = info?.kind == "group"
         ch.broadcast = !group
         ch.megagroup = group
-        ch.photo = TLRPC.TL_chatPhotoEmpty()
+        ch.access_hash = 1L
+        ch.photo = PnAvatar.channelPhoto(info?.photo ?: 0L) ?: TLRPC.TL_chatPhotoEmpty()
         ch.date = (System.currentTimeMillis() / 1000).toInt()
         ch.default_banned_rights = TLRPC.TL_chatBannedRights()
         ch.flags = ch.flags or 262144
@@ -256,6 +257,8 @@ object PnBridge {
         u.username = username
         u.phone = phone
         u.status = TLRPC.TL_userStatusRecently()
+        u.access_hash = 1L
+        PnAvatar.userPhoto(PnStore.userPhoto(serverId))?.let { u.photo = it; u.flags = u.flags or 32 }
         if (serverId == PnStockLogin.SERVICE_ID) u.verified = true
         try {
             val m = PnCtx.cur.me

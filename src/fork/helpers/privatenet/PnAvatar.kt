@@ -1,0 +1,242 @@
+package desu.inugram.helpers.privatenet
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import org.telegram.messenger.ApplicationLoader
+import org.telegram.tgnet.NativeByteBuffer
+import org.telegram.tgnet.RequestDelegate
+import org.telegram.tgnet.RequestDelegateTimestamp
+import org.telegram.tgnet.TLObject
+import org.telegram.tgnet.TLRPC
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.TreeMap
+
+/**
+ * Profile photos for accounts, channels and groups (avatars only, no media sending).
+ * Uploads arrive as stock file parts, are shrunk to a small JPEG and stored on the server.
+ */
+object PnAvatar {
+
+    private const val DC = 2
+    private val parts = HashMap<Long, TreeMap<Int, ByteArray>>()
+
+    private fun loc(id: Long): TLRPC.TL_fileLocationToBeDeprecated =
+        TLRPC.TL_fileLocationToBeDeprecated().also {
+            it.volume_id = id
+            it.local_id = 1
+        }
+
+    fun userPhoto(ver: Long): TLRPC.UserProfilePhoto? {
+        if (ver <= 0) return null
+        val p = TLRPC.TL_userProfilePhoto()
+        p.photo_id = ver
+        p.dc_id = DC
+        p.photo_small = loc(ver)
+        p.photo_big = loc(ver)
+        return p
+    }
+
+    fun channelPhoto(ver: Long): TLRPC.ChatPhoto? {
+        if (ver <= 0) return null
+        val p = TLRPC.TL_chatPhoto()
+        p.photo_id = ver
+        p.dc_id = DC
+        p.photo_small = loc(ver)
+        p.photo_big = loc(ver)
+        return p
+    }
+
+    private fun cacheFile(kind: String, id: Long, ver: Long) =
+        File(ApplicationLoader.applicationContext.cacheDir, "pn_avatar_${kind}_${id}_$ver.jpg")
+
+    private fun bytesOf(b: NativeByteBuffer?): ByteArray? {
+        if (b == null) return null
+        val n = b.limit() - b.position()
+        if (n <= 0) return ByteArray(0)
+        val out = ByteArray(n)
+        b.readBytes(out, false)
+        return out
+    }
+
+    private fun shrink(raw: ByteArray): String? {
+        val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return null
+        val side = 320
+        val scale = minOf(side.toFloat() / bmp.width, side.toFloat() / bmp.height, 1f)
+        val w = (bmp.width * scale).toInt().coerceAtLeast(1)
+        val h = (bmp.height * scale).toInt().coerceAtLeast(1)
+        val sm = if (scale < 1f) Bitmap.createScaledBitmap(bmp, w, h, true) else bmp
+        val os = ByteArrayOutputStream()
+        var q = 85
+        sm.compress(Bitmap.CompressFormat.JPEG, q, os)
+        while (os.size() * 4 / 3 > 140000 && q > 30) {
+            os.reset()
+            q -= 15
+            sm.compress(Bitmap.CompressFormat.JPEG, q, os)
+        }
+        return Base64.encodeToString(os.toByteArray(), Base64.NO_WRAP)
+    }
+
+    private fun assemble(f: TLRPC.InputFile?): ByteArray? {
+        val id = f?.id ?: return null
+        val m = synchronized(parts) { parts.remove(id) } ?: return null
+        val os = ByteArrayOutputStream()
+        for (e in m.values) os.write(e)
+        return os.toByteArray()
+    }
+
+    private fun upload(inputFile: TLRPC.InputFile?, channelId: Long?, onDone: (Boolean, String) -> Unit) {
+        val raw = assemble(inputFile)
+        val b64 = raw?.let { shrink(it) }
+        if (b64 == null) {
+            onDone(false, "PHOTO_INVALID")
+            return
+        }
+        val params = mutableMapOf<String, Any?>("data" to b64)
+        if (channelId != null) params["channel"] = channelId
+        PnClient.requestWhenReady("avatar.set", params) { res ->
+            if (PnClient.ok(res)) {
+                val ver = res.get("photo")?.asLong ?: 0L
+                try {
+                    val kind = if (channelId != null) "c" else "u"
+                    val id = channelId ?: (PnClient.me?.id ?: 0L)
+                    cacheFile(kind, id, ver).writeBytes(Base64.decode(b64, Base64.NO_WRAP))
+                } catch (_: Throwable) {
+                }
+                if (channelId != null) {
+                    PnStore.getChannel(channelId)?.let { PnStore.saveChannel(it.copy(photo = ver)) }
+                    PnBridge.onChannelChanged(channelId)
+                } else {
+                    PnClient.me?.let { PnLive.userChanged(it.copy(photo = ver)) }
+                }
+                onDone(true, "")
+            } else {
+                onDone(false, PnApi.tgError(PnClient.errorCode(res)))
+            }
+        }
+    }
+
+    private fun photoResult(ver: Long, userId: Long): TLRPC.TL_photos_photo {
+        val ph = TLRPC.TL_photo()
+        ph.id = ver
+        ph.date = (System.currentTimeMillis() / 1000).toInt()
+        ph.dc_id = DC
+        ph.access_hash = 1L
+        ph.file_reference = ByteArray(0)
+        for ((t, s) in listOf("a" to 160, "c" to 320)) {
+            val ps = TLRPC.TL_photoSize()
+            ps.type = t
+            ps.w = s
+            ps.h = s
+            ps.size = 1
+            ps.location = loc(ver)
+            ph.sizes.add(ps)
+        }
+        val r = TLRPC.TL_photos_photo()
+        r.photo = ph
+        if (userId > 0) r.users.add(PnBridge.makeUser(userId, PnStore.userTitle(userId), PnStore.userUsername(userId), ""))
+        return r
+    }
+
+    @JvmStatic
+    fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
+        when (req) {
+            is TLRPC.TL_upload_saveFilePart -> {
+                val b = bytesOf(req.bytes) ?: return false
+                synchronized(parts) { parts.getOrPut(req.file_id) { TreeMap() }[req.file_part] = b }
+                PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                return true
+            }
+            is TLRPC.TL_upload_saveBigFilePart -> {
+                val b = bytesOf(req.bytes) ?: return false
+                synchronized(parts) { parts.getOrPut(req.file_id) { TreeMap() }[req.file_part] = b }
+                PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                return true
+            }
+            is TLRPC.TL_photos_uploadProfilePhoto -> {
+                upload(req.file, null) { ok, err ->
+                    val me = PnClient.me
+                    if (ok && me != null) PnApi.reply(onComplete, ts, photoResult(PnStore.userPhoto(me.id), me.id), null)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error(err))
+                }
+                return true
+            }
+            is TLRPC.TL_channels_editPhoto -> {
+                val sid = (req.channel as? TLRPC.TL_inputChannel)?.let { it.channel_id - PnBridge.CHANNEL_ID_BASE } ?: return false
+                val up = req.photo as? TLRPC.TL_inputChatUploadedPhoto
+                if (up == null) {
+                    PnClient.requestWhenReady("avatar.set", mapOf("channel" to sid, "data" to "")) { res ->
+                        if (PnClient.ok(res)) {
+                            PnStore.getChannel(sid)?.let { PnStore.saveChannel(it.copy(photo = 0L)) }
+                            PnBridge.onChannelChanged(sid)
+                            PnApi.reply(onComplete, ts, TLRPC.TL_updates().also { it.date = (System.currentTimeMillis() / 1000).toInt() }, null)
+                        } else {
+                            PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                        }
+                    }
+                    return true
+                }
+                upload(up.file, sid) { ok, err ->
+                    if (ok) PnApi.reply(onComplete, ts, TLRPC.TL_updates().also { it.date = (System.currentTimeMillis() / 1000).toInt() }, null)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error(err))
+                }
+                return true
+            }
+            is TLRPC.TL_photos_updateProfilePhoto -> {
+                // "remove photo": an empty input photo
+                PnClient.requestWhenReady("avatar.set", mapOf("data" to "")) { res ->
+                    if (PnClient.ok(res)) {
+                        PnClient.me?.let { PnLive.userChanged(it.copy(photo = 0L)) }
+                        PnApi.reply(onComplete, ts, TLRPC.TL_photos_photo(), null)
+                    } else {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_upload_getFile -> {
+                val l = req.location as? TLRPC.TL_inputPeerPhotoFileLocation ?: return false
+                val kind: String
+                val id: Long
+                when (val p = l.peer) {
+                    is TLRPC.TL_inputPeerUser -> { kind = "u"; id = p.user_id - PnVirtualAccount.ID_BASE }
+                    is TLRPC.TL_inputPeerSelf -> { kind = "u"; id = PnClient.me?.id ?: return false }
+                    is TLRPC.TL_inputPeerChannel -> { kind = "c"; id = p.channel_id - PnBridge.CHANNEL_ID_BASE }
+                    else -> return false
+                }
+                val ver = l.photo_id
+                val f = cacheFile(kind, id, ver)
+                val serve = { data: ByteArray ->
+                    val from = req.offset.toInt().coerceAtMost(data.size)
+                    val to = (from + req.limit).coerceAtMost(data.size)
+                    val r = TLRPC.TL_upload_file()
+                    r.type = TLRPC.TL_storage_jpeg()
+                    r.mtime = 0
+                    val nb = NativeByteBuffer(to - from)
+                    nb.writeBytes(data, from, to - from)
+                    nb.position(0)
+                    r.bytes = nb
+                    PnApi.reply(onComplete, ts, r, null)
+                }
+                if (f.exists()) {
+                    serve(f.readBytes())
+                } else {
+                    val params = if (kind == "c") mapOf("channel" to id) else mapOf("user" to id)
+                    PnClient.requestWhenReady("avatar.get", params) { res ->
+                        val b64 = if (PnClient.ok(res)) res.get("data")?.asString ?: "" else ""
+                        if (b64.isEmpty()) {
+                            PnApi.reply(onComplete, ts, null, PnApi.error("LOCATION_INVALID"))
+                        } else {
+                            val bytes = Base64.decode(b64, Base64.NO_WRAP)
+                            try { f.writeBytes(bytes) } catch (_: Throwable) { }
+                            serve(bytes)
+                        }
+                    }
+                }
+                return true
+            }
+        }
+        return false
+    }
+}
