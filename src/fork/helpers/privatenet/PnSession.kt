@@ -318,6 +318,11 @@ class PnSession(var slot: Int) {
                 obj.get("channel")?.takeIf { !it.isJsonNull }?.asLong ?: 0L,
             )
             "msg.pinned", "msg.reactions" -> refreshOne(obj)
+            "msg.unpinned_all" -> {
+                val ch = obj.get("channel")?.takeIf { !it.isJsonNull }?.asLong
+                if (ch != null) PnLive.unpinnedAll("channel", ch)
+                else obj.get("peer")?.takeIf { !it.isJsonNull }?.asLong?.let { PnLive.unpinnedAll("user", it) }
+            }
             "user.updated" -> {
                 val u = PnClient.parseUser(obj.getAsJsonObject("user"))
                 if (u != null) {

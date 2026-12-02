@@ -249,6 +249,11 @@ object PnStore {
         db.execSQL("UPDATE messages SET pinned = ? WHERE peer_type = ? AND peer_id = ? AND id = ?", arrayOf<Any>(if (on) 1 else 0, peerType, peerId, id))
     }
 
+    @Synchronized
+    fun setAllPinned(peerType: String, peerId: Long, on: Boolean) {
+        db.execSQL("UPDATE messages SET pinned = ? WHERE peer_type = ? AND peer_id = ?", arrayOf<Any>(if (on) 1 else 0, peerType, peerId))
+    }
+
     const val SVC_BASE = 2_100_000_000L
 
     /** Local-only note shown inside a DM (not stored on the server), e.g. "this user has blocked you". */

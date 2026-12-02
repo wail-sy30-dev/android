@@ -117,6 +117,31 @@ object PnLive {
 
     fun reactions(peerType: String, peerId: Long, id: Long) = replace(peerType, peerId, id)
 
+    /** Every pin of the chat was removed: refresh the local flags and the open banner. */
+    fun unpinnedAll(peerType: String, peerId: Long) {
+        PnStore.setAllPinned(peerType, peerId, false)
+        val u: TLRPC.Update = if (peerType == "channel") {
+            TL_update.TL_updatePinnedChannelMessages().also {
+                it.channel_id = PnBridge.channelChatId(peerId)
+                it.flags = 0
+                it.pinned = false
+                it.messages = ArrayList()
+                it.pts = 0
+                it.pts_count = 0
+            }
+        } else {
+            TL_update.TL_updatePinnedMessages().also {
+                it.peer = TLRPC.TL_peerUser().also { p -> p.user_id = PnBridge.userPeerId(peerId) }
+                it.flags = 0
+                it.pinned = false
+                it.messages = ArrayList()
+                it.pts = 0
+                it.pts_count = 0
+            }
+        }
+        shortUpdate(u)
+    }
+
     /** A user's profile (name, username, about, number, status) changed. */
     fun userChanged(u: PnClient.PnUser) {
         val s = slot()

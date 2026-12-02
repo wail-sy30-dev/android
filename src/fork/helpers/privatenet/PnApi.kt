@@ -118,6 +118,21 @@ object PnApi {
                 }
                 return true
             }
+            is TLRPC.TL_messages_unpinAllMessages -> {
+                val peer = resolve(req.peer) ?: return false
+                val params = mutableMapOf<String, Any?>()
+                if (peer.type == "channel") params["channel"] = peer.id else params["peer"] = peer.id
+                PnClient.requestWhenReady("msg.unpin_all", params) { res ->
+                    if (PnClient.ok(res)) {
+                        PnStore.setAllPinned(peer.type, peer.id, false)
+                        PnLive.unpinnedAll(peer.type, peer.id)
+                        reply(onComplete, ts, emptyUpdates(), null)
+                    } else {
+                        reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
             is TLRPC.TL_messages_sendReaction -> {
                 val peer = resolve(req.peer) ?: return false
                 val emoji = (req.reaction.firstOrNull() as? TLRPC.TL_reactionEmoji)?.emoticon ?: ""
