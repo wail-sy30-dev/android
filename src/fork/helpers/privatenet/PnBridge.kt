@@ -265,7 +265,7 @@ object PnBridge {
         if (broadcast) {
             msg.post = true
             msg.from_id = TLRPC.TL_peerChannel().also { it.channel_id = channelChatId(peerId) }
-            msg.views = 1
+            msg.views = PnViews.get(peerId, m.id)
             msg.flags = msg.flags or TLRPC.MESSAGE_FLAG_HAS_VIEWS
         } else {
             msg.from_id = TLRPC.TL_peerUser().also { it.user_id = userPeerId(m.fromId) }
@@ -325,6 +325,7 @@ object PnBridge {
                     "pre" -> TLRPC.TL_messageEntityPre().also { it.language = o.get("g")?.asString ?: "" }
                     "quote" -> TLRPC.TL_messageEntityBlockquote()
                     "link" -> TLRPC.TL_messageEntityTextUrl().also { it.url = o.get("u")?.asString ?: "" }
+                    "mention" -> TLRPC.TL_messageEntityMentionName().also { it.user_id = userPeerId(o.get("n")?.asLong ?: 0L) }
                     else -> continue
                 }
                 ent.offset = off
@@ -569,6 +570,10 @@ object PnBridge {
         }
         u.first_name = name.ifEmpty { phone.ifEmpty { PnStore.userNumber(serverId).ifEmpty { "#$serverId" } } }
         u.last_name = ""
+        if (PnContacts.isContact(serverId)) {
+            u.contact = true
+            PnContacts.first(serverId)?.let { u.first_name = it; u.last_name = PnContacts.last(serverId) }
+        }
         u.deleted = false
         u.username = username
         u.phone = phone.ifEmpty { if (serverId == PnStockLogin.SERVICE_ID) "" else PnStore.userNumber(serverId) }

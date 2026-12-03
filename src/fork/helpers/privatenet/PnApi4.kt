@@ -68,6 +68,34 @@ object PnApi4 {
                 }
                 return true
             }
+            is TLRPC.TL_messages_getMessagesViews -> {
+                val peer = PnApi.resolve(req.peer) ?: return false
+                if (peer.type != "channel") return false
+                val ids = req.id.map { it.toLong() }
+                fun build(): TLRPC.TL_messages_messageViews {
+                    val r = TLRPC.TL_messages_messageViews()
+                    for (id in ids) {
+                        val mv = TLRPC.TL_messageViews()
+                        mv.views = PnViews.get(peer.id, id)
+                        mv.flags = mv.flags or 1
+                        r.views.add(mv)
+                    }
+                    return r
+                }
+                if (!req.increment) {
+                    PnApi.reply(onComplete, ts, build(), null)
+                    return true
+                }
+                PnClient.requestWhenReady("msg.views", mapOf("channel" to peer.id, "mids" to ids)) { res ->
+                    try {
+                        val vo = res.getAsJsonObject("views")
+                        if (vo != null) for (id in ids) vo.get(id.toString())?.takeIf { !it.isJsonNull }?.asInt?.let { PnViews.put(peer.id, id, it) }
+                    } catch (_: Throwable) {
+                    }
+                    PnApi.reply(onComplete, ts, build(), null)
+                }
+                return true
+            }
             is TLRPC.TL_messages_deleteHistory -> {
                 val peer = PnApi.resolve(req.peer) ?: return false
                 if (peer.type != "user") return false
@@ -556,6 +584,7 @@ object PnApi4 {
                 } catch (_: Throwable) {}
             }
             if (src.grouped.isNotEmpty()) params["group_id"] = src.grouped
+            if (src.svc.isEmpty() && src.ents.isNotEmpty()) try { params["ents"] = JsonParser.parseString(src.ents) } catch (_: Throwable) {}
             if (!req.drop_author) params["fwd"] = mapOf("name" to author, "ts" to (if (src.fwdTs > 0) src.fwdTs else src.ts))
             if (src.fwdName.isNotEmpty() && !req.drop_author) params["fwd"] = mapOf("name" to src.fwdName, "ts" to src.fwdTs)
             if (k == 0) diagSend("pn fwd: drop_author=" + req.drop_author + " attribution=" + ((params["fwd"] as? Map<*, *>)?.get("name") ?: "none"))

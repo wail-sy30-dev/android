@@ -106,7 +106,17 @@ object PnClient {
         )
     }
 
-    fun parseMessage(o: JsonObject): PnMessage = PnMessage(
+    fun parseMessage(o: JsonObject): PnMessage {
+        try {
+            val v = o.get("views")?.takeIf { !it.isJsonNull }?.asInt ?: 0
+            val ch = o.get("channel_id")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+            if (v > 0 && ch > 0) PnViews.put(ch, o.get("id").asLong, v)
+        } catch (_: Throwable) {
+        }
+        return parseMessageRaw(o)
+    }
+
+    private fun parseMessageRaw(o: JsonObject): PnMessage = PnMessage(
         id = o.get("id").asLong,
         fromId = o.get("from_id")?.asLong ?: 0,
         toId = o.get("to_id")?.asLong ?: 0,

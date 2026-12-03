@@ -721,6 +721,7 @@ object PnMedia {
                     try {
                         val tmp = TLRPC.TL_message()
                         tmp.message = msg.text
+                        PnBridge.applyStoredEntities(tmp, msg.ents)
                         PnBridge.addEntities(tmp)
                         if (tmp.entities.isNotEmpty()) { r.entities.addAll(tmp.entities); r.flags = r.flags or 128 }
                     } catch (_: Throwable) {
@@ -732,9 +733,13 @@ object PnMedia {
                 }
             }
             if (peer.type == "channel") {
-                PnClient.requestWhenReady("channel.post", mapOf("channel" to peer.id, "text" to caption, "reply_to" to replyTo, "media_id" to mediaId), done)
+                val cp = mutableMapOf<String, Any?>("channel" to peer.id, "text" to caption, "reply_to" to replyTo, "media_id" to mediaId)
+                PnEnts.put(cp, req.entities, caption)
+                PnClient.requestWhenReady("channel.post", cp, done)
             } else {
-                PnClient.requestWhenReady("msg.send", mapOf("to" to peer.id, "text" to caption, "reply_to" to replyTo, "media_id" to mediaId), done)
+                val cp = mutableMapOf<String, Any?>("to" to peer.id, "text" to caption, "reply_to" to replyTo, "media_id" to mediaId)
+                PnEnts.put(cp, req.entities, caption)
+                PnClient.requestWhenReady("msg.send", cp, done)
             }
             }
         }.start()
@@ -806,6 +811,7 @@ object PnMedia {
                     "group_id" to groupId,
                     "reply_to" to (if (k == 0) replyTo else 0L),
                 )
+                PnEnts.put(params, single.entities, single.message ?: "")
                 val type: String
                 if (peer.type == "channel") {
                     type = "channel.post"; params["channel"] = peer.id

@@ -212,6 +212,7 @@ object PnApi {
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         val slot = PnVirtualAccount.virtualSlot()
         if (PnReactions.handle(req, onComplete, ts)) return true
+        if (PnContacts.handle(req, onComplete, ts)) return true
         if (PnApi4.handle(req, onComplete, ts)) return true
         if (PnStars.handle(req, onComplete, ts)) return true
         if (PnMedia.handle(req, onComplete, ts)) return true
@@ -221,6 +222,7 @@ object PnApi {
                 val peer = resolve(req.peer) ?: return false
                 val params = mutableMapOf<String, Any?>("mid" to req.id.toLong(), "text" to (req.message ?: ""))
                 if (peer.type == "channel") params["channel"] = peer.id
+                PnEnts.put(params, req.entities, req.message ?: "", true)
                 PnClient.requestWhenReady("msg.edit", params) { res ->
                     if (PnClient.ok(res)) {
                         val m = PnClient.parseMessage(res.getAsJsonObject("message"))
@@ -403,7 +405,7 @@ object PnApi {
             }
             is TLRPC.TL_messages_sendMessage -> {
                 val peer = resolve(req.peer) ?: return false
-                send(slot, peer, req.message ?: "", (req.reply_to as? TLRPC.TL_inputReplyToMessage)?.reply_to_msg_id?.toLong() ?: 0L, onComplete, ts)
+                send(slot, peer, req.message ?: "", (req.reply_to as? TLRPC.TL_inputReplyToMessage)?.reply_to_msg_id?.toLong() ?: 0L, req.entities, onComplete, ts)
                 return true
             }
             is TLRPC.TL_messages_readHistory -> {
@@ -960,7 +962,7 @@ object PnApi {
         return r
     }
 
-    private fun send(slot: Int, peer: Peer, text: String, replyTo: Long, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {
+    private fun send(slot: Int, peer: Peer, text: String, replyTo: Long, entities: List<TLRPC.MessageEntity>?, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {
         val done = { res: JsonObject ->
             if (PnClient.ok(res)) {
                 val msg = PnClient.parseMessage(res.getAsJsonObject("message"))
@@ -974,6 +976,7 @@ object PnApi {
                 try {
                     val tmp = TLRPC.TL_message()
                     tmp.message = msg.text
+                    PnBridge.applyStoredEntities(tmp, msg.ents)
                     PnBridge.addEntities(tmp)
                     if (tmp.entities.isNotEmpty()) { r.entities.addAll(tmp.entities); r.flags = r.flags or 128 }
                 } catch (_: Throwable) {
@@ -984,10 +987,14 @@ object PnApi {
                 reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
             }
         }
+        val sp = mutableMapOf<String, Any?>("text" to text, "reply_to" to replyTo)
+        PnEnts.put(sp, entities, text)
         if (peer.type == "channel") {
-            PnClient.requestWhenReady("channel.post", mapOf("channel" to peer.id, "text" to text, "reply_to" to replyTo), done)
+            sp["channel"] = peer.id
+            PnClient.requestWhenReady("channel.post", sp, done)
         } else {
-            PnClient.requestWhenReady("msg.send", mapOf("to" to peer.id, "text" to text, "reply_to" to replyTo), done)
+            sp["to"] = peer.id
+            PnClient.requestWhenReady("msg.send", sp, done)
         }
     }
 

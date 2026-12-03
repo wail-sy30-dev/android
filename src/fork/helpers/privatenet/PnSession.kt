@@ -386,6 +386,7 @@ class PnSession(var slot: Int) {
      */
     fun syncFromServer() {
         setSyncing(true)
+        try { PnContacts.refresh() } catch (_: Throwable) {}
         var left = 3
         val doneOne = {
             left--
