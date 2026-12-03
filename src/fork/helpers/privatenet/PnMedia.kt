@@ -421,6 +421,13 @@ object PnMedia {
         }
     }
 
+    /** Full-size profile photo or video: same pipeline as chat media. Blocking; keeps the collected bytes (caller discards). */
+    internal fun uploadProfileFile(token: String, f: TLRPC.InputFile?, video: Boolean, err: Array<String>): String? =
+        uploadOne(token, Extract(f, !video, if (video) "video/mp4" else "image/jpeg", if (video) "profile.mp4" else "profile.jpg"), err)
+
+    /** Downloaded copy of a media file (public profile media included). Blocking. */
+    internal fun cachedFile(token: String, mediaId: String): File? = ensureCached(token, mediaId)
+
     private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String, val voice: Boolean = false, val duration: Int = 0, val wave: String = "", val thumb: TLRPC.InputFile? = null, val width: Int = 0, val height: Int = 0, val refMediaId: String? = null)
 
     /** Temporary on-device diagnostics while the send failure is being pinned down. */

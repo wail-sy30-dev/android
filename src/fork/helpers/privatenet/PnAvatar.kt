@@ -166,37 +166,159 @@ object PnAvatar {
         }
     }
 
-    private fun upload(inputFile: TLRPC.InputFile?, channelId: Long?, onDone: (Boolean, String) -> Unit) {
-        val raw = assemble(inputFile)
-        val b64 = raw?.let { shrink(it) }
-        if (b64 == null) {
-            diag("avatar: file " + (if (inputFile == null) "missing" else if (raw == null) "parts missing" else "not an image (" + raw.size + " bytes)"))
-            onDone(false, "PHOTO_INVALID")
-            return
+    /** First frame of a video as JPEG bytes (the avatar thumbnail). */
+    private fun firstFrame(path: String): ByteArray? = try {
+        val r = android.media.MediaMetadataRetriever()
+        try {
+            r.setDataSource(path)
+            val bmp = r.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            if (bmp == null) null else ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        } finally {
+            try { r.release() } catch (_: Throwable) { }
         }
-        val params = mutableMapOf<String, Any?>("data" to b64)
-        if (channelId != null) params["channel"] = channelId
-        PnClient.requestWhenReady("avatar.set", params) { res ->
-            if (PnClient.ok(res)) {
-                val ver = res.get("photo")?.asLong ?: 0L
-                try {
-                    val kind = if (channelId != null) "c" else "u"
-                    val id = channelId ?: (PnClient.me?.id ?: 0L)
-                    cacheFile(kind, id, ver).writeBytes(Base64.decode(b64, Base64.NO_WRAP))
-                } catch (_: Throwable) {
+    } catch (_: Throwable) {
+        null
+    }
+
+    /**
+     * Set a profile photo or video. The small avatar (what chat lists show) goes through avatar.set; the full-size photo
+     * or the video goes through the media pipeline and is listed with profile.add, readable by everyone on the network.
+     */
+    private fun upload(inputFile: TLRPC.InputFile?, videoFile: TLRPC.InputFile?, channelId: Long?, onDone: (Boolean, String) -> Unit) {
+        val sess = PnCtx.cur
+        val token = sess.token
+        Thread {
+            PnCtx.with(sess) {
+                val err = arrayOf("")
+                var rawPhoto = peekParts(inputFile)
+                var videoMediaId: String? = null
+                if (videoFile != null) {
+                    if (token == null) { onDone(false, "AUTH_KEY_UNREGISTERED"); return@with }
+                    if (rawPhoto == null) {
+                        var vf = peekPartsFile(videoFile)
+                        var tmp: File? = null
+                        if (vf == null) {
+                            val vb = peekParts(videoFile)
+                            if (vb != null) { tmp = File(ApplicationLoader.applicationContext.cacheDir, "pn_pv_" + videoFile.id); tmp.writeBytes(vb); vf = tmp }
+                        }
+                        if (vf != null) rawPhoto = firstFrame(vf.path)
+                        try { tmp?.delete() } catch (_: Throwable) { }
+                    }
+                    videoMediaId = PnMedia.uploadProfileFile(token, videoFile, true, err)
+                    if (videoMediaId == null) { discard(videoFile); discard(inputFile); onDone(false, "VIDEO_FILE_INVALID"); return@with }
                 }
-                if (channelId != null) {
-                    PnStore.getChannel(channelId)?.let { PnStore.saveChannel(it.copy(photo = ver)) }
-                    PnBridge.onChannelChanged(channelId)
-                } else {
-                    PnClient.me?.let { PnLive.userChanged(it.copy(photo = ver)) }
+                val b64 = rawPhoto?.let { shrink(it) }
+                if (b64 == null) {
+                    diag("avatar: file " + (if (inputFile == null && videoFile == null) "missing" else "not an image"))
+                    discard(inputFile); discard(videoFile)
+                    onDone(false, "PHOTO_INVALID")
+                    return@with
                 }
-                onDone(true, "")
-            } else {
-                diag("avatar: server refused (" + PnClient.errorCode(res) + ")")
-                onDone(false, PnApi.tgError(PnClient.errorCode(res)))
+                var photoMediaId: String? = null
+                if (videoMediaId == null && token != null && rawPhoto != null) {
+                    photoMediaId = PnMedia.uploadProfileFile(token, inputFile, false, arrayOf(""))
+                }
+                val params = mutableMapOf<String, Any?>("data" to b64)
+                if (channelId != null) params["channel"] = channelId
+                PnClient.requestWhenReady("avatar.set", params) { res ->
+                    if (PnClient.ok(res)) {
+                        val ver = res.get("photo")?.asLong ?: 0L
+                        try {
+                            val kind = if (channelId != null) "c" else "u"
+                            val id = channelId ?: (PnClient.me?.id ?: 0L)
+                            cacheFile(kind, id, ver).writeBytes(Base64.decode(b64, Base64.NO_WRAP))
+                        } catch (_: Throwable) {
+                        }
+                        if (channelId != null) {
+                            PnStore.getChannel(channelId)?.let { PnStore.saveChannel(it.copy(photo = ver)) }
+                            PnBridge.onChannelChanged(channelId)
+                        } else {
+                            PnClient.me?.let { PnLive.userChanged(it.copy(photo = ver)) }
+                        }
+                        val mid = videoMediaId ?: photoMediaId
+                        if (mid != null) {
+                            val pp = mutableMapOf<String, Any?>("media_id" to mid)
+                            if (channelId != null) pp["channel"] = channelId
+                            PnClient.requestWhenReady("profile.add", pp) { pr ->
+                                if (!PnClient.ok(pr)) diag("profile: " + PnClient.errorCode(pr))
+                                discard(inputFile); discard(videoFile)
+                                onDone(true, "")
+                            }
+                        } else {
+                            discard(inputFile); discard(videoFile)
+                            onDone(true, "")
+                        }
+                    } else {
+                        diag("avatar: server refused (" + PnClient.errorCode(res) + ")")
+                        discard(inputFile); discard(videoFile)
+                        onDone(false, PnApi.tgError(PnClient.errorCode(res)))
+                    }
+                }
             }
+        }.start()
+    }
+
+    // ---- profile photo / video list (full-size items; ids offset so they never collide with avatar versions) ----
+
+    private const val PROFILE_BASE = 1_000_000_000_000_000L
+    private class ProfileItem(val pid: Long, val mediaId: String, val video: Boolean, val ts: Long)
+    private val profileItems = java.util.concurrent.ConcurrentHashMap<Long, ProfileItem>()
+
+    private fun profilePhoto(it: ProfileItem): TLRPC.TL_photo {
+        val ph = TLRPC.TL_photo()
+        ph.id = PROFILE_BASE + it.pid
+        ph.date = (it.ts / 1000).toInt()
+        ph.dc_id = DC
+        ph.access_hash = 1L
+        ph.file_reference = ByteArray(0)
+        for ((t, s) in listOf("a" to 160, "c" to 320, "x" to 800)) {
+            val ps = TLRPC.TL_photoSize()
+            ps.type = t; ps.w = s; ps.h = s; ps.size = 1
+            ps.location = loc(ph.id)
+            ph.sizes.add(ps)
         }
+        if (it.video) {
+            val vs = TLRPC.TL_videoSize()
+            vs.type = "u"; vs.w = 800; vs.h = 800; vs.size = 1
+            ph.video_sizes.add(vs)
+            ph.flags = ph.flags or 2
+        }
+        return ph
+    }
+
+    /** Serve a profile item's file: the photo itself, the video, or a first-frame image for a video item. */
+    private fun serveProfile(pid: Long, sizeType: String, offset: Long, limit: Int, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {
+        val item = profileItems[pid]
+        val sess = PnCtx.cur
+        val token = sess.token
+        if (item == null || token == null) { PnApi.reply(onComplete, ts, null, PnApi.error("LOCATION_INVALID")); return }
+        Thread {
+            PnCtx.with(sess) {
+                var file = PnMedia.cachedFile(token, item.mediaId)
+                val type: TLRPC.storage_FileType = if (item.video && sizeType == "u") TLRPC.TL_storage_fileMp4() else TLRPC.TL_storage_fileJpeg()
+                if (file != null && item.video && sizeType != "u") {
+                    val fr = File(ApplicationLoader.applicationContext.cacheDir, "pn_pframe_" + item.mediaId + ".jpg")
+                    if (!fr.exists() || fr.length() == 0L) firstFrame(file.path)?.let { fr.writeBytes(it) }
+                    file = if (fr.exists() && fr.length() > 0) fr else null
+                }
+                if (file == null) { PnApi.reply(onComplete, ts, null, PnApi.error("LOCATION_INVALID")); return@with }
+                try {
+                    RandomAccessFile(file, "r").use { raf ->
+                        val from = offset.coerceAtMost(raf.length())
+                        val n = minOf(limit.toLong(), raf.length() - from).toInt().coerceAtLeast(0)
+                        val buf = ByteArray(n)
+                        raf.seek(from); raf.readFully(buf)
+                        val r = TLRPC.TL_upload_file()
+                        r.type = type; r.mtime = 0
+                        val nb = NativeByteBuffer(n); nb.writeBytes(buf, 0, n); nb.position(0)
+                        r.bytes = nb
+                        PnApi.reply(onComplete, ts, r, null)
+                    }
+                } catch (_: Throwable) {
+                    PnApi.reply(onComplete, ts, null, PnApi.error("LOCATION_INVALID"))
+                }
+            }
+        }.start()
     }
 
     private fun photoResult(ver: Long, userId: Long): TLRPC.TL_photos_photo {
@@ -237,7 +359,7 @@ object PnAvatar {
                 return true
             }
             is TLRPC.TL_photos_uploadProfilePhoto -> {
-                upload(req.file, null) { ok, err ->
+                upload(req.file, req.video, null) { ok, err ->
                     val me = PnClient.me
                     if (ok && me != null) PnApi.reply(onComplete, ts, photoResult(PnStore.userPhoto(me.id), me.id), null)
                     else PnApi.reply(onComplete, ts, null, PnApi.error(err))
@@ -259,7 +381,7 @@ object PnAvatar {
                     }
                     return true
                 }
-                upload(up.file, sid) { ok, err ->
+                upload(up.file, up.video, sid) { ok, err ->
                     if (ok) PnApi.reply(onComplete, ts, TLRPC.TL_updates().also { it.date = (System.currentTimeMillis() / 1000).toInt() }, null)
                     else PnApi.reply(onComplete, ts, null, PnApi.error(err))
                 }
@@ -272,15 +394,42 @@ object PnAvatar {
                     else -> return false
                 }
                 val ver = if (PnClient.me?.id == uid) maxOf(PnStore.userPhoto(uid), PnClient.me?.photo ?: 0L) else PnStore.userPhoto(uid)
-                val r = TLRPC.TL_photos_photos()
-                if (ver > 0 && req.offset == 0) r.photos.add(photoResult(ver, 0L).photo)
-                r.count = r.photos.size
-                r.users.add(PnBridge.makeUser(uid, PnStore.userTitle(uid), PnStore.userUsername(uid), ""))
-                PnApi.reply(onComplete, ts, r, null)
+                PnClient.requestWhenReady("profile.list", mapOf("user" to uid)) { res ->
+                    val r = TLRPC.TL_photos_photos()
+                    val items = ArrayList<ProfileItem>()
+                    if (PnClient.ok(res)) {
+                        for (e in res.getAsJsonArray("items") ?: com.google.gson.JsonArray()) {
+                            val o = e.asJsonObject
+                            val it = ProfileItem(o.get("id").asLong, o.get("media_id").asString, o.get("video")?.asBoolean == true, o.get("ts")?.asLong ?: 0L)
+                            profileItems[it.pid] = it
+                            items.add(it)
+                        }
+                    }
+                    if (items.isNotEmpty()) {
+                        for (it in items.drop(req.offset).take(if (req.limit > 0) req.limit else 80)) r.photos.add(profilePhoto(it))
+                        r.count = items.size
+                    } else {
+                        // photo set before profile lists existed: only the small avatar
+                        if (ver > 0 && req.offset == 0) r.photos.add(photoResult(ver, 0L).photo)
+                        r.count = r.photos.size
+                    }
+                    r.users.add(PnBridge.makeUser(uid, PnStore.userTitle(uid), PnStore.userUsername(uid), ""))
+                    PnApi.reply(onComplete, ts, r, null)
+                }
                 return true
             }
             is TLRPC.TL_photos_deletePhotos -> {
                 val me = PnClient.me ?: return false
+                val pids = req.id.mapNotNull { (it as? TLRPC.TL_inputPhoto)?.id }.filter { it >= PROFILE_BASE }.map { it - PROFILE_BASE }
+                if (pids.isNotEmpty()) {
+                    // removing listed profile items; the small avatar follows the newest remaining one on the next list
+                    fun del(k: Int) {
+                        if (k >= pids.size) { PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null); return }
+                        PnClient.requestWhenReady("profile.delete", mapOf("pid" to pids[k])) { del(k + 1) }
+                    }
+                    del(0)
+                    return true
+                }
                 PnClient.requestWhenReady("avatar.set", mapOf("data" to "")) { res ->
                     if (PnClient.ok(res)) {
                         PnLive.userChanged(me.copy(photo = 0L))
@@ -305,6 +454,10 @@ object PnAvatar {
             }
             is TLRPC.TL_upload_getFile -> {
                 val pl = req.location as? TLRPC.TL_inputPhotoFileLocation
+                if (pl != null && pl.id >= PROFILE_BASE) {
+                    serveProfile(pl.id - PROFILE_BASE, pl.thumb_size ?: "", req.offset, req.limit, onComplete, ts)
+                    return true
+                }
                 if (pl != null) {
                     // full-size view from a photo list: the photo id is the avatar version
                     val serveBytes = { data: ByteArray ->
