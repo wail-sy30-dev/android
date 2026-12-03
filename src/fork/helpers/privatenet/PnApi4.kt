@@ -548,6 +548,7 @@ object PnApi4 {
             if (src.grouped.isNotEmpty()) params["group_id"] = src.grouped
             if (!req.drop_author) params["fwd"] = mapOf("name" to author, "ts" to (if (src.fwdTs > 0) src.fwdTs else src.ts))
             if (src.fwdName.isNotEmpty() && !req.drop_author) params["fwd"] = mapOf("name" to src.fwdName, "ts" to src.fwdTs)
+            if (k == 0) diagSend("pn fwd: drop_author=" + req.drop_author + " attribution=" + ((params["fwd"] as? Map<*, *>)?.get("name") ?: "none"))
             val type: String
             if (to.type == "channel") {
                 type = "channel.post"; params["channel"] = to.id

@@ -84,9 +84,6 @@ class InuSettingsActivity : SettingsPageActivity() {
         items.add(mkSubPageButton(BUTTON_ACCT_BACKUP, R.drawable.entiny_profile_accounts, LocaleController.getString(R.string.InuAcctBackupTitle)))
         items.add(UItem.asShadow(null))
 
-        items.add(mkSubPageButton(BUTTON_PRIVATENET, R.drawable.entiny_network_notifications, LocaleController.getString(R.string.InuPnTitle)))
-        items.add(UItem.asShadow(null))
-
         val whatsNewTitle = LocaleController.getString(R.string.InuWhatsNew)
         items.add(mkSubPageButton(BUTTON_WHATS_NEW, R.drawable.entiny_sparkles, SettingsBadge.title(whatsNewTitle, isNew = NewFeatureBadges.active)))
         items.add(UItem.asShadow(null))
@@ -176,7 +173,6 @@ class InuSettingsActivity : SettingsPageActivity() {
                 SearchRegistry.Entry("plugins-open", R.string.InuPlugins, BUTTON_PLUGINS),
                 SearchRegistry.Entry("whats-new", R.string.InuWhatsNew, BUTTON_WHATS_NEW),
                 SearchRegistry.Entry("account-backup", R.string.InuAcctBackupTitle, BUTTON_ACCT_BACKUP),
-                SearchRegistry.Entry("private-network", R.string.InuPnTitle, BUTTON_PRIVATENET),
             ),
         )
     }
