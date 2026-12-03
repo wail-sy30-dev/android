@@ -137,7 +137,7 @@ object PnMedia {
         doc.dc_id = DC
         if (mime.startsWith("video/")) {
             val vd = TLRPC.TL_documentAttributeVideo()
-            vd.duration = o.get("duration")?.asInt ?: 0
+            vd.duration = o.get("duration")?.asDouble ?: 0.0
             vd.w = o.get("w")?.asInt ?: 0
             vd.h = o.get("h")?.asInt ?: 0
             vd.supports_streaming = true
@@ -167,7 +167,7 @@ object PnMedia {
         val voice = o.get("voice")?.asBoolean ?: false
         if (dur > 0 || voice) {
             val au = TLRPC.TL_documentAttributeAudio()
-            au.duration = dur
+            au.duration = dur.toDouble()
             au.voice = voice
             o.get("wave")?.asString?.takeIf { it.isNotEmpty() }?.let {
                 try {
@@ -435,12 +435,12 @@ object PnMedia {
             for (a in m.attributes) {
                 if (a is TLRPC.TL_documentAttributeFilename && !a.file_name.isNullOrEmpty()) name = a.file_name
                 if (a is TLRPC.TL_documentAttributeAudio) {
-                    duration = a.duration.coerceAtLeast(0)
+                    duration = a.duration.coerceAtLeast(0.0).toInt()
                     voice = a.voice
                     a.waveform?.takeIf { it.isNotEmpty() }?.let { wave = android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
                 }
                 if (a is TLRPC.TL_documentAttributeVideo) {
-                    duration = a.duration.coerceAtLeast(0)
+                    duration = a.duration.coerceAtLeast(0.0).toInt()
                     width = a.w.coerceAtLeast(0)
                     height = a.h.coerceAtLeast(0)
                 }
