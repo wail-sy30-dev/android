@@ -32,6 +32,8 @@ import java.util.concurrent.ConcurrentHashMap
 object PnMedia {
 
     private const val DC = 2
+    private const val REF_PREFIX = "PNM1" // file_reference marker for media uploaded through our pipeline
+    private val HEX32 = Regex("[0-9a-f]{32}")
     private const val MAX_BYTES = 20L * 1024 * 1024
     private const val MAX_TOTAL = 2L * 1024 * 1024 * 1024 // Telegram's own limit; big uploads spill to disk in PnAvatar
     private val locks = ConcurrentHashMap<String, Any>()
@@ -318,6 +320,7 @@ object PnMedia {
     @JvmStatic
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         when (req) {
+            is TLRPC.TL_messages_uploadMedia -> return uploadMedia(req, onComplete, ts)
             is TLRPC.TL_messages_sendMedia -> return sendMedia(req, onComplete, ts)
             is TLRPC.TL_messages_sendMultiMedia -> return sendMultiMedia(req, onComplete, ts)
             is TLRPC.TL_upload_getFile -> {
@@ -418,7 +421,7 @@ object PnMedia {
         }
     }
 
-    private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String, val voice: Boolean = false, val duration: Int = 0, val wave: String = "", val thumb: TLRPC.InputFile? = null, val width: Int = 0, val height: Int = 0)
+    private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String, val voice: Boolean = false, val duration: Int = 0, val wave: String = "", val thumb: TLRPC.InputFile? = null, val width: Int = 0, val height: Int = 0, val refMediaId: String? = null)
 
     /** Temporary on-device diagnostics while the send failure is being pinned down. */
     private fun diagSend(text: String) {
@@ -457,11 +460,119 @@ object PnMedia {
             }
             return Extract(m.file, false, mime, name, voice, duration, wave, m.thumb, width, height)
         }
+        // Already-uploaded reference (album items after messages.uploadMedia, forwards, re-sends): no bytes to upload.
+        val ref = refOf(m)
+        if (ref != null) return Extract(null, m is TLRPC.TL_inputMediaPhoto, "", "", refMediaId = ref)
         return null
+    }
+
+    /** Media id carried by an already-uploaded reference input: the file_reference marker first, the id+access_hash pair as fallback. */
+    private fun refOf(m: TLRPC.InputMedia?): String? {
+        val id: Long
+        val hash: Long
+        val ref: ByteArray?
+        when (m) {
+            is TLRPC.TL_inputMediaPhoto -> { val p = m.id ?: return null; id = p.id; hash = p.access_hash; ref = p.file_reference }
+            is TLRPC.TL_inputMediaDocument -> { val d = m.id ?: return null; id = d.id; hash = d.access_hash; ref = d.file_reference }
+            else -> return null
+        }
+        if (ref != null && ref.size == REF_PREFIX.length + 32) {
+            val s = String(ref, Charsets.UTF_8)
+            if (s.startsWith(REF_PREFIX) && HEX32.matches(s.substring(REF_PREFIX.length))) return s.substring(REF_PREFIX.length)
+        }
+        return mediaIdOf(id, hash)
+    }
+
+    /** Answers already given for a file id, so a retried messages.uploadMedia does not re-upload discarded bytes. */
+    private val uploadedRefs = ConcurrentHashMap<Long, String>()
+
+    /** Synthesized messages.uploadMedia answer: a messageMedia whose id/access_hash/file_reference all carry the media id, like stock gets from a real DC. */
+    private fun descriptorFor(orig: TLRPC.InputMedia?, mediaId: String): TLRPC.MessageMedia {
+        val (pid, hash) = idsOf(mediaId)
+        val ref = (REF_PREFIX + mediaId).toByteArray(Charsets.UTF_8)
+        val now = (System.currentTimeMillis() / 1000).toInt()
+        val spoiler = orig?.spoiler == true
+        if (orig is TLRPC.TL_inputMediaUploadedDocument || orig is TLRPC.TL_inputMediaDocument) {
+            val d = TLRPC.TL_document()
+            d.id = pid
+            d.access_hash = hash
+            d.file_reference = ref
+            d.date = now
+            d.dc_id = DC
+            d.mime_type = (orig as? TLRPC.TL_inputMediaUploadedDocument)?.mime_type ?: "application/octet-stream"
+            d.size = 0L
+            d.thumbs = ArrayList()
+            d.attributes = (orig as? TLRPC.TL_inputMediaUploadedDocument)?.attributes ?: ArrayList()
+            val md = TLRPC.TL_messageMediaDocument()
+            md.document = d
+            md.flags = md.flags or 1
+            md.spoiler = spoiler
+            for (a in d.attributes) {
+                if (a is TLRPC.TL_documentAttributeAudio) { md.voice = a.voice }
+                if (a is TLRPC.TL_documentAttributeVideo) { md.video = true; md.round = a.round_message }
+            }
+            return md
+        }
+        val p = TLRPC.TL_photo()
+        p.id = pid
+        p.access_hash = hash
+        p.file_reference = ref
+        p.date = now
+        p.dc_id = DC
+        p.sizes = ArrayList()
+        val mp = TLRPC.TL_messageMediaPhoto()
+        mp.photo = p
+        mp.flags = mp.flags or 1
+        mp.spoiler = spoiler
+        return mp
+    }
+
+    /**
+     * messages.uploadMedia: stock converts every uploaded album item (and live-photo/cover flows) through this before
+     * sending, replacing the Uploaded input with a reference. Missing this call is what killed albums: the request
+     * fell through to a generic failure and stock marked every item as an error. Run it through our pipeline and
+     * answer with a reference descriptor that sendMultiMedia later resolves back to the same media id.
+     */
+    private fun uploadMedia(req: TLRPC.TL_messages_uploadMedia, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
+        refOf(req.media)?.let {
+            PnApi.reply(onComplete, ts, descriptorFor(req.media, it), null)
+            return true
+        }
+        val ex = extract(req.media) ?: return false
+        val sess = PnCtx.cur
+        val token = sess.token
+        if (token == null) {
+            PnApi.reply(onComplete, ts, null, PnApi.error("AUTH_KEY_UNREGISTERED"))
+            return true
+        }
+        Thread {
+            PnCtx.with(sess) ctx@{
+                val fid = ex.file?.id ?: 0L
+                val cached = uploadedRefs[fid]
+                if (cached != null) {
+                    PnApi.reply(onComplete, ts, descriptorFor(req.media, cached), null)
+                    return@ctx
+                }
+                val err = arrayOf("")
+                val mediaId = uploadOne(token, ex, err)
+                if (mediaId == null) {
+                    diagSend("pn upload failed: " + err[0])
+                    PnApi.reply(onComplete, ts, null, PnApi.error(err[0]))
+                    return@ctx
+                }
+                if (uploadedRefs.size > 500) uploadedRefs.clear()
+                uploadedRefs[fid] = mediaId
+                PnAvatar.discard(ex.file)
+                ex.thumb?.let { PnAvatar.discard(it) }
+                PnApi.reply(onComplete, ts, descriptorFor(req.media, mediaId), null)
+            }
+        }.start()
+        return true
     }
 
     /** Upload one file to the store, sliced into 20 MB parts when it is over the single-request limit; returns the media id, or null with err[0] set. Blocking. */
     private fun uploadOne(token: String, ex: Extract, err: Array<String>): String? {
+        if (ex.refMediaId != null) return ex.refMediaId // reference to media already on the server: nothing to upload
         val spilled = PnAvatar.peekPartsFile(ex.file)
         if (spilled != null) return uploadSpilled(token, ex, spilled, err)
         val raw = PnAvatar.peekParts(ex.file)
@@ -586,7 +697,10 @@ object PnMedia {
         val peer = PnApi.resolve(req.peer) ?: return false
         val singles = req.multi_media
         if (singles.isEmpty()) return false
-        if (extract(singles[0].media) == null) return false
+        if (extract(singles[0].media) == null) {
+            diagSend("pn album: unsupported item " + singles[0].media?.javaClass?.simpleName)
+            return false
+        }
         val token = PnCtx.cur.token
         val replyTo = (req.reply_to as? TLRPC.TL_inputReplyToMessage)?.reply_to_msg_id?.toLong() ?: 0L
         val slot = PnVirtualAccount.virtualSlot()

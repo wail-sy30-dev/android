@@ -1,6 +1,7 @@
 package desu.inugram.helpers.privatenet
 
 import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import org.telegram.messenger.MessagesStorage
 import org.telegram.tgnet.RequestDelegate
 import org.telegram.tgnet.RequestDelegateTimestamp
@@ -524,7 +525,14 @@ object PnApi4 {
             // Original author for the "Forwarded from" header. A channel post shows the channel, a message of a chat shows its sender.
             val author = if (src.peerType == "channel" && PnStore.getChannel(src.peerId)?.kind != "group") PnStore.channelTitle(src.peerId)
             else PnStore.userTitle(src.fromId)
-            val params = mutableMapOf<String, Any?>("text" to src.text)
+            val params = mutableMapOf<String, Any?>("text" to (if (req.drop_media_captions) "" else src.text))
+            // Media travels as a reference to the already-uploaded file; the server lets any participant re-attach it.
+            if (src.media.isNotEmpty()) {
+                try {
+                    val mid = JsonParser.parseString(src.media).asJsonObject?.get("id")?.asString
+                    if (!mid.isNullOrEmpty()) params["media_id"] = mid
+                } catch (_: Throwable) {}
+            }
             if (!req.drop_author) params["fwd"] = mapOf("name" to author, "ts" to (if (src.fwdTs > 0) src.fwdTs else src.ts))
             if (src.fwdName.isNotEmpty() && !req.drop_author) params["fwd"] = mapOf("name" to src.fwdName, "ts" to src.fwdTs)
             val type: String
