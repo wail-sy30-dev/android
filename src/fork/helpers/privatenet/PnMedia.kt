@@ -1,6 +1,7 @@
 package desu.inugram.helpers.privatenet
 
 import android.graphics.BitmapFactory
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import org.telegram.messenger.ApplicationLoader
@@ -32,6 +33,7 @@ object PnMedia {
 
     private const val DC = 2
     private const val MAX_BYTES = 20L * 1024 * 1024
+    private const val MAX_TOTAL = 200L * 1024 * 1024 // in-memory cap; bigger files need streaming parts
     private val locks = ConcurrentHashMap<String, Any>()
 
     private fun baseUrl(): String =
@@ -128,6 +130,57 @@ object PnMedia {
             c.setFixedLengthStreamingMode(data.size)
             c.setRequestProperty("Authorization", "Bearer $token")
             c.outputStream.use { it.write(data) }
+            val j = JsonParser.parseString(readAll(c)).asJsonObject
+            if (j.get("ok")?.asBoolean == true) j.getAsJsonObject("media") else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** Upload one slice (max 20 MB); returns the store file id and size, or null. Blocking. */
+    private fun putSlice(token: String, data: ByteArray, off: Int, len: Int, name: String, mime: String): Pair<String, Int>? {
+        return try {
+            val c = URL(baseUrl() + "/media?slice=1&name=" + enc(name) + "&mime=" + enc(mime)).openConnection() as HttpURLConnection
+            c.requestMethod = "PUT"
+            c.doOutput = true
+            c.connectTimeout = 30000
+            c.readTimeout = 120000
+            c.setFixedLengthStreamingMode(len)
+            c.setRequestProperty("Authorization", "Bearer $token")
+            c.outputStream.use { it.write(data, off, len) }
+            val j = JsonParser.parseString(readAll(c)).asJsonObject
+            if (j.get("ok")?.asBoolean == true) j.get("file_id").asString to len else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** Tie uploaded slices into one media record; returns the descriptor, or null. Blocking. */
+    private fun commitSlices(token: String, name: String, mime: String, w: Int, h: Int, parts: List<Pair<String, Int>>): JsonObject? {
+        return try {
+            val c = URL(baseUrl() + "/media/commit").openConnection() as HttpURLConnection
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.connectTimeout = 30000
+            c.readTimeout = 30000
+            c.setRequestProperty("Authorization", "Bearer $token")
+            c.setRequestProperty("Content-Type", "application/json")
+            val body = JsonObject()
+            body.addProperty("name", name)
+            body.addProperty("mime", mime)
+            body.addProperty("w", w)
+            body.addProperty("h", h)
+            val pa = JsonArray()
+            val sa = JsonArray()
+            for (part in parts) {
+                pa.add(part.first)
+                sa.add(part.second)
+            }
+            body.add("parts", pa)
+            body.add("sizes", sa)
+            val bytes = body.toString().toByteArray(Charsets.UTF_8)
+            c.setFixedLengthStreamingMode(bytes.size)
+            c.outputStream.use { it.write(bytes) }
             val j = JsonParser.parseString(readAll(c)).asJsonObject
             if (j.get("ok")?.asBoolean == true) j.getAsJsonObject("media") else null
         } catch (_: Throwable) {
@@ -236,14 +289,14 @@ object PnMedia {
         return null
     }
 
-    /** Upload one file to the store; returns the media id, or null with err[0] set. Blocking. */
+    /** Upload one file to the store, sliced into 20 MB parts when it is over the single-request limit; returns the media id, or null with err[0] set. Blocking. */
     private fun uploadOne(token: String, ex: Extract, err: Array<String>): String? {
         val raw = PnAvatar.takeParts(ex.file)
         if (raw == null || raw.isEmpty()) {
             err[0] = "FILE_PARTS_INVALID"
             return null
         }
-        if (raw.size > MAX_BYTES) {
+        if (raw.size > MAX_TOTAL) {
             err[0] = "FILE_SIZE_EXTREMELY_BIG"
             return null
         }
@@ -255,7 +308,25 @@ object PnMedia {
             w = o.outWidth.coerceAtLeast(0)
             h = o.outHeight.coerceAtLeast(0)
         }
-        val desc = put(token, raw, ex.name, ex.mime, w, h)
+        val desc: JsonObject?
+        if (raw.size <= MAX_BYTES) {
+            desc = put(token, raw, ex.name, ex.mime, w, h)
+        } else {
+            val parts = ArrayList<Pair<String, Int>>()
+            var off = 0
+            var failed = false
+            while (off < raw.size) {
+                val n = minOf(MAX_BYTES, (raw.size - off).toLong()).toInt()
+                val slice = putSlice(token, raw, off, n, ex.name, ex.mime)
+                if (slice == null) {
+                    failed = true
+                    break
+                }
+                parts.add(slice)
+                off += n
+            }
+            desc = if (failed) null else commitSlices(token, ex.name, ex.mime, w, h, parts)
+        }
         val mediaId = desc?.get("id")?.asString
         if (mediaId == null) err[0] = "MEDIA_EMPTY"
         return mediaId
