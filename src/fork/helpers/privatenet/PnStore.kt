@@ -419,21 +419,23 @@ object PnStore {
             if (it.moveToFirst()) it.getLong(0) else null
         }
 
-    data class DSettings(val muteUntil: Long = 0, val pinned: Boolean = false, val ttl: Int = 0, val unread: Int = 0, val unreadMark: Boolean = false)
+    data class DSettings(val muteUntil: Long = 0, val pinned: Boolean = false, val ttl: Int = 0, val unread: Int = 0, val unreadMark: Boolean = false, val pinRank: Int = 0)
 
     fun dsettings(peerType: String, peerId: Long): DSettings =
         db.rawQuery("SELECT mute_until, pinned, ttl, unread, unread_mark FROM dsettings WHERE peer_type = ? AND peer_id = ?", arrayOf(peerType, peerId.toString())).use {
-            if (it.moveToFirst()) DSettings(it.getLong(0), it.getInt(1) == 1, it.getInt(2), it.getInt(3), it.getInt(4) == 1) else DSettings()
+            if (it.moveToFirst()) DSettings(it.getLong(0), it.getInt(1) > 0, it.getInt(2), it.getInt(3), it.getInt(4) == 1, it.getInt(1)) else DSettings()
         }
 
+    fun maxPinRank(): Int = db.rawQuery("SELECT MAX(pinned) FROM dsettings", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
     @Synchronized
-    fun saveDsettings(peerType: String, peerId: Long, mute: Long? = null, pinned: Boolean? = null, ttl: Int? = null, unread: Int? = null, unreadMark: Boolean? = null) {
+    fun saveDsettings(peerType: String, peerId: Long, mute: Long? = null, pinned: Boolean? = null, ttl: Int? = null, unread: Int? = null, unreadMark: Boolean? = null, pinRank: Int? = null) {
         val o = dsettings(peerType, peerId)
         val v = ContentValues()
         v.put("peer_type", peerType)
         v.put("peer_id", peerId)
         v.put("mute_until", mute ?: o.muteUntil)
-        v.put("pinned", if (pinned ?: o.pinned) 1 else 0)
+        v.put("pinned", if (pinRank != null) pinRank else if (pinned == null) o.pinRank else if (!pinned) 0 else if (o.pinRank > 0) o.pinRank else (maxPinRank() + 1))
         v.put("ttl", ttl ?: o.ttl)
         v.put("unread", unread ?: o.unread)
         v.put("unread_mark", if (unreadMark ?: o.unreadMark) 1 else 0)

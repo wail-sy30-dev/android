@@ -122,7 +122,7 @@ object PnBridge {
             res.users.add(makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
             seenUsers.add(me.id)
         }
-        for (c in PnStore.conversations()) {
+        for (c in PnStore.conversations().sortedByDescending { PnStore.dsettings(it.peerType, it.peerId).pinRank }) {
             val b = dialogBits(c.peerType, c.peerId) ?: continue
             b.chat?.let { res.chats.add(it) }
             if (b.user != null && seenUsers.add(c.peerId)) res.users.add(b.user)

@@ -65,6 +65,24 @@ object PnApi3 {
                 }
                 return true
             }
+            is TLRPC.TL_messages_reorderPinnedDialogs -> {
+                val items = ArrayList<Map<String, Any?>>()
+                val peers = ArrayList<PnApi.Peer>()
+                for (dp in req.order) {
+                    val peer = PnApi.resolve((dp as? TLRPC.TL_inputDialogPeer)?.peer) ?: continue
+                    peers.add(peer)
+                    items.add(peerParams(peer))
+                }
+                val rank = HashMap<String, Int>()
+                peers.forEachIndexed { i, p -> rank[p.type + ":" + p.id] = peers.size - i }
+                PnClient.requestWhenReady("dialog.reorder_pins", mutableMapOf<String, Any?>("items" to items)) { res ->
+                    ack(res, onComplete, ts, {
+                        peers.forEach { p -> if (PnStore.dsettings(p.type, p.id).pinned) PnStore.saveDsettings(p.type, p.id, pinRank = rank[p.type + ":" + p.id]) }
+                        PnBridge.sync()
+                    })
+                }
+                return true
+            }
             is TLRPC.TL_messages_markDialogUnread -> {
                 val peer = PnApi.resolve((req.peer as? TLRPC.TL_inputDialogPeer)?.peer) ?: return false
                 val p = peerParams(peer)
