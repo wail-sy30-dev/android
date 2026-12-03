@@ -11,13 +11,13 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnClient {
 
-    data class PnUser(val id: Long, val number: String, val name: String, val username: String?, val created: Long = 0, val photo: Long = 0, val verified: Boolean = false)
+    data class PnUser(val id: Long, val number: String, val name: String, val username: String?, val created: Long = 0, val photo: Long = 0, val verified: Boolean = false, val deleted: Boolean = false)
     data class PnMessage(
         val id: Long, val fromId: Long, val toId: Long, val channelId: Long, val text: String, val ts: Long, val from: PnUser?,
         val replyTo: Long = 0, val edited: Long = 0, val pinned: Boolean = false, val read: Boolean = true,
         val expireAt: Long = 0, val reactions: String = "",
         val fwdName: String = "", val fwdTs: Long = 0,
-        val media: String = "", val groupId: String = "",
+        val media: String = "", val groupId: String = "", val svc: String = "",
     )
     data class PnChannel(
         val id: Long, val title: String, val username: String, val role: String?,
@@ -101,6 +101,7 @@ object PnClient {
             created = o.get("created")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
             photo = o.get("photo")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
             verified = o.get("verified")?.takeIf { !it.isJsonNull }?.asBoolean ?: false,
+            deleted = o.get("deleted")?.takeIf { !it.isJsonNull }?.asBoolean ?: false,
         )
     }
 
@@ -122,6 +123,7 @@ object PnClient {
         fwdTs = o.getAsJsonObject("fwd")?.get("ts")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
         media = o.get("media")?.takeIf { it.isJsonObject }?.toString() ?: "",
         groupId = o.get("group_id")?.takeIf { !it.isJsonNull }?.asString ?: "",
+        svc = o.get("svc")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "",
     )
 
     fun ok(res: JsonObject): Boolean = res.get("ok")?.asBoolean ?: false

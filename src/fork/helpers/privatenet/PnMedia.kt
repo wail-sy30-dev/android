@@ -425,6 +425,7 @@ object PnMedia {
 
     /** Temporary on-device diagnostics while the send failure is being pinned down. */
     private fun diagSend(text: String) {
+        if (!PN_DIAG) return
         org.telegram.messenger.AndroidUtilities.runOnUIThread {
             try {
                 android.widget.Toast.makeText(org.telegram.messenger.ApplicationLoader.applicationContext, text, android.widget.Toast.LENGTH_LONG).show()

@@ -183,6 +183,7 @@ object PnVirtualAccount {
     }
 
     private fun diag(text: String) {
+        if (!PN_DIAG) return
         AndroidUtilities.runOnUIThread {
             try {
                 android.widget.Toast.makeText(org.telegram.messenger.ApplicationLoader.applicationContext, text, android.widget.Toast.LENGTH_LONG).show()

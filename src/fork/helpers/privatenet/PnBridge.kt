@@ -184,6 +184,18 @@ object PnBridge {
             sm.flags = sm.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
             return sm
         }
+        if (m.svc == "create" && peerType == "channel") {
+            val sm = TLRPC.TL_messageService()
+            sm.id = m.id.toInt()
+            sm.date = (m.ts / 1000).toInt()
+            sm.action = TLRPC.TL_messageActionChannelCreate().also { it.title = PnStore.channelTitle(peerId) }
+            sm.peer_id = peer
+            sm.dialog_id = dialogId
+            sm.from_id = TLRPC.TL_peerChannel().also { it.channel_id = channelChatId(peerId) }
+            sm.flags = sm.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
+            sm.post = PnStore.getChannel(peerId)?.kind != "group"
+            return sm
+        }
         val msg = TLRPC.TL_message()
         msg.id = m.id.toInt()
         msg.date = (m.ts / 1000).toInt()
@@ -409,7 +421,7 @@ object PnBridge {
         val peerType = if (m.channelId != 0L) "channel" else "user"
         val peerId = if (m.channelId != 0L) m.channelId else m.fromId
         if (peerType == "channel") PnStore.removeChannelNote(peerId)
-        val stored = PnStore.StoredMessage(m.id, peerType, peerId, m.fromId, m.toId, m.text, m.ts, false, m.replyTo, m.edited, m.pinned, true, m.expireAt, m.reactions, m.fwdName, m.fwdTs, m.media, m.groupId)
+        val stored = PnStore.StoredMessage(m.id, peerType, peerId, m.fromId, m.toId, m.text, m.ts, false, m.replyTo, m.edited, m.pinned, true, m.expireAt, m.reactions, m.fwdName, m.fwdTs, m.media, m.groupId, m.svc)
         val msg = makeMessage(stored, peerType, peerId, true)
         val users = ArrayList<TLRPC.User>()
         val chats = ArrayList<TLRPC.Chat>()
@@ -461,6 +473,12 @@ object PnBridge {
     fun makeUser(serverId: Long, name: String, username: String?, phone: String): TLRPC.User {
         val u = TLRPC.TL_user()
         u.id = userPeerId(serverId)
+        if (PnStore.userDeleted(serverId)) {
+            // stock deleted-account look: no name, no photo, no phone; the UI shows "Deleted Account" and its placeholder avatar
+            u.first_name = ""; u.last_name = ""; u.deleted = true; u.username = null; u.phone = ""
+            u.status = TLRPC.TL_userStatusEmpty(); u.access_hash = 1L
+            return u
+        }
         u.first_name = name.ifEmpty { phone.ifEmpty { PnStore.userNumber(serverId).ifEmpty { "#$serverId" } } }
         u.last_name = ""
         u.deleted = false

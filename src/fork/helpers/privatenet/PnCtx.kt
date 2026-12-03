@@ -22,3 +22,6 @@ object PnCtx {
         }
     }
 }
+
+/** Diagnostic toasts for the private-network client. Off in release builds. */
+const val PN_DIAG = false

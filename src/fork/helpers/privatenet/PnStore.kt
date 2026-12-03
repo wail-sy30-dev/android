@@ -14,7 +14,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_VERSION = 12
+    private const val DB_VERSION = 14
 
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
@@ -139,6 +139,13 @@ object PnStore {
                 // album id shared by the messages of one album
                 try { db.execSQL("ALTER TABLE messages ADD COLUMN grouped TEXT NOT NULL DEFAULT ''") } catch (_: Throwable) {}
             }
+            if (oldVersion < 14) {
+                try { db.execSQL("ALTER TABLE users ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
+            }
+            if (oldVersion < 13) {
+                // service-message kind ("create" for channel/group creation); empty for ordinary messages
+                try { db.execSQL("ALTER TABLE messages ADD COLUMN svc TEXT NOT NULL DEFAULT ''") } catch (_: Throwable) {}
+            }
         }
     }
 
@@ -148,7 +155,7 @@ object PnStore {
         val replyTo: Long = 0, val edited: Long = 0, val pinned: Boolean = false, val read: Boolean = true,
         val expireAt: Long = 0, val reactions: String = "",
         val fwdName: String = "", val fwdTs: Long = 0,
-        val media: String = "", val grouped: String = "",
+        val media: String = "", val grouped: String = "", val svc: String = "",
     )
 
     data class Conversation(
@@ -161,6 +168,13 @@ object PnStore {
     @Synchronized
     fun saveUser(u: PnClient.PnUser) {
         val v = ContentValues()
+        if (u.deleted) {
+            // a deleted account keeps only its id: no name, number, username or photo
+            v.put("id", u.id); v.put("number", ""); v.put("name", ""); v.putNull("username")
+            v.put("photo", 0); v.put("verified", 0); v.put("deleted", 1)
+            db.insertWithOnConflict("users", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+            return
+        }
         val old = db.rawQuery("SELECT number, name, username, photo, verified FROM users WHERE id = ?", arrayOf(u.id.toString())).use { c ->
             if (c.moveToFirst()) arrayOf(c.getString(0) ?: "", c.getString(1) ?: "", c.getString(2), c.getLong(3).toString(), c.getLong(4).toString()) else null
         }
@@ -245,6 +259,7 @@ object PnStore {
         v.put("fwd_ts", msg.fwdTs)
         v.put("media", msg.media)
         v.put("grouped", msg.groupId)
+        v.put("svc", msg.svc)
         db.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_REPLACE)
         msg.from?.let { saveUser(it) }
     }
@@ -424,6 +439,9 @@ object PnStore {
             if (c.moveToFirst()) c.getString(0).ifEmpty { c.getString(1) } else "$userId"
         }
 
+    fun userDeleted(userId: Long): Boolean =
+        db.rawQuery("SELECT deleted FROM users WHERE id = ?", arrayOf(userId.toString())).use { c -> c.moveToFirst() && c.getInt(0) == 1 }
+
     fun userNumber(userId: Long): String =
         db.rawQuery("SELECT number FROM users WHERE id = ?", arrayOf(userId.toString())).use { c -> if (c.moveToFirst()) c.getString(0) ?: "" else "" }
 
@@ -460,7 +478,7 @@ object PnStore {
 
     fun hasUser(userId: Long): Boolean =
         db.rawQuery("SELECT name, number FROM users WHERE id = ?", arrayOf(userId.toString())).use { c ->
-            c.moveToFirst() && (!c.getString(0).isNullOrEmpty() || !c.getString(1).isNullOrEmpty())
+            c.moveToFirst() && (!c.getString(0).isNullOrEmpty() || !c.getString(1).isNullOrEmpty() || userDeleted(userId))
         }
 
     fun userPhoto(userId: Long): Long =
@@ -534,5 +552,6 @@ object PnStore {
         fwdTs = c.getLong(c.getColumnIndexOrThrow("fwd_ts")),
         media = c.getString(c.getColumnIndexOrThrow("media")) ?: "",
         grouped = c.getString(c.getColumnIndexOrThrow("grouped")) ?: "",
+        svc = c.getString(c.getColumnIndexOrThrow("svc")) ?: "",
     )
 }

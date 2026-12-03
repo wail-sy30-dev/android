@@ -334,7 +334,12 @@ class PnSession(var slot: Int) {
                 }
             }
             "session.terminated" -> PnApi2.localLogout()
-            "dialog.updated", "user.deleted" -> PnBridge.sync()
+            "user.deleted" -> {
+                val did = obj.getAsJsonObject("user")?.get("id")?.takeIf { !it.isJsonNull }?.asLong
+                if (did != null) PnLive.userChanged(PnClient.PnUser(did, "", "", null, deleted = true))
+                PnBridge.sync()
+            }
+            "dialog.updated" -> PnBridge.sync()
             "channel.deleted" -> {
                 val id = obj.getAsJsonObject("channel").get("id").asLong
                 PnStore.removeChannel(id)

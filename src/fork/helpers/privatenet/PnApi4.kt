@@ -21,6 +21,7 @@ object PnApi4 {
 
     /** Temporary on-device diagnostics while the forward failure is being pinned down. */
     private fun diagSend(text: String) {
+        if (!PN_DIAG) return
         org.telegram.messenger.AndroidUtilities.runOnUIThread {
             try {
                 android.widget.Toast.makeText(org.telegram.messenger.ApplicationLoader.applicationContext, text, android.widget.Toast.LENGTH_LONG).show()
@@ -510,7 +511,7 @@ object PnApi4 {
         val skipped = ArrayList<Long>()
         val items = req.id.mapIndexedNotNull { i, id ->
             val m = PnStore.getMessage(from.type, from.id, id.toLong())
-            if (m == null || m.id >= PnStore.SVC_BASE) { skipped.add(id.toLong()); null } else Triple(m, req.random_id.getOrNull(i) ?: 0L, i)
+            if (m == null || m.id >= PnStore.SVC_BASE || m.svc.isNotEmpty()) { skipped.add(id.toLong()); null } else Triple(m, req.random_id.getOrNull(i) ?: 0L, i)
         }
         if (skipped.isNotEmpty()) diagSend("pn fwd: " + skipped.size + " of " + req.id.size + " not in local store")
         if (items.isEmpty()) {

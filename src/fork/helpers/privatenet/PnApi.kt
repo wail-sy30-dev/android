@@ -464,12 +464,9 @@ object PnApi {
                     if (PnClient.ok(res)) {
                         val c = PnClient.parseChannel(res.getAsJsonObject("channel"))
                         PnStore.saveChannel(c.copy(role = "owner"))
-                        val text = createdText(group)
-                        PnClient.requestWhenReady("channel.post", mapOf("channel" to c.id, "text" to text)) { pr ->
-                            if (PnClient.ok(pr)) PnStore.saveMessage(PnClient.parseMessage(pr.getAsJsonObject("message")))
-                            PnBridge.sync()
-                            reply(onComplete, ts, updatesWithChannel(c.id), null)
-                        }
+                        // the server already wrote the creation service message; sync pulls it in
+                        PnBridge.sync()
+                        reply(onComplete, ts, updatesWithChannel(c.id), null)
                     } else {
                         reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
                     }
@@ -663,6 +660,7 @@ object PnApi {
         "not_allowed" -> "CHAT_ADMIN_REQUIRED"
         "message_not_found" -> "MESSAGE_ID_INVALID"
         "slow_mode" -> "SLOWMODE_WAIT_30"
+        "user_deleted" -> "USER_DEACTIVATED"
         else -> code.uppercase()
     }
 

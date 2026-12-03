@@ -157,6 +157,7 @@ object PnAvatar {
     }
 
     private fun diag(text: String) {
+        if (!PN_DIAG) return
         org.telegram.messenger.AndroidUtilities.runOnUIThread {
             try {
                 android.widget.Toast.makeText(ApplicationLoader.applicationContext, text, android.widget.Toast.LENGTH_LONG).show()
