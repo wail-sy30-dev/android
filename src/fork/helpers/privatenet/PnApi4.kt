@@ -96,6 +96,74 @@ object PnApi4 {
                 }
                 return true
             }
+            is TLRPC.TL_messages_searchGlobal -> {
+                val q = (req.q ?: "").trim()
+                val out = TLRPC.TL_messages_messages()
+                val me = PnClient.me
+                if (q.isEmpty() || me == null) {
+                    PnApi.reply(onComplete, ts, out, null)
+                    return true
+                }
+                PnClient.requestWhenReady("msg.search", mapOf("query" to q, "limit" to 50)) { res ->
+                    if (!PnClient.ok(res)) {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                        return@requestWhenReady
+                    }
+                    val seenU = HashSet<Long>()
+                    val seenC = HashSet<Long>()
+                    out.users.add(PnBridge.makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number)); seenU.add(me.id)
+                    val items = ArrayList<Pair<Long, TLRPC.Message>>()
+                    try {
+                        res.getAsJsonArray("messages")?.forEach {
+                            val m = PnClient.parseMessage(it.asJsonObject)
+                            m.from?.let { u -> PnStore.saveUser(u) }
+                            PnStore.saveMessage(m)
+                            val pid = if (m.fromId == me.id) m.toId else m.fromId
+                            val st = PnStore.getMessage("user", pid, m.id) ?: return@forEach
+                            if (seenU.add(pid)) out.users.add(PnBridge.makeUser(pid, PnStore.userTitle(pid), PnStore.userUsername(pid), ""))
+                            if (seenU.add(m.fromId)) out.users.add(PnBridge.makeUser(m.fromId, PnStore.userTitle(m.fromId), PnStore.userUsername(m.fromId), ""))
+                            items.add(m.ts to PnBridge.makeMessage(st, "user", pid, false))
+                        }
+                        res.getAsJsonArray("channel_hits")?.forEach {
+                            val o = it.asJsonObject
+                            val co = o.getAsJsonObject("channel")
+                            val cid = co.get("id").asLong
+                            val m = PnClient.parseMessage(o.getAsJsonObject("message"))
+                            m.from?.let { u -> PnStore.saveUser(u) }
+                            PnStore.saveMessage(m)
+                            val st = PnStore.getMessage("channel", cid, m.id) ?: return@forEach
+                            if (seenC.add(cid)) out.chats.add(PnBridge.makeChannel(cid, PnStore.channelTitle(cid).ifEmpty { co.get("title")?.asString ?: "" }, PnStore.channelUsername(cid) ?: co.get("username")?.takeIf { x -> !x.isJsonNull }?.asString))
+                            if (m.fromId != 0L && seenU.add(m.fromId)) out.users.add(PnBridge.makeUser(m.fromId, PnStore.userTitle(m.fromId), PnStore.userUsername(m.fromId), ""))
+                            items.add(m.ts to PnBridge.makeMessage(st, "channel", cid, false))
+                        }
+                    } catch (_: Throwable) {
+                    }
+                    for ((_, m) in items.sortedByDescending { it.first }) out.messages.add(m)
+                    out.count = out.messages.size
+                    PnApi.reply(onComplete, ts, out, null)
+                }
+                return true
+            }
+            is TLRPC.TL_messages_report -> {
+                val peer = PnApi.resolve(req.peer)
+                if (peer == null || (peer.type != "user" && peer.type != "channel")) return false
+                val reason = if (req.option != null && req.option.isNotEmpty()) String(req.option, Charsets.UTF_8) else ""
+                val p = mutableMapOf<String, Any?>("reason" to (reason + (if ((req.message ?: "").isNotEmpty()) ": " + req.message else "")), "msg_ids" to req.id.map { it.toLong() })
+                if (peer.type == "channel") p["channel"] = peer.id else p["peer"] = peer.id
+                PnClient.requestWhenReady("report.submit", p) { res ->
+                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, TLRPC.TL_reportResultReported(), null)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
+            is TL_account.updateStatus -> {
+                PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                return true
+            }
+            is TLRPC.TL_messages_setDefaultReaction -> {
+                PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                return true
+            }
             is TLRPC.TL_messages_deleteHistory -> {
                 val peer = PnApi.resolve(req.peer) ?: return false
                 if (peer.type != "user") return false
