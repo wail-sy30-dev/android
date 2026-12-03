@@ -380,7 +380,7 @@ object PnMedia {
             }
             var thumbId: String? = null
             if (ex.thumb != null) {
-                val tRaw = PnAvatar.takeParts(ex.thumb)
+                val tRaw = PnAvatar.peekParts(ex.thumb)
                 if (tRaw != null && tRaw.isNotEmpty() && tRaw.size <= MAX_BYTES) {
                     var tw = 0
                     var th = 0
@@ -412,13 +412,23 @@ object PnMedia {
             val mediaId = desc?.get("id")?.asString
             if (mediaId == null) err[0] = "MEDIA_EMPTY"
             return mediaId
-        } finally {
-            try { file.delete() } catch (_: Throwable) {
-            }
+        } catch (_: Throwable) {
+            err[0] = "MEDIA_EMPTY"
+            return null
         }
     }
 
     private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String, val voice: Boolean = false, val duration: Int = 0, val wave: String = "", val thumb: TLRPC.InputFile? = null, val width: Int = 0, val height: Int = 0)
+
+    /** Temporary on-device diagnostics while the send failure is being pinned down. */
+    private fun diagSend(text: String) {
+        org.telegram.messenger.AndroidUtilities.runOnUIThread {
+            try {
+                android.widget.Toast.makeText(org.telegram.messenger.ApplicationLoader.applicationContext, text, android.widget.Toast.LENGTH_LONG).show()
+            } catch (_: Throwable) {
+            }
+        }
+    }
 
     /** File reference and display metadata of an uploaded-media input, or null for inputs we do not handle. */
     private fun extract(m: TLRPC.InputMedia?): Extract? {
@@ -452,9 +462,9 @@ object PnMedia {
 
     /** Upload one file to the store, sliced into 20 MB parts when it is over the single-request limit; returns the media id, or null with err[0] set. Blocking. */
     private fun uploadOne(token: String, ex: Extract, err: Array<String>): String? {
-        val spilled = PnAvatar.takePartsFile(ex.file)
+        val spilled = PnAvatar.peekPartsFile(ex.file)
         if (spilled != null) return uploadSpilled(token, ex, spilled, err)
-        val raw = PnAvatar.takeParts(ex.file)
+        val raw = PnAvatar.peekParts(ex.file)
         if (raw == null || raw.isEmpty()) {
             err[0] = "FILE_PARTS_INVALID"
             return null
@@ -473,7 +483,7 @@ object PnMedia {
         }
         var thumbId: String? = null
         if (ex.thumb != null) {
-            val tRaw = PnAvatar.takeParts(ex.thumb)
+            val tRaw = PnAvatar.peekParts(ex.thumb)
             if (tRaw != null && tRaw.isNotEmpty() && tRaw.size <= MAX_BYTES) {
                 var tw = 0
                 var th = 0
@@ -523,11 +533,14 @@ object PnMedia {
             val err = arrayOf("")
             val mediaId = uploadOne(token, ex, err)
             if (mediaId == null) {
+                diagSend("pn upload failed: " + err[0])
                 PnApi.reply(onComplete, ts, null, PnApi.error(err[0]))
                 return@Thread
             }
             val done = { res: JsonObject ->
                 if (PnClient.ok(res)) {
+                    PnAvatar.discard(ex.file)
+                    ex.thumb?.let { PnAvatar.discard(it) }
                     val msg = PnClient.parseMessage(res.getAsJsonObject("message"))
                     PnStore.saveMessage(msg)
                     val r = TLRPC.TL_updateShortSentMessage()
@@ -549,6 +562,7 @@ object PnMedia {
                     }
                     PnApi.reply(onComplete, ts, r, null)
                 } else {
+                    diagSend("pn send failed: " + PnClient.errorCode(res))
                     PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
                 }
             }
@@ -579,7 +593,7 @@ object PnMedia {
         }
         Thread {
             val groupId = java.util.concurrent.ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE).toString()
-            val uploads = ArrayList<Pair<TLRPC.TL_inputSingleMedia, String>>()
+            val uploads = ArrayList<Triple<TLRPC.TL_inputSingleMedia, String, Extract>>()
             val err = arrayOf("")
             for (single in singles) {
                 val ex = extract(single.media)
@@ -589,9 +603,10 @@ object PnMedia {
                 }
                 val mediaId = uploadOne(token, ex, err)
                 if (mediaId == null) break
-                uploads.add(single to mediaId)
+                uploads.add(Triple(single, mediaId, ex))
             }
             if (uploads.isEmpty()) {
+                diagSend("pn upload failed: " + err[0].ifEmpty { "MEDIA_EMPTY" })
                 PnApi.reply(onComplete, ts, null, PnApi.error(err[0].ifEmpty { "MEDIA_EMPTY" }))
                 return@Thread
             }
@@ -607,11 +622,13 @@ object PnMedia {
 
             fun next(k: Int) {
                 if (k >= uploads.size) {
-                    if (upd.updates.isEmpty()) PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(failed ?: "unknown")))
-                    else PnApi.reply(onComplete, ts, upd, null)
+                    if (upd.updates.isEmpty()) {
+                        diagSend("pn send failed: " + (failed ?: "unknown"))
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(failed ?: "unknown")))
+                    } else PnApi.reply(onComplete, ts, upd, null)
                     return
                 }
-                val (single, mediaId) = uploads[k]
+                val (single, mediaId, ex) = uploads[k]
                 val params = mutableMapOf<String, Any?>(
                     "text" to (single.message ?: ""),
                     "media_id" to mediaId,
@@ -626,6 +643,8 @@ object PnMedia {
                 }
                 PnClient.requestWhenReady(type, params) { res ->
                     if (PnClient.ok(res)) {
+                        PnAvatar.discard(ex.file)
+                        ex.thumb?.let { PnAvatar.discard(it) }
                         val m = PnClient.parseMessage(res.getAsJsonObject("message"))
                         PnStore.saveMessage(m)
                         val stored = PnStore.getMessage(peer.type, peer.id, m.id)

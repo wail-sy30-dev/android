@@ -115,12 +115,33 @@ object PnAvatar {
         return Base64.encodeToString(os.toByteArray(), Base64.NO_WRAP)
     }
 
-    private fun assemble(f: TLRPC.InputFile?): ByteArray? {
+    private fun assemble(f: TLRPC.InputFile?, remove: Boolean = true): ByteArray? {
         val id = f?.id ?: return null
-        val m = synchronized(parts) { parts.remove(id) } ?: return null
+        val m = (if (remove) synchronized(parts) { parts.remove(id) } else synchronized(parts) { parts[id] }) ?: return null
         val os = ByteArrayOutputStream()
         for (e in m.values) os.write(e)
         return os.toByteArray()
+    }
+
+    /** Same as takeParts but keeps the bytes, so a failed send can be retried. Pair with discard after success. */
+    internal fun peekParts(f: TLRPC.InputFile?): ByteArray? = assemble(f, remove = false)
+
+    /** Same as takePartsFile but keeps the spill file for retries. The caller must NOT delete the file. */
+    internal fun peekPartsFile(f: TLRPC.InputFile?): File? {
+        val id = f?.id ?: return null
+        if (!spilledIds.contains(id)) return null
+        val file = spillFile(id)
+        return if (file.exists()) file else null
+    }
+
+    /** Drop everything collected for an upload after its message was accepted by the server. */
+    internal fun discard(f: TLRPC.InputFile?) {
+        val id = f?.id ?: return
+        synchronized(parts) { parts.remove(id) }
+        spilledIds.remove(id)
+        synchronized(partSizes) { partSizes.remove(id) }
+        try { spillFile(id).delete() } catch (_: Throwable) {
+        }
     }
 
     /** Upload parts of a finished stock upload (used by media sending). Removes them. Null for spilled uploads - take those with takePartsFile. */
