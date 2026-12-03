@@ -20,7 +20,7 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Photos, files and voice notes in chats (video comes later).
+ * Photos, files, voice notes and videos in chats.
  *
  * Sending: stock uploads the file as parts (collected by PnAvatar), then calls messages.sendMedia. We PUT the bytes
  * to the server (/media, streamed to the file store), then send the message with the returned media id.
@@ -45,6 +45,39 @@ object PnMedia {
     fun mediaIdOf(id: Long, hash: Long): String = String.format("%016x%016x", id, hash)
 
     private fun cacheFile(mediaId: String) = File(ApplicationLoader.applicationContext.cacheDir, "pn_media_$mediaId")
+
+    private val thumbs = ConcurrentHashMap<String, String>()
+    private var thumbsLoaded = false
+    private fun thumbStore() = File(ApplicationLoader.applicationContext.cacheDir, "pn_thumbs.json")
+
+    @Synchronized
+    private fun loadThumbs() {
+        if (thumbsLoaded) return
+        thumbsLoaded = true
+        try {
+            val o = JsonParser.parseString(thumbStore().readText()).asJsonObject
+            for (k in o.keySet()) thumbs[k] = o.get(k).asString
+        } catch (_: Throwable) {
+        }
+    }
+
+    @Synchronized
+    private fun putThumb(doc: String, thumb: String) {
+        loadThumbs()
+        if (thumbs[doc] == thumb) return
+        thumbs[doc] = thumb
+        try {
+            val o = JsonObject()
+            for ((k, v) in thumbs) o.addProperty(k, v)
+            thumbStore().writeText(o.toString())
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun thumbFor(doc: String): String? {
+        loadThumbs()
+        return thumbs[doc]
+    }
 
     private fun loc(volume: Long, local: Int): TLRPC.TL_fileLocationToBeDeprecated =
         TLRPC.TL_fileLocationToBeDeprecated().also {
@@ -102,6 +135,31 @@ object PnMedia {
         doc.mime_type = mime
         doc.size = size
         doc.dc_id = DC
+        if (mime.startsWith("video/")) {
+            val vd = TLRPC.TL_documentAttributeVideo()
+            vd.duration = o.get("duration")?.asInt ?: 0
+            vd.w = o.get("w")?.asInt ?: 0
+            vd.h = o.get("h")?.asInt ?: 0
+            vd.supports_streaming = true
+            doc.attributes.add(vd)
+            o.get("thumb")?.asString?.takeIf { it.length == 32 }?.let { tid ->
+                try {
+                    val (tloc, _) = idsOf(tid)
+                    putThumb(mid, tid)
+                    val tw = vd.w.let { if (it > 0) it else 320 }
+                    val th = vd.h.let { if (it > 0) it else 240 }
+                    val sm = minOf(320f / tw, 320f / th, 1f)
+                    val t = TLRPC.TL_photoSize()
+                    t.type = "m"
+                    t.w = (tw * sm).toInt().coerceAtLeast(1)
+                    t.h = (th * sm).toInt().coerceAtLeast(1)
+                    t.size = 0
+                    t.location = loc(tloc, 1)
+                    doc.thumbs.add(t)
+                } catch (_: Throwable) {
+                }
+            }
+        }
         val fn = TLRPC.TL_documentAttributeFilename()
         fn.file_name = name
         doc.attributes.add(fn)
@@ -135,12 +193,13 @@ object PnMedia {
     }
 
     /** Upload bytes; returns the server's media descriptor object, or null on failure. Blocking. */
-    private fun put(token: String, data: ByteArray, ex: Extract, w: Int, h: Int): JsonObject? {
+    private fun put(token: String, data: ByteArray, ex: Extract, w: Int, h: Int, thumbId: String? = null): JsonObject? {
         return try {
             var u = baseUrl() + "/media?name=" + enc(ex.name) + "&mime=" + enc(ex.mime) + "&w=" + w + "&h=" + h
             if (ex.voice) u += "&voice=1"
             if (ex.duration > 0) u += "&duration=" + ex.duration
             if (ex.wave.isNotEmpty()) u += "&wave=" + enc(ex.wave)
+            if (thumbId != null) u += "&thumb=" + thumbId
             val c = URL(u).openConnection() as HttpURLConnection
             c.requestMethod = "PUT"
             c.doOutput = true
@@ -175,7 +234,7 @@ object PnMedia {
     }
 
     /** Tie uploaded slices into one media record; returns the descriptor, or null. Blocking. */
-    private fun commitSlices(token: String, ex: Extract, w: Int, h: Int, parts: List<Pair<String, Int>>): JsonObject? {
+    private fun commitSlices(token: String, ex: Extract, w: Int, h: Int, parts: List<Pair<String, Int>>, thumbId: String? = null): JsonObject? {
         return try {
             val c = URL(baseUrl() + "/media/commit").openConnection() as HttpURLConnection
             c.requestMethod = "POST"
@@ -192,6 +251,7 @@ object PnMedia {
             if (ex.voice) body.addProperty("voice", true)
             if (ex.duration > 0) body.addProperty("duration", ex.duration)
             if (ex.wave.isNotEmpty()) body.addProperty("wave", ex.wave)
+            if (thumbId != null) body.addProperty("thumb", thumbId)
             val pa = JsonArray()
             val sa = JsonArray()
             for (part in parts) {
@@ -272,7 +332,9 @@ object PnMedia {
                     is TLRPC.TL_inputDocumentFileLocation -> { photo = false; id = l.id; hash = l.access_hash }
                     else -> return false
                 }
-                val mediaId = mediaIdOf(id, hash)
+                var mediaId = mediaIdOf(id, hash)
+                val wantThumb = (req.location as? TLRPC.TL_inputDocumentFileLocation)?.thumb_size?.isNotEmpty() == true
+                if (wantThumb) thumbFor(mediaId)?.let { mediaId = it }
                 val token = PnCtx.cur.token
                 val offset = req.offset
                 val limit = req.limit
@@ -296,7 +358,7 @@ object PnMedia {
         return false
     }
 
-    private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String, val voice: Boolean = false, val duration: Int = 0, val wave: String = "")
+    private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String, val voice: Boolean = false, val duration: Int = 0, val wave: String = "", val thumb: TLRPC.InputFile? = null, val width: Int = 0, val height: Int = 0)
 
     /** File reference and display metadata of an uploaded-media input, or null for inputs we do not handle. */
     private fun extract(m: TLRPC.InputMedia?): Extract? {
@@ -307,6 +369,8 @@ object PnMedia {
             var voice = false
             var duration = 0
             var wave = ""
+            var width = 0
+            var height = 0
             m.mime_type?.takeIf { it.isNotEmpty() }?.let { mime = it }
             for (a in m.attributes) {
                 if (a is TLRPC.TL_documentAttributeFilename && !a.file_name.isNullOrEmpty()) name = a.file_name
@@ -315,8 +379,13 @@ object PnMedia {
                     voice = a.voice
                     a.waveform?.takeIf { it.isNotEmpty() }?.let { wave = android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
                 }
+                if (a is TLRPC.TL_documentAttributeVideo) {
+                    duration = a.duration.coerceAtLeast(0)
+                    width = a.w.coerceAtLeast(0)
+                    height = a.h.coerceAtLeast(0)
+                }
             }
-            return Extract(m.file, false, mime, name, voice, duration, wave)
+            return Extract(m.file, false, mime, name, voice, duration, wave, m.thumb, width, height)
         }
         return null
     }
@@ -332,17 +401,30 @@ object PnMedia {
             err[0] = "FILE_SIZE_EXTREMELY_BIG"
             return null
         }
-        var w = 0
-        var h = 0
+        var w = ex.width
+        var h = ex.height
         if (ex.isPhoto) {
             val o = BitmapFactory.Options().also { it.inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(raw, 0, raw.size, o)
             w = o.outWidth.coerceAtLeast(0)
             h = o.outHeight.coerceAtLeast(0)
         }
+        var thumbId: String? = null
+        if (ex.thumb != null) {
+            val tRaw = PnAvatar.takeParts(ex.thumb)
+            if (tRaw != null && tRaw.isNotEmpty() && tRaw.size <= MAX_BYTES) {
+                var tw = 0
+                var th = 0
+                val o = BitmapFactory.Options().also { it.inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(tRaw, 0, tRaw.size, o)
+                tw = o.outWidth.coerceAtLeast(0)
+                th = o.outHeight.coerceAtLeast(0)
+                thumbId = put(token, tRaw, Extract(ex.thumb, true, "image/jpeg", "thumb.jpg"), tw, th)?.get("id")?.asString
+            }
+        }
         val desc: JsonObject?
         if (raw.size <= MAX_BYTES) {
-            desc = put(token, raw, ex, w, h)
+            desc = put(token, raw, ex, w, h, thumbId)
         } else {
             val parts = ArrayList<Pair<String, Int>>()
             var off = 0
@@ -357,7 +439,7 @@ object PnMedia {
                 parts.add(slice)
                 off += n
             }
-            desc = if (failed) null else commitSlices(token, ex, w, h, parts)
+            desc = if (failed) null else commitSlices(token, ex, w, h, parts, thumbId)
         }
         val mediaId = desc?.get("id")?.asString
         if (mediaId == null) err[0] = "MEDIA_EMPTY"
