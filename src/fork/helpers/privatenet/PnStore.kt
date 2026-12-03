@@ -14,7 +14,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_VERSION = 10
+    private const val DB_VERSION = 11
 
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
@@ -49,6 +49,7 @@ object PnStore {
                      reactions TEXT NOT NULL DEFAULT '',
                      fwd_name TEXT NOT NULL DEFAULT '',
                      fwd_ts INTEGER NOT NULL DEFAULT 0,
+                     media TEXT NOT NULL DEFAULT '',
                      PRIMARY KEY (peer_type, peer_id, id)
                    )"""
             )
@@ -130,6 +131,10 @@ object PnStore {
                 try { db.execSQL("ALTER TABLE messages ADD COLUMN fwd_name TEXT NOT NULL DEFAULT ''") } catch (_: Throwable) {}
                 try { db.execSQL("ALTER TABLE messages ADD COLUMN fwd_ts INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
             }
+            if (oldVersion < 11) {
+                // must stay after the rebuild above (a rebuilt table has no media column yet)
+                try { db.execSQL("ALTER TABLE messages ADD COLUMN media TEXT NOT NULL DEFAULT ''") } catch (_: Throwable) {}
+            }
         }
     }
 
@@ -139,6 +144,7 @@ object PnStore {
         val replyTo: Long = 0, val edited: Long = 0, val pinned: Boolean = false, val read: Boolean = true,
         val expireAt: Long = 0, val reactions: String = "",
         val fwdName: String = "", val fwdTs: Long = 0,
+        val media: String = "",
     )
 
     data class Conversation(
@@ -233,6 +239,7 @@ object PnStore {
         v.put("reactions", msg.reactions)
         v.put("fwd_name", msg.fwdName)
         v.put("fwd_ts", msg.fwdTs)
+        v.put("media", msg.media)
         db.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_REPLACE)
         msg.from?.let { saveUser(it) }
     }
@@ -520,5 +527,6 @@ object PnStore {
         reactions = c.getString(c.getColumnIndexOrThrow("reactions")) ?: "",
         fwdName = c.getString(c.getColumnIndexOrThrow("fwd_name")) ?: "",
         fwdTs = c.getLong(c.getColumnIndexOrThrow("fwd_ts")),
+        media = c.getString(c.getColumnIndexOrThrow("media")) ?: "",
     )
 }

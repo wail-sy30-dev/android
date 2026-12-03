@@ -91,6 +91,9 @@ object PnAvatar {
         return os.toByteArray()
     }
 
+    /** Upload parts of a finished stock upload (used by media sending). Removes them. */
+    internal fun takeParts(f: TLRPC.InputFile?): ByteArray? = assemble(f)
+
     private fun diag(text: String) {
         org.telegram.messenger.AndroidUtilities.runOnUIThread {
             try {

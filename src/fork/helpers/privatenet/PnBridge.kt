@@ -191,6 +191,12 @@ object PnBridge {
         msg.out = m.mine
         msg.unread = unread || (m.mine && !m.read)
         msg.media = TLRPC.TL_messageMediaEmpty()
+        if (m.media.isNotEmpty()) {
+            PnMedia.buildMedia(m.media)?.let {
+                msg.media = it
+                msg.flags = msg.flags or 512
+            }
+        }
         if (m.replyTo > 0) {
             val rh = TLRPC.TL_messageReplyHeader()
             rh.reply_to_msg_id = m.replyTo.toInt()
@@ -399,7 +405,7 @@ object PnBridge {
         val peerType = if (m.channelId != 0L) "channel" else "user"
         val peerId = if (m.channelId != 0L) m.channelId else m.fromId
         if (peerType == "channel") PnStore.removeChannelNote(peerId)
-        val stored = PnStore.StoredMessage(m.id, peerType, peerId, m.fromId, m.toId, m.text, m.ts, false, m.replyTo, m.edited, m.pinned, true, m.expireAt, m.reactions, m.fwdName, m.fwdTs)
+        val stored = PnStore.StoredMessage(m.id, peerType, peerId, m.fromId, m.toId, m.text, m.ts, false, m.replyTo, m.edited, m.pinned, true, m.expireAt, m.reactions, m.fwdName, m.fwdTs, m.media)
         val msg = makeMessage(stored, peerType, peerId, true)
         val users = ArrayList<TLRPC.User>()
         val chats = ArrayList<TLRPC.Chat>()

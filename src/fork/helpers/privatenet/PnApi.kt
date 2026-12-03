@@ -45,6 +45,7 @@ object PnApi {
         val slot = PnVirtualAccount.virtualSlot()
         if (PnApi4.handle(req, onComplete, ts)) return true
         if (PnStars.handle(req, onComplete, ts)) return true
+        if (PnMedia.handle(req, onComplete, ts)) return true
         if (PnApi2.handle(req, onComplete, ts)) return true
         when (req) {
             is TLRPC.TL_messages_editMessage -> {
