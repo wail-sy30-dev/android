@@ -42,10 +42,9 @@ object PnReactions {
     private var retries = 0
 
     /** The real account may not be connected yet when the virtual one starts: ask again a few times. */
-    private fun retryLater() {
+    private fun retryLater(slot: Int) {
         if (retries >= 4) return
         retries++
-        val slot = PnVirtualAccount.virtualSlot()
         org.telegram.messenger.AndroidUtilities.runOnUIThread({
             try {
                 org.telegram.messenger.MediaDataController.getInstance(slot).loadReactions(false, 0)
@@ -59,8 +58,9 @@ object PnReactions {
         val isTop = req is TLRPC.TL_messages_getTopReactions
         val isRecent = req is TLRPC.TL_messages_getRecentReactions
         if (!isList && !isTop && !isRecent) return false
+        val slot = PnVirtualAccount.virtualSlot()
         val real = realAccount()
-        if (real < 0) return if (isList) { retryLater(); PnApi.reply(onComplete, ts, null, PnApi.error("REACTIONS_UNAVAILABLE")); true } else false
+        if (real < 0) return if (isList) { retryLater(slot); PnApi.reply(onComplete, ts, null, PnApi.error("REACTIONS_UNAVAILABLE")); true } else false
         // Ask the real account for the full answer, never "not modified".
         when (req) {
             is TLRPC.TL_messages_getAvailableReactions -> req.hash = 0
@@ -76,7 +76,7 @@ object PnReactions {
                 }
                 PnApi.reply(onComplete, ts, res, null)
             } else if (isList) {
-                retryLater()
+                retryLater(slot)
                 PnApi.reply(onComplete, ts, null, err ?: PnApi.error("REACTIONS_UNAVAILABLE"))
             } else if (!PnApi4.handle(req, onComplete, ts)) {
                 PnApi.reply(onComplete, ts, null, err ?: PnApi.error("REACTIONS_UNAVAILABLE"))
