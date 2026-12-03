@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import com.google.gson.Gson
 import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import org.telegram.messenger.ApplicationLoader
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -307,6 +308,24 @@ class PnSession(var slot: Int) {
                 PnStore.saveMessage(m)
                 val peer = if (m.fromId == me?.id) m.toId else m.fromId
                 PnLive.replace("user", peer, m.id)
+            }
+            "poll.updated" -> {
+                try {
+                    val mid = obj.get("mid").asLong
+                    val isCh = obj.has("channel")
+                    val pid = if (isCh) obj.get("channel").asLong else obj.get("peer").asLong
+                    val ptype = if (isCh) "channel" else "user"
+                    val st = PnStore.getMessage(ptype, pid, mid)
+                    if (st != null && st.ents.isNotEmpty()) {
+                        val cur = JsonParser.parseString(st.ents).asJsonObject
+                        val inc = obj.getAsJsonObject("poll")
+                        cur.add("total", inc.get("total")); cur.add("closed", inc.get("closed"))
+                        val co = cur.getAsJsonArray("options"); val io = inc.getAsJsonArray("options")
+                        for (i in 0 until minOf(co.size(), io.size())) co[i].asJsonObject.add("voters", io[i].asJsonObject.get("voters"))
+                        PnStore.saveMessage(st.copy(ents = cur.toString()))
+                        PnLive.replace(ptype, pid, mid)
+                    }
+                } catch (_: Throwable) {}
             }
             "channel.msg.edited" -> {
                 val m = PnClient.parseMessage(obj.getAsJsonObject("message"))

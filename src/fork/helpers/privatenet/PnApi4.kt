@@ -144,6 +144,35 @@ object PnApi4 {
                 }
                 return true
             }
+            is TLRPC.TL_messages_sendMedia -> {
+                if (req.media is TLRPC.TL_inputMediaPoll) return sendPoll(req, onComplete, ts)
+            }
+            is TLRPC.TL_messages_sendVote -> {
+                val peer = PnApi.resolve(req.peer) ?: return false
+                val opts = req.options.map { (it.firstOrNull() ?: 0).toInt() and 0xff }
+                val params = mutableMapOf<String, Any?>("mid" to req.msg_id.toLong(), "options" to opts)
+                if (peer.type == "channel") params["channel"] = peer.id else params["peer"] = peer.id
+                PnClient.requestWhenReady("poll.vote", params) { res ->
+                    if (!PnClient.ok(res)) {
+                        PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                        return@requestWhenReady
+                    }
+                    PnStore.getMessage(peer.type, peer.id, req.msg_id.toLong())?.let {
+                        PnStore.saveMessage(it.copy(ents = res.getAsJsonObject("poll").toString()))
+                    }
+                    PnLive.replace(peer.type, peer.id, req.msg_id.toLong())
+                    val u = TLRPC.TL_updates()
+                    u.date = (System.currentTimeMillis() / 1000).toInt()
+                    PnApi.reply(onComplete, ts, u, null)
+                }
+                return true
+            }
+            is TLRPC.TL_messages_getPollResults -> {
+                val u = TLRPC.TL_updates()
+                u.date = (System.currentTimeMillis() / 1000).toInt()
+                PnApi.reply(onComplete, ts, u, null)
+                return true
+            }
             is TLRPC.TL_messages_report -> {
                 val peer = PnApi.resolve(req.peer)
                 if (peer == null || (peer.type != "user" && peer.type != "channel")) return false
@@ -592,6 +621,57 @@ object PnApi4 {
             }
         }
         return false
+    }
+
+    /** Poll creation: the poll is a normal message plus a poll record on the server (votes are anonymous). */
+    private fun sendPoll(req: TLRPC.TL_messages_sendMedia, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
+        val peer = PnApi.resolve(req.peer) ?: return false
+        val im = req.media as TLRPC.TL_inputMediaPoll
+        val poll = im.poll
+        val answers = poll.answers.map { it.text.text }
+        val params = mutableMapOf<String, Any?>(
+            "question" to poll.question.text, "options" to answers,
+            "multiple" to poll.multiple_choice, "quiz" to poll.quiz,
+        )
+        if (poll.quiz) params["correct"] = (im.correct_answers.firstOrNull() ?: 0)
+        if (!im.solution.isNullOrEmpty()) params["explanation"] = im.solution
+        val replyTo = (req.reply_to as? TLRPC.TL_inputReplyToMessage)?.reply_to_msg_id?.toLong() ?: 0L
+        if (replyTo > 0) params["reply_to"] = replyTo
+        if (peer.type == "channel") params["channel"] = peer.id else params["to"] = peer.id
+        val pts = MessagesStorage.getInstance(slot()).lastPtsValue
+        PnClient.requestWhenReady("poll.send", params) { res ->
+            if (!PnClient.ok(res)) {
+                PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                return@requestWhenReady
+            }
+            val m = PnClient.parseMessage(res.getAsJsonObject("message"))
+            PnStore.saveMessage(m)
+            val stored = PnStore.getMessage(peer.type, peer.id, m.id)
+            val upd = TLRPC.TL_updates()
+            upd.date = (System.currentTimeMillis() / 1000).toInt()
+            val me = PnClient.me
+            if (me != null) upd.users.add(PnBridge.makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
+            if (peer.type == "channel") upd.chats.add(PnBridge.makeChannel(peer.id, PnStore.channelTitle(peer.id), PnStore.channelUsername(peer.id)))
+            else upd.users.add(PnBridge.makeUser(peer.id, PnStore.userTitle(peer.id), PnStore.userUsername(peer.id), ""))
+            if (stored != null) {
+                val idu = TL_update.TL_updateMessageID()
+                idu.id = m.id.toInt()
+                idu.random_id = req.random_id
+                upd.updates.add(idu)
+                val tm = PnBridge.makeMessage(stored, peer.type, peer.id, false)
+                if (peer.type == "channel") {
+                    val u = TL_update.TL_updateNewChannelMessage()
+                    u.message = tm; u.pts = pts + 2; u.pts_count = 1
+                    upd.updates.add(u)
+                } else {
+                    val u = TL_update.TL_updateNewMessage()
+                    u.message = tm; u.pts = pts + 2; u.pts_count = 1
+                    upd.updates.add(u)
+                }
+            }
+            PnApi.reply(onComplete, ts, upd, null)
+        }
+        return true
     }
 
     private fun buildMixed(rows: List<Pair<PnApi.Peer, PnStore.StoredMessage>>): TLRPC.messages_Messages {

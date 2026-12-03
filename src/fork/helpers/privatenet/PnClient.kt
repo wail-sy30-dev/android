@@ -135,7 +135,7 @@ object PnClient {
         media = o.get("media")?.takeIf { it.isJsonObject }?.toString() ?: "",
         groupId = o.get("group_id")?.takeIf { !it.isJsonNull }?.asString ?: "",
         svc = o.get("svc")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "",
-        ents = if (o.get("svc")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString == "gift") (o.get("gift")?.takeIf { it.isJsonObject }?.toString() ?: "")
+        ents = if (o.get("svc")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString in setOf("gift", "poll")) (o.get("gift")?.takeIf { it.isJsonObject }?.toString() ?: "")
         else (o.get("ents")?.takeIf { it.isJsonArray }?.toString() ?: ""),
     )
 

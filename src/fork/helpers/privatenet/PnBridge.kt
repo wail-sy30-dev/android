@@ -207,6 +207,65 @@ object PnBridge {
                 // fall through: show the readable text
             }
         }
+        if (m.svc == "poll" && m.ents.isNotEmpty()) {
+            try {
+                val pj = com.google.gson.JsonParser.parseString(m.ents).asJsonObject
+                val msg0 = TLRPC.TL_message()
+                msg0.id = m.id.toInt()
+                msg0.date = (m.ts / 1000).toInt()
+                msg0.message = ""
+                msg0.out = m.mine
+                msg0.unread = unread || (m.mine && !m.read)
+                val poll = TLRPC.TL_poll()
+                poll.id = pj.get("id").asLong + 5_000_000_000L
+                poll.closed = pj.get("closed")?.asBoolean == true
+                poll.multiple_choice = pj.get("multiple")?.asBoolean == true
+                poll.quiz = pj.get("quiz")?.asBoolean == true
+                poll.question = TLRPC.TL_textWithEntities().also { it.text = pj.get("question").asString }
+                val res = TLRPC.TL_pollResults()
+                res.flags = res.flags or 2 or 4
+                val opts = pj.getAsJsonArray("options")
+                for ((i, oe) in opts.withIndex()) {
+                    val o = oe.asJsonObject
+                    val ans = TLRPC.TL_pollAnswer()
+                    ans.text = TLRPC.TL_textWithEntities().also { it.text = o.get("text").asString }
+                    ans.option = byteArrayOf(i.toByte())
+                    poll.answers.add(ans)
+                    val v = TLRPC.TL_pollAnswerVoters()
+                    v.option = ans.option
+                    v.voters = o.get("voters")?.asInt ?: 0
+                    v.chosen = o.get("chosen")?.takeIf { !it.isJsonNull }?.asBoolean == true
+                    v.correct = o.get("correct")?.takeIf { !it.isJsonNull }?.asBoolean == true
+                    res.results.add(v)
+                }
+                res.total_voters = pj.get("total")?.asInt ?: 0
+                if (poll.quiz && pj.has("explanation") && !pj.get("explanation").isJsonNull && pj.get("explanation").asString.isNotEmpty()) {
+                    res.solution = pj.get("explanation").asString
+                    res.flags = res.flags or 16
+                }
+                val mm = TLRPC.TL_messageMediaPoll()
+                mm.poll = poll
+                mm.results = res
+                msg0.media = mm
+                msg0.flags = msg0.flags or 512
+                if (m.edited > 0) { msg0.edit_date = (m.edited / 1000).toInt(); msg0.flags = msg0.flags or 32768 }
+                msg0.peer_id = peer
+                msg0.dialog_id = dialogId
+                val bc = peerType == "channel" && PnStore.getChannel(peerId)?.kind != "group"
+                if (bc) {
+                    msg0.post = true
+                    msg0.from_id = TLRPC.TL_peerChannel().also { it.channel_id = channelChatId(peerId) }
+                    msg0.views = PnViews.get(peerId, m.id)
+                    msg0.flags = msg0.flags or TLRPC.MESSAGE_FLAG_HAS_VIEWS
+                } else {
+                    msg0.from_id = TLRPC.TL_peerUser().also { it.user_id = userPeerId(m.fromId) }
+                    msg0.flags = msg0.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
+                }
+                return msg0
+            } catch (_: Throwable) {
+                // fall through: show the readable text
+            }
+        }
         if (m.svc == "create" && peerType == "channel") {
             val sm = TLRPC.TL_messageService()
             sm.id = m.id.toInt()
