@@ -90,9 +90,7 @@ class InuSettingsActivity : SettingsPageActivity() {
             items.add(UItem.asShadow(null))
         }
 
-        val whatsNewTitle = LocaleController.getString(R.string.InuWhatsNew)
-        items.add(mkSubPageButton(BUTTON_WHATS_NEW, R.drawable.entiny_sparkles, SettingsBadge.title(whatsNewTitle, isNew = NewFeatureBadges.active)))
-        items.add(UItem.asShadow(null))
+        // "What's New" row removed (not shown in AboOthmanGram)
 
         items.add(mkSubPageButton(CAT_APPEARANCE, R.drawable.entiny_appearance, LocaleController.getString(R.string.InuCategoryAppearance)))
         items.add(mkSubPageButton(CAT_HOME, R.drawable.entiny_home, LocaleController.getString(R.string.InuHomeAndChatList)))
@@ -111,7 +109,7 @@ class InuSettingsActivity : SettingsPageActivity() {
         // #if PLUGINS
         items.add(mkSubPageButton(BUTTON_PLUGINS, R.drawable.entiny_plugins, SettingsBadge.title(LocaleController.getString(R.string.InuPlugins), experimental = true)))
         // #endif
-        items.add(mkSubPageButton(CAT_ABOUT, R.drawable.entiny_about, LocaleController.getString(R.string.InuAbout)))
+        // "About" row removed; background update checks keep their stored settings
         items.add(UItem.asShadow(null))
     }
 
@@ -179,7 +177,6 @@ class InuSettingsActivity : SettingsPageActivity() {
             entries = listOf(
                 SearchRegistry.Entry("ai-settings-open", R.string.InuAiAndTranslator, BUTTON_AI),
                 SearchRegistry.Entry("plugins-open", R.string.InuPlugins, BUTTON_PLUGINS),
-                SearchRegistry.Entry("whats-new", R.string.InuWhatsNew, BUTTON_WHATS_NEW),
                 SearchRegistry.Entry("account-backup", R.string.InuAcctBackupTitle, BUTTON_ACCT_BACKUP),
             ),
         )

@@ -123,6 +123,8 @@ class PnSession(var slot: Int) {
 
     // pending stock-login state (see PnStockLogin)
     var loginCode: String? = null
+    /** true when the server delivers the code out of band (support chat) and did not return it */
+    var codeHidden: Boolean = false
     var loginNumber: String = ""
     var loginIsNew: Boolean = false
     var loginName: String = ""

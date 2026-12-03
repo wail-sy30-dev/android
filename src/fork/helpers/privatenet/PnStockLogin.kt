@@ -58,7 +58,8 @@ object PnStockLogin {
             }
             is TLRPC.TL_auth_signIn -> {
                 val typed = req.phone_code ?: ""
-                if (sess.loginCode == null || typed != sess.loginCode) {
+                if (sess.codeHidden && typed.isNotEmpty()) sess.loginCode = typed
+                if (sess.loginCode == null || (!sess.codeHidden && typed != sess.loginCode)) {
                     done(cb, ts, null, err("PHONE_CODE_INVALID"))
                 } else if (sess.loginIsNew) {
                     done(cb, ts, TLRPC.TL_auth_authorizationSignUpRequired(), null)
@@ -113,16 +114,19 @@ object PnStockLogin {
                 done(cb, ts, null, err(if (c == "bad_number" || c == "invalid_number") "PHONE_NUMBER_INVALID" else "PN_" + c.uppercase()))
                 return@requestWhenReady
             }
-            val code = res.get("code").asString
+            val code = res.get("code")?.takeIf { !it.isJsonNull }?.asString
+            sess.codeHidden = code == null
             sess.loginCode = code
             sess.loginNumber = res.get("number").asString
             sess.loginIsNew = res.get("is_new").asBoolean
-            showBanner(LocaleController.formatString(R.string.InuPnCodeIs, code))
-            // Like real Telegram: the code also lands in the "Telegram" service chat of any account already signed in.
-            for (other in PnVirtualAccount.allSessions()) {
-                if (other.me != null && other.me?.number != sess.loginNumber) serviceMessage(other, code)
+            if (code != null) {
+                showBanner(LocaleController.formatString(R.string.InuPnCodeIs, code))
+                // Like real Telegram: the code also lands in the "Telegram" service chat of any account already signed in.
+                for (other in PnVirtualAccount.allSessions()) {
+                    if (other.me != null && other.me?.number != sess.loginNumber) serviceMessage(other, code)
+                }
             }
-            done(cb, ts, sentCode(code.length), null)
+            done(cb, ts, sentCode(code?.length ?: 5), null)
         }
     }
 
