@@ -32,7 +32,7 @@ object PnReactions {
             val fl = FileLoader.getInstance(real)
             for (r in list) {
                 for (d in listOf(r.static_icon, r.appear_animation, r.select_animation, r.activate_animation, r.effect_animation, r.around_animation, r.center_icon)) {
-                    if (d != null) fl.loadFile(d, r, FileLoader.PRIORITY_LOW, 0)
+                    if (d != null && d.id < RX_BASE) fl.loadFile(d, r, FileLoader.PRIORITY_LOW, 0)
                 }
             }
         } catch (_: Throwable) {
@@ -62,26 +62,50 @@ object PnReactions {
 
     private fun key(s: String) = s.replace("\uFE0F", "")
 
+    /** More built-in reactions (drawn on the phone) so the picker is a full grid even with no Telegram account. */
+    private val EXTRA = listOf(
+        "\uD83D\uDE02", "\uD83D\uDE0D", "\uD83E\uDD70", "\uD83D\uDE18", "\uD83D\uDE0A", "\uD83D\uDE09", "\uD83D\uDE0B", "\uD83D\uDE0C",
+        "\uD83E\uDD29", "\uD83E\uDD73", "\uD83D\uDE0F", "\uD83D\uDE12", "\uD83D\uDE44", "\uD83D\uDE2D", "\uD83D\uDE24", "\uD83D\uDE33",
+        "\uD83E\uDD2F", "\uD83D\uDE28", "\uD83D\uDE2C", "\uD83E\uDD7A", "\uD83D\uDE34", "\uD83E\uDD2E", "\uD83E\uDD2D", "\uD83E\uDD73",
+        "\uD83D\uDC4E", "\uD83D\uDC4C", "\u270C\uFE0F", "\uD83D\uDE4F", "\uD83D\uDCAA", "\uD83D\uDC4B", "\uD83E\uDD1E", "\uD83D\uDE4C",
+        "\uD83D\uDC40", "\uD83D\uDCAF", "\uD83C\uDF89", "\uD83C\uDF81", "\u2B50", "\u26A1", "\uD83C\uDF39", "\uD83C\uDF4C",
+        "\uD83C\uDF53", "\uD83C\uDF7E", "\uD83D\uDC8B", "\uD83D\uDCA9", "\uD83E\uDD21", "\uD83D\uDC7B", "\uD83D\uDE08", "\uD83D\uDC80",
+    ).distinct()
+
+    private val ALL: List<String> by lazy { (WANTED + EXTRA.filter { e -> WANTED.none { key(it) == key(e) } }) }
+
     /** Stock entries for the wanted emoji; any the stock catalogue lacks are built from the stock animated emoji sticker. */
     private fun restrict(real: Int, stock: List<TLRPC.TL_availableReaction>): List<TLRPC.TL_availableReaction> {
         val out = ArrayList<TLRPC.TL_availableReaction>()
+        val seen = HashSet<String>()
         for (w in WANTED) {
             val hit = stock.firstOrNull { key(it.reaction ?: "") == key(w) }
-            if (hit != null) { out.add(hit); continue }
-            val doc = try { org.telegram.messenger.MediaDataController.getInstance(real).getEmojiAnimatedSticker(w) } catch (_: Throwable) { null } ?: continue
-            val r = TLRPC.TL_availableReaction()
-            r.reaction = key(w)
-            r.title = w
-            r.static_icon = doc
-            r.appear_animation = doc
-            r.select_animation = doc
-            r.activate_animation = doc
-            r.effect_animation = doc
-            r.around_animation = doc
-            r.center_icon = doc
+            if (hit != null) { out.add(hit); seen.add(key(w)); continue }
+            out.add(localReaction(rxIndex(w)))
+            seen.add(key(w))
+        }
+        // then every other free stock reaction, so the picker is a full grid
+        for (r in stock) {
+            val k = key(r.reaction ?: "")
+            if (k.isEmpty() || r.premium || !seen.add(k)) continue
             out.add(r)
         }
         return out
+    }
+
+    private fun localReaction(i: Int): TLRPC.TL_availableReaction {
+        val doc = rxDoc(i)
+        val r = TLRPC.TL_availableReaction()
+        r.reaction = key(ALL[i])
+        r.title = ALL[i]
+        r.static_icon = doc
+        r.appear_animation = doc
+        r.select_animation = doc
+        r.activate_animation = doc
+        r.effect_animation = doc
+        r.around_animation = doc
+        r.center_icon = doc
+        return r
     }
 
     @Volatile private var resolved: List<String> = emptyList()
@@ -104,13 +128,13 @@ object PnReactions {
 
     private const val RX_BASE = 9_200_000_000_000L
 
-    private fun rxIndex(w: String) = WANTED.indexOfFirst { key(it) == key(w) }
+    private fun rxIndex(w: String) = ALL.indexOfFirst { key(it) == key(w) }
 
     private fun rxFile(i: Int) = java.io.File(org.telegram.messenger.ApplicationLoader.applicationContext.cacheDir, "pn_rx_$i.png")
 
     private fun rxDoc(i: Int): TLRPC.Document {
         val f = rxFile(i)
-        if (!f.exists() || f.length() == 0L) try { f.writeBytes(PnStars.renderEmoji(WANTED[i])) } catch (_: Throwable) {}
+        if (!f.exists() || f.length() == 0L) try { f.writeBytes(PnStars.renderEmoji(ALL[i])) } catch (_: Throwable) {}
         val d = TLRPC.TL_document()
         d.id = RX_BASE + i
         d.access_hash = 1L
@@ -126,20 +150,7 @@ object PnReactions {
     private fun fallbackCatalog(): TLRPC.TL_messages_availableReactions {
         val o = TLRPC.TL_messages_availableReactions()
         o.hash = 0
-        for (i in WANTED.indices) {
-            val doc = rxDoc(i)
-            val r = TLRPC.TL_availableReaction()
-            r.reaction = key(WANTED[i])
-            r.title = WANTED[i]
-            r.static_icon = doc
-            r.appear_animation = doc
-            r.select_animation = doc
-            r.activate_animation = doc
-            r.effect_animation = doc
-            r.around_animation = doc
-            r.center_icon = doc
-            o.reactions.add(r)
-        }
+        for (i in ALL.indices) o.reactions.add(localReaction(i))
         resolved = o.reactions.mapNotNull { it.reaction }
         return o
     }
@@ -147,7 +158,7 @@ object PnReactions {
     private fun topOrRecent(onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {
         val o = TLRPC.TL_messages_reactions()
         o.hash = 0L
-        for (w in resolved.ifEmpty { WANTED.map { key(it) } }) o.reactions.add(TLRPC.TL_reactionEmoji().also { x -> x.emoticon = w })
+        for (w in resolved.ifEmpty { ALL.map { key(it) } }) o.reactions.add(TLRPC.TL_reactionEmoji().also { x -> x.emoticon = w })
         PnApi.reply(onComplete, ts, o, null)
     }
 
@@ -156,9 +167,9 @@ object PnReactions {
         val loc = req.location as? TLRPC.TL_inputDocumentFileLocation ?: return false
         if (loc.id < RX_BASE || loc.id >= RX_BASE + 1000) return false
         val i = (loc.id - RX_BASE).toInt()
-        if (i !in WANTED.indices) return false
+        if (i !in ALL.indices) return false
         val f = rxFile(i)
-        if (!f.exists()) try { f.writeBytes(PnStars.renderEmoji(WANTED[i])) } catch (_: Throwable) {}
+        if (!f.exists()) try { f.writeBytes(PnStars.renderEmoji(ALL[i])) } catch (_: Throwable) {}
         val data = f.readBytes()
         val from = req.offset.toInt().coerceAtMost(data.size)
         val to = (from + req.limit).coerceAtMost(data.size)
@@ -189,7 +200,7 @@ object PnReactions {
         if (isTop || isRecent) {
             val o = TLRPC.TL_messages_reactions()
             o.hash = 0L
-            for (w in resolved.ifEmpty { WANTED.map { key(it) } }) o.reactions.add(TLRPC.TL_reactionEmoji().also { x -> x.emoticon = w })
+            for (w in resolved.ifEmpty { ALL.map { key(it) } }) o.reactions.add(TLRPC.TL_reactionEmoji().also { x -> x.emoticon = w })
             PnApi.reply(onComplete, ts, o, null)
             return true
         }
