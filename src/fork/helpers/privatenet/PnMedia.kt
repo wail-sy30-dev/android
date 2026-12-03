@@ -20,7 +20,7 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Photos and files in chats (voice and video come later).
+ * Photos, files and voice notes in chats (video comes later).
  *
  * Sending: stock uploads the file as parts (collected by PnAvatar), then calls messages.sendMedia. We PUT the bytes
  * to the server (/media, streamed to the file store), then send the message with the returned media id.
@@ -105,6 +105,21 @@ object PnMedia {
         val fn = TLRPC.TL_documentAttributeFilename()
         fn.file_name = name
         doc.attributes.add(fn)
+        val dur = o.get("duration")?.asInt ?: 0
+        val voice = o.get("voice")?.asBoolean ?: false
+        if (dur > 0 || voice) {
+            val au = TLRPC.TL_documentAttributeAudio()
+            au.duration = dur
+            au.voice = voice
+            o.get("wave")?.asString?.takeIf { it.isNotEmpty() }?.let {
+                try {
+                    au.waveform = android.util.Base64.decode(it, android.util.Base64.NO_WRAP)
+                    au.flags = au.flags or 4
+                } catch (_: Throwable) {
+                }
+            }
+            doc.attributes.add(au)
+        }
         val mm = TLRPC.TL_messageMediaDocument()
         mm.flags = mm.flags or 1
         mm.document = doc
@@ -120,9 +135,13 @@ object PnMedia {
     }
 
     /** Upload bytes; returns the server's media descriptor object, or null on failure. Blocking. */
-    private fun put(token: String, data: ByteArray, name: String, mime: String, w: Int, h: Int): JsonObject? {
+    private fun put(token: String, data: ByteArray, ex: Extract, w: Int, h: Int): JsonObject? {
         return try {
-            val c = URL(baseUrl() + "/media?name=" + enc(name) + "&mime=" + enc(mime) + "&w=" + w + "&h=" + h).openConnection() as HttpURLConnection
+            var u = baseUrl() + "/media?name=" + enc(ex.name) + "&mime=" + enc(ex.mime) + "&w=" + w + "&h=" + h
+            if (ex.voice) u += "&voice=1"
+            if (ex.duration > 0) u += "&duration=" + ex.duration
+            if (ex.wave.isNotEmpty()) u += "&wave=" + enc(ex.wave)
+            val c = URL(u).openConnection() as HttpURLConnection
             c.requestMethod = "PUT"
             c.doOutput = true
             c.connectTimeout = 30000
@@ -156,7 +175,7 @@ object PnMedia {
     }
 
     /** Tie uploaded slices into one media record; returns the descriptor, or null. Blocking. */
-    private fun commitSlices(token: String, name: String, mime: String, w: Int, h: Int, parts: List<Pair<String, Int>>): JsonObject? {
+    private fun commitSlices(token: String, ex: Extract, w: Int, h: Int, parts: List<Pair<String, Int>>): JsonObject? {
         return try {
             val c = URL(baseUrl() + "/media/commit").openConnection() as HttpURLConnection
             c.requestMethod = "POST"
@@ -166,10 +185,13 @@ object PnMedia {
             c.setRequestProperty("Authorization", "Bearer $token")
             c.setRequestProperty("Content-Type", "application/json")
             val body = JsonObject()
-            body.addProperty("name", name)
-            body.addProperty("mime", mime)
+            body.addProperty("name", ex.name)
+            body.addProperty("mime", ex.mime)
             body.addProperty("w", w)
             body.addProperty("h", h)
+            if (ex.voice) body.addProperty("voice", true)
+            if (ex.duration > 0) body.addProperty("duration", ex.duration)
+            if (ex.wave.isNotEmpty()) body.addProperty("wave", ex.wave)
             val pa = JsonArray()
             val sa = JsonArray()
             for (part in parts) {
@@ -274,7 +296,7 @@ object PnMedia {
         return false
     }
 
-    private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String)
+    private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String, val voice: Boolean = false, val duration: Int = 0, val wave: String = "")
 
     /** File reference and display metadata of an uploaded-media input, or null for inputs we do not handle. */
     private fun extract(m: TLRPC.InputMedia?): Extract? {
@@ -282,9 +304,19 @@ object PnMedia {
         if (m is TLRPC.TL_inputMediaUploadedDocument) {
             var mime = "application/octet-stream"
             var name = "file"
+            var voice = false
+            var duration = 0
+            var wave = ""
             m.mime_type?.takeIf { it.isNotEmpty() }?.let { mime = it }
-            for (a in m.attributes) if (a is TLRPC.TL_documentAttributeFilename && !a.file_name.isNullOrEmpty()) name = a.file_name
-            return Extract(m.file, false, mime, name)
+            for (a in m.attributes) {
+                if (a is TLRPC.TL_documentAttributeFilename && !a.file_name.isNullOrEmpty()) name = a.file_name
+                if (a is TLRPC.TL_documentAttributeAudio) {
+                    duration = a.duration.coerceAtLeast(0)
+                    voice = a.voice
+                    a.waveform?.takeIf { it.isNotEmpty() }?.let { wave = android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
+                }
+            }
+            return Extract(m.file, false, mime, name, voice, duration, wave)
         }
         return null
     }
@@ -310,7 +342,7 @@ object PnMedia {
         }
         val desc: JsonObject?
         if (raw.size <= MAX_BYTES) {
-            desc = put(token, raw, ex.name, ex.mime, w, h)
+            desc = put(token, raw, ex, w, h)
         } else {
             val parts = ArrayList<Pair<String, Int>>()
             var off = 0
@@ -325,7 +357,7 @@ object PnMedia {
                 parts.add(slice)
                 off += n
             }
-            desc = if (failed) null else commitSlices(token, ex.name, ex.mime, w, h, parts)
+            desc = if (failed) null else commitSlices(token, ex, w, h, parts)
         }
         val mediaId = desc?.get("id")?.asString
         if (mediaId == null) err[0] = "MEDIA_EMPTY"
