@@ -243,10 +243,18 @@ class PnSession(var slot: Int) {
                 is Number -> obj.addProperty(k, v)
                 is Boolean -> obj.addProperty(k, v)
                 null -> obj.add(k, null)
+                is com.google.gson.JsonElement -> obj.add(k, v)
                 else -> obj.addProperty(k, v.toString())
             }
         }
         socket.send(obj.toString())
+        if (type.startsWith("auth.")) {
+            // a login request must never leave the screen spinning forever (e.g. the server restarting mid-request)
+            main.postDelayed({
+                val p = pending.remove(id)
+                if (p != null) p(errObj("timeout"))
+            }, 20_000)
+        }
     }
 
     private fun dispatch(text: String) {
