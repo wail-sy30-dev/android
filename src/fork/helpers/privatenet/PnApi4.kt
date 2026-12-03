@@ -144,6 +144,71 @@ object PnApi4 {
                 }
                 return true
             }
+            is TLRPC.TL_messages_sendMessage -> {
+                if (req.schedule_date != 0) {
+                    val peer = PnApi.resolve(req.peer) ?: return false
+                    val params = mutableMapOf<String, Any?>("text" to (req.message ?: ""), "due" to req.schedule_date.toLong() * 1000L,
+                        "reply_to" to ((req.reply_to as? TLRPC.TL_inputReplyToMessage)?.reply_to_msg_id?.toLong() ?: 0L))
+                    PnEnts.put(params, req.entities, req.message ?: "")
+                    if (peer.type == "channel") params["channel"] = peer.id else params["to"] = peer.id
+                    PnClient.requestWhenReady("sched.add", params) { res ->
+                        if (!PnClient.ok(res)) {
+                            PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                            return@requestWhenReady
+                        }
+                        val it0 = res.getAsJsonObject("item")
+                        val upd = TLRPC.TL_updates()
+                        upd.date = (System.currentTimeMillis() / 1000).toInt()
+                        val idu = TL_update.TL_updateMessageID()
+                        idu.id = (SCHED_BASE + it0.get("id").asLong).toInt()
+                        idu.random_id = req.random_id
+                        upd.updates.add(idu)
+                        val u = TL_update.TL_updateNewScheduledMessage()
+                        u.message = schedMessage(it0, peer)
+                        upd.updates.add(u)
+                        PnApi.reply(onComplete, ts, upd, null)
+                    }
+                    return true
+                }
+            }
+            is TLRPC.TL_messages_getScheduledHistory -> {
+                val peer = PnApi.resolve(req.peer) ?: return false
+                val params = mutableMapOf<String, Any?>()
+                if (peer.type == "channel") params["channel"] = peer.id else params["peer"] = peer.id
+                PnClient.requestWhenReady("sched.list", params) { res ->
+                    val out = TLRPC.TL_messages_messages()
+                    val me = PnClient.me
+                    if (me != null) out.users.add(PnBridge.makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
+                    if (peer.type == "channel") out.chats.add(PnBridge.makeChannel(peer.id, PnStore.channelTitle(peer.id), PnStore.channelUsername(peer.id)))
+                    else out.users.add(PnBridge.makeUser(peer.id, PnStore.userTitle(peer.id), PnStore.userUsername(peer.id), ""))
+                    if (PnClient.ok(res)) res.getAsJsonArray("items")?.forEach { out.messages.add(schedMessage(it.asJsonObject, peer)) }
+                    out.count = out.messages.size
+                    PnApi.reply(onComplete, ts, out, null)
+                }
+                return true
+            }
+            is TLRPC.TL_messages_getScheduledMessages -> {
+                PnApi.reply(onComplete, ts, TLRPC.TL_messages_messages(), null)
+                return true
+            }
+            is TLRPC.TL_messages_deleteScheduledMessages, is TLRPC.TL_messages_sendScheduledMessages -> {
+                val isSend = req is TLRPC.TL_messages_sendScheduledMessages
+                val rp = if (req is TLRPC.TL_messages_deleteScheduledMessages) req.peer else (req as TLRPC.TL_messages_sendScheduledMessages).peer
+                val ids = if (req is TLRPC.TL_messages_deleteScheduledMessages) req.id else (req as TLRPC.TL_messages_sendScheduledMessages).id
+                val peer = PnApi.resolve(rp) ?: return false
+                val sids = ids.map { it.toLong() - SCHED_BASE }.filter { it > 0 }
+                PnClient.requestWhenReady(if (isSend) "sched.send_now" else "sched.delete", mapOf("ids" to sids)) { _ ->
+                    val upd = TLRPC.TL_updates()
+                    upd.date = (System.currentTimeMillis() / 1000).toInt()
+                    val du = TL_update.TL_updateDeleteScheduledMessages()
+                    du.peer = if (peer.type == "channel") TLRPC.TL_peerChannel().also { it.channel_id = PnBridge.channelChatId(peer.id) }
+                    else TLRPC.TL_peerUser().also { it.user_id = PnBridge.userPeerId(peer.id) }
+                    du.messages.addAll(ids)
+                    upd.updates.add(du)
+                    PnApi.reply(onComplete, ts, upd, null)
+                }
+                return true
+            }
             is TLRPC.TL_messages_sendMedia -> {
                 if (req.media is TLRPC.TL_inputMediaPoll) return sendPoll(req, onComplete, ts)
             }
@@ -672,6 +737,30 @@ object PnApi4 {
             PnApi.reply(onComplete, ts, upd, null)
         }
         return true
+    }
+
+    private const val SCHED_BASE = 1_900_000_000L
+
+    /** A scheduled (not yet sent) message as the stock UI expects it: our own text, dated in the future. */
+    private fun schedMessage(o: JsonObject, peer: PnApi.Peer): TLRPC.Message {
+        val m = TLRPC.TL_message()
+        m.id = (SCHED_BASE + o.get("id").asLong).toInt()
+        m.date = (o.get("due").asLong / 1000).toInt()
+        m.message = o.get("text").asString
+        m.out = true
+        m.media = TLRPC.TL_messageMediaEmpty()
+        val me = PnClient.me
+        m.from_id = TLRPC.TL_peerUser().also { it.user_id = PnBridge.userPeerId(me?.id ?: 0L) }
+        m.flags = m.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
+        if (peer.type == "channel") {
+            m.peer_id = TLRPC.TL_peerChannel().also { it.channel_id = PnBridge.channelChatId(peer.id) }
+            m.dialog_id = -PnBridge.channelChatId(peer.id)
+        } else {
+            m.peer_id = TLRPC.TL_peerUser().also { it.user_id = PnBridge.userPeerId(peer.id) }
+            m.dialog_id = PnBridge.userPeerId(peer.id)
+        }
+        PnBridge.addEntities(m)
+        return m
     }
 
     private fun buildMixed(rows: List<Pair<PnApi.Peer, PnStore.StoredMessage>>): TLRPC.messages_Messages {
