@@ -127,7 +127,7 @@ object PnStockLogin {
     }
 
     private fun finish(account: Int, sess: PnSession, pin: String, cb: RequestDelegate?, ts: RequestDelegateTimestamp?, wrongPinError: String = "PHONE_CODE_EXPIRED") {
-        val params = mutableMapOf("number" to sess.loginNumber, "code" to (sess.loginCode ?: ""), "pin" to pin, "device" to ("entinyGram " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL))
+        val params = mutableMapOf("number" to sess.loginNumber, "code" to (sess.loginCode ?: ""), "pin" to pin, "device" to ("AboOthmanGram " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL))
         if (sess.loginIsNew && sess.loginName.isNotEmpty()) params["name"] = sess.loginName
         sess.request("auth.sign_in", params) { res: JsonObject ->
             if (PnClient.ok(res) || PnClient.errorCode(res) !in listOf("wrong_pin", "pin_required")) sess.loginCode = null

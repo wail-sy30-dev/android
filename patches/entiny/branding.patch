@@ -793,8 +793,8 @@ index 0000000..0000000 100644
  <resources>
 -    <string name="AppName">Telegram</string>
 -    <string name="AppNameBeta">Telegram Beta</string>
-+    <string name="AppName">aboOthmanGram</string>
-+    <string name="AppNameBeta">aboOthmanGram Beta</string>
++    <string name="AppName">AboOthmanGram</string>
++    <string name="AppNameBeta">AboOthmanGram Beta</string>
      <string name="LanguageName">Deutsch</string>
      <string name="English">Englisch</string>
      <string name="LanguageNameInEnglish">German</string>
@@ -807,8 +807,8 @@ index 0000000..0000000 100644
  <resources>
 -    <string name="AppName">Telegram</string>
 -    <string name="AppNameBeta">Telegram Beta</string>
-+    <string name="AppName">aboOthmanGram</string>
-+    <string name="AppNameBeta">aboOthmanGram Beta</string>
++    <string name="AppName">AboOthmanGram</string>
++    <string name="AppNameBeta">AboOthmanGram Beta</string>
      <string name="LanguageName">Español</string>
      <string name="English">Inglés</string>
      <string name="LanguageNameInEnglish">Spanish</string>
@@ -830,8 +830,8 @@ index 0000000..0000000 100644
  <resources>
 -    <string name="AppName">Telegram</string>
 -    <string name="AppNameBeta">Telegram Beta</string>
-+    <string name="AppName">aboOthmanGram</string>
-+    <string name="AppNameBeta">aboOthmanGram Beta</string>
++    <string name="AppName">AboOthmanGram</string>
++    <string name="AppNameBeta">AboOthmanGram Beta</string>
      <string name="LanguageName">Italiano</string>
      <string name="English">Inglese</string>
      <string name="LanguageNameInEnglish">Italian</string>
@@ -843,7 +843,7 @@ index 0000000..0000000 100644
  <?xml version="1.0" encoding="utf-8"?>
  <resources>
 -    <string name="AppName">Telegram</string>
-+    <string name="AppName">aboOthmanGram</string>
++    <string name="AppName">AboOthmanGram</string>
      <string name="AppNameBeta">Telegram-bèta</string>
      <string name="LanguageName">Nederlands</string>
      <string name="English">Engels</string>
@@ -856,8 +856,8 @@ index 0000000..0000000 100644
  <resources>
 -    <string name="AppName">Telegram</string>
 -    <string name="AppNameBeta">Telegram Beta</string>
-+    <string name="AppName">aboOthmanGram</string>
-+    <string name="AppNameBeta">aboOthmanGram Beta</string>
++    <string name="AppName">AboOthmanGram</string>
++    <string name="AppNameBeta">AboOthmanGram Beta</string>
      <string name="LanguageName">Português (Brasil)</string>
      <string name="English">Inglês</string>
      <string name="LanguageNameInEnglish">Portuguese (Brazil)</string>
@@ -879,8 +879,8 @@ index 0000000..0000000 100644
  <resources>
 -    <string name="AppName">Telegram</string>
 -    <string name="AppNameBeta">Telegram Beta</string>
-+    <string name="AppName">aboOthmanGram</string>
-+    <string name="AppNameBeta">aboOthmanGram Beta</string>
++    <string name="AppName">AboOthmanGram</string>
++    <string name="AppNameBeta">AboOthmanGram Beta</string>
      <string name="LanguageName">Русский</string>
      <string name="English">Английский</string>
      <string name="LanguageNameInEnglish">Russian</string>
@@ -902,8 +902,8 @@ index 0000000..0000000 100644
  <resources>
 -    <string name="AppName">Telegram</string>
 -    <string name="AppNameBeta">Telegram Beta</string>
-+    <string name="AppName">aboOthmanGram</string>
-+    <string name="AppNameBeta">aboOthmanGram Beta</string>
++    <string name="AppName">AboOthmanGram</string>
++    <string name="AppNameBeta">AboOthmanGram Beta</string>
      <string name="LanguageName">Українська</string>
      <string name="English">Англійська</string>
      <string name="LanguageNameInEnglish">Ukrainian</string>
@@ -938,8 +938,8 @@ index 0000000..0000000 100644
  <resources>
 -    <string name="AppName">Telegram</string>
 -    <string name="AppNameBeta">Telegram Beta</string>
-+    <string name="AppName">aboOthmanGram</string>
-+    <string name="AppNameBeta">aboOthmanGram Beta</string>
++    <string name="AppName">AboOthmanGram</string>
++    <string name="AppNameBeta">AboOthmanGram Beta</string>
      <string name="LanguageName">English</string>
      <string name="English">English</string>
      <string name="LanguageNameInEnglish">English</string>

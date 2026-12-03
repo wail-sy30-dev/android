@@ -209,7 +209,7 @@ class PnLoginActivity @JvmOverloads constructor(private val startNumber: String?
     }
 
     private fun signIn(number: String, code: String, name: String?, pin: String) {
-        val params = mutableMapOf("number" to number, "code" to code, "pin" to pin, "device" to ("entinyGram " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL))
+        val params = mutableMapOf("number" to number, "code" to code, "pin" to pin, "device" to ("AboOthmanGram " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL))
         if (name != null) params["name"] = name
         PnClient.requestWhenReady("auth.sign_in", params) { res ->
             AndroidUtilities.runOnUIThread {

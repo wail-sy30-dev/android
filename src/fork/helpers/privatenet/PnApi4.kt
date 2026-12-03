@@ -19,6 +19,16 @@ object PnApi4 {
 
     private fun slot() = PnVirtualAccount.virtualSlot()
 
+    /** Temporary on-device diagnostics while the forward failure is being pinned down. */
+    private fun diagSend(text: String) {
+        org.telegram.messenger.AndroidUtilities.runOnUIThread {
+            try {
+                android.widget.Toast.makeText(org.telegram.messenger.ApplicationLoader.applicationContext, text, android.widget.Toast.LENGTH_LONG).show()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         when (req) {
             is TLRPC.TL_auth_logOut -> {
@@ -497,10 +507,12 @@ object PnApi4 {
 
     /** Send the originals one by one (keeps order), then answer with the new messages as updates. */
     private fun forward(from: PnApi.Peer, to: PnApi.Peer, req: TLRPC.TL_messages_forwardMessages, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {
+        val skipped = ArrayList<Long>()
         val items = req.id.mapIndexedNotNull { i, id ->
-            val m = PnStore.getMessage(from.type, from.id, id.toLong()) ?: return@mapIndexedNotNull null
-            if (m.id >= PnStore.SVC_BASE) null else Triple(m, req.random_id.getOrNull(i) ?: 0L, i)
+            val m = PnStore.getMessage(from.type, from.id, id.toLong())
+            if (m == null || m.id >= PnStore.SVC_BASE) { skipped.add(id.toLong()); null } else Triple(m, req.random_id.getOrNull(i) ?: 0L, i)
         }
+        if (skipped.isNotEmpty()) diagSend("pn fwd: " + skipped.size + " of " + req.id.size + " not in local store")
         if (items.isEmpty()) {
             PnApi.reply(onComplete, ts, null, PnApi.error("MESSAGE_ID_INVALID"))
             return
@@ -533,6 +545,7 @@ object PnApi4 {
                     if (!mid.isNullOrEmpty()) params["media_id"] = mid
                 } catch (_: Throwable) {}
             }
+            if (src.grouped.isNotEmpty()) params["group_id"] = src.grouped
             if (!req.drop_author) params["fwd"] = mapOf("name" to author, "ts" to (if (src.fwdTs > 0) src.fwdTs else src.ts))
             if (src.fwdName.isNotEmpty() && !req.drop_author) params["fwd"] = mapOf("name" to src.fwdName, "ts" to src.fwdTs)
             val type: String
@@ -564,6 +577,7 @@ object PnApi4 {
                     }
                 } else if (failed == null) {
                     failed = PnClient.errorCode(res)
+                    diagSend("pn fwd failed: " + failed)
                 }
                 next(k + 1)
             }

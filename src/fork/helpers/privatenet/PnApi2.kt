@@ -139,7 +139,7 @@ object PnApi2 {
                             a.device_model = dev
                             a.platform = "Android"
                             a.system_version = ""
-                            a.app_name = "entinyGram"
+                            a.app_name = "AboOthmanGram"
                             a.app_version = ""
                             a.date_created = ((o.get("created")?.asLong ?: 0L) / 1000).toInt()
                             a.date_active = ((o.get("last_active")?.asLong ?: 0L) / 1000).toInt()
