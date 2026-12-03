@@ -1,0 +1,87 @@
+package desu.inugram.helpers.privatenet
+
+import org.telegram.messenger.FileLoader
+import org.telegram.messenger.UserConfig
+import org.telegram.tgnet.ConnectionsManager
+import org.telegram.tgnet.RequestDelegate
+import org.telegram.tgnet.RequestDelegateTimestamp
+import org.telegram.tgnet.TLObject
+import org.telegram.tgnet.TLRPC
+
+/**
+ * Stock reaction catalogue for private-network chats. The stock popup bar, animations and default
+ * order come from Telegram's own catalogue (animated stickers per reaction). The virtual account has no
+ * Telegram connection, so these three requests are forwarded to the first real signed-in account and its
+ * answer is returned unchanged. The animation files are then fetched by the real account into the shared
+ * file cache, which the virtual account reads without any network.
+ */
+object PnReactions {
+
+    private fun realAccount(): Int {
+        for (i in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
+            try {
+                if (!PnVirtualAccount.isVirtual(i) && UserConfig.getInstance(i).isClientActivated) return i
+            } catch (_: Throwable) {
+            }
+        }
+        return -1
+    }
+
+    private fun warm(real: Int, list: List<TLRPC.TL_availableReaction>) {
+        try {
+            val fl = FileLoader.getInstance(real)
+            for (r in list) {
+                for (d in listOf(r.static_icon, r.appear_animation, r.select_animation, r.activate_animation, r.effect_animation, r.around_animation, r.center_icon)) {
+                    if (d != null) fl.loadFile(d, r, FileLoader.PRIORITY_LOW, 0)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private var retries = 0
+
+    /** The real account may not be connected yet when the virtual one starts: ask again a few times. */
+    private fun retryLater() {
+        if (retries >= 4) return
+        retries++
+        val slot = PnVirtualAccount.virtualSlot()
+        org.telegram.messenger.AndroidUtilities.runOnUIThread({
+            try {
+                org.telegram.messenger.MediaDataController.getInstance(slot).loadReactions(false, 0)
+            } catch (_: Throwable) {
+            }
+        }, 15000L)
+    }
+
+    fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
+        val isList = req is TLRPC.TL_messages_getAvailableReactions
+        val isTop = req is TLRPC.TL_messages_getTopReactions
+        val isRecent = req is TLRPC.TL_messages_getRecentReactions
+        if (!isList && !isTop && !isRecent) return false
+        val real = realAccount()
+        if (real < 0) return if (isList) { retryLater(); PnApi.reply(onComplete, ts, null, PnApi.error("REACTIONS_UNAVAILABLE")); true } else false
+        // Ask the real account for the full answer, never "not modified".
+        when (req) {
+            is TLRPC.TL_messages_getAvailableReactions -> req.hash = 0
+            is TLRPC.TL_messages_getTopReactions -> req.hash = 0L
+            is TLRPC.TL_messages_getRecentReactions -> req.hash = 0L
+        }
+        ConnectionsManager.getInstance(real).sendRequest(req, RequestDelegate { res, err ->
+            if (res != null && err == null) {
+                if (res is TLRPC.TL_messages_availableReactions) {
+                    // Drop its hash: a stale hash on the virtual account must never answer "not modified" with no data.
+                    res.hash = 0
+                    warm(real, res.reactions)
+                }
+                PnApi.reply(onComplete, ts, res, null)
+            } else if (isList) {
+                retryLater()
+                PnApi.reply(onComplete, ts, null, err ?: PnApi.error("REACTIONS_UNAVAILABLE"))
+            } else if (!PnApi4.handle(req, onComplete, ts)) {
+                PnApi.reply(onComplete, ts, null, err ?: PnApi.error("REACTIONS_UNAVAILABLE"))
+            }
+        })
+        return true
+    }
+}

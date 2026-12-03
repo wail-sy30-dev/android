@@ -235,7 +235,7 @@ object PnBridge {
         if (m.pinned) msg.pinned = true
         applyStoredEntities(msg, m.ents)
         addEntities(msg)
-        reactionsOf(m.reactions)?.let { msg.reactions = it; msg.flags = msg.flags or 1048576 }
+        reactionsOf(m.reactions, peerType == "channel" && PnStore.getChannel(peerId)?.kind == "group")?.let { msg.reactions = it; msg.flags = msg.flags or 1048576 }
         msg.peer_id = peer
         msg.dialog_id = dialogId
         val broadcast = peerType == "channel" && PnStore.getChannel(peerId)?.kind != "group"
@@ -313,7 +313,7 @@ object PnBridge {
         }
     }
 
-    fun reactionsOf(json: String): TLRPC.TL_messageReactions? {
+    fun reactionsOf(json: String, who: Boolean = false): TLRPC.TL_messageReactions? {
         if (json.isEmpty()) return null
         return try {
             val arr = com.google.gson.JsonParser.parseString(json).asJsonArray
@@ -328,7 +328,17 @@ object PnBridge {
                 rc.count = o.get("count").asInt
                 if (o.get("mine")?.asBoolean == true) { rc.chosen = true; rc.flags = rc.flags or 1 }
                 r.results.add(rc)
+                if (who) {
+                    o.get("by")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { u ->
+                        val pr = TLRPC.TL_messagePeerReaction()
+                        pr.peer_id = TLRPC.TL_peerUser().also { x -> x.user_id = userPeerId(u.asLong) }
+                        pr.date = (System.currentTimeMillis() / 1000).toInt()
+                        pr.reaction = TLRPC.TL_reactionEmoji().also { x -> x.emoticon = re.emoticon }
+                        r.recent_reactions.add(pr)
+                    }
+                }
             }
+            if (who && r.recent_reactions.isNotEmpty()) { r.flags = r.flags or 2 or 4; r.can_see_list = true }
             r
         } catch (_: Throwable) {
             null
