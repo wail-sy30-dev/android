@@ -29,7 +29,30 @@ object PnStore {
             }
         }
 
+    /** Run many writes as one commit (a single disk sync instead of one per row). Re-entrant. */
+    @Synchronized
+    fun <T> inTx(block: () -> T): T {
+        val d = db
+        d.beginTransaction()
+        try {
+            val r = block()
+            d.setTransactionSuccessful()
+            return r
+        } finally {
+            d.endTransaction()
+        }
+    }
+
     private class Helper(ctx: Context, name: String) : SQLiteOpenHelper(ctx, name, null, DB_VERSION) {
+        override fun onConfigure(db: SQLiteDatabase) {
+            super.onConfigure(db)
+            try {
+                db.enableWriteAheadLogging()
+                db.execSQL("PRAGMA synchronous=NORMAL")
+            } catch (_: Throwable) {
+            }
+        }
+
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL(
                 """CREATE TABLE messages (

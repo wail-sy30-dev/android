@@ -67,6 +67,7 @@ object PnBridge {
         val res = buildDialogs()
         MessagesController.getInstance(slot)
             .processLoadedDialogs(res, null, null, 0, 0, res.dialogs.size, 3, false, false, false)
+        PnPerf.mark("first_paint")
     }
 
     private class DialogBits(val d: TLRPC.TL_dialog, val msg: TLRPC.Message, val chat: TLRPC.Chat?, val user: TLRPC.User?)

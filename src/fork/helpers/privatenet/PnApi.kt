@@ -747,7 +747,7 @@ object PnApi {
             val params = if (peer.type == "channel") mapOf("channel" to peer.id, "limit" to 100, "before_id" to oldest) else mapOf("peer" to peer.id, "limit" to 100, "before_id" to oldest)
             PnClient.requestWhenReady(if (peer.type == "channel") "channel.history" else "msg.history", params) { res ->
                 var n = 0
-                if (PnClient.ok(res)) res.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)); n++ }
+                if (PnClient.ok(res)) PnStore.inTx { res.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)); n++ } }
                 if (n == 0) exhausted = true
                 more()
             }
@@ -755,12 +755,14 @@ object PnApi {
         val merge = { res: JsonObject ->
             if (PnClient.ok(res)) {
                 val ids = HashSet<Long>()
-                res.getAsJsonArray("messages")?.forEach {
-                    val m = PnClient.parseMessage(it.asJsonObject)
-                    ids.add(m.id)
-                    PnStore.saveMessage(m)
+                PnStore.inTx {
+                    res.getAsJsonArray("messages")?.forEach {
+                        val m = PnClient.parseMessage(it.asJsonObject)
+                        ids.add(m.id)
+                        PnStore.saveMessage(m)
+                    }
+                    PnStore.reconcile(peer.type, peer.id, ids, 100)
                 }
-                PnStore.reconcile(peer.type, peer.id, ids, 100)
             }
             more()
         }

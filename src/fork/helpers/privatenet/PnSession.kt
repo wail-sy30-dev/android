@@ -202,6 +202,7 @@ class PnSession(var slot: Int) {
 
     private fun handleResume(res: JsonObject) {
         if (res.get("ok").asBoolean) {
+            PnPerf.mark("connected")
             me = PnClient.parseUser(res.getAsJsonObject("user"))
             isAdmin = res.get("is_admin")?.asBoolean ?: false
             PnVirtualAccount.ensure()
@@ -374,66 +375,91 @@ class PnSession(var slot: Int) {
         }
     }
 
-    /** Pull the chat list from the server so a fresh install or second device has every chat. */
+    /**
+     * Pull the chat list from the server so a fresh install or second device has every chat.
+     * The three list requests go out together and the chat list is repainted as each answer lands,
+     * not once at the very end.
+     */
     fun syncFromServer() {
         setSyncing(true)
+        PnPerf.mark("sync_start")
+        var left = 3
+        val doneOne = {
+            left--
+            if (left == 0) {
+                PnBridge.sync()
+                setSyncing(false)
+                PnPerf.mark("sync_done")
+            }
+        }
         request("dialog.list_settings") { sr ->
             if (PnClient.ok(sr)) {
                 val myId = me?.id ?: 0L
-                sr.getAsJsonArray("settings")?.forEach {
-                    val o = it.asJsonObject
-                    val chat = o.get("chat").asString
-                    val mute = o.get("mute_until")?.asLong ?: 0L
-                    val pin = (o.get("pinned")?.asInt ?: 0) == 1
-                    val ttl = o.get("ttl")?.asInt ?: 0
-                    val unreadMark = (o.get("unread_mark")?.asInt ?: 0) == 1
-                    if (chat.startsWith("c")) {
-                        chat.substring(1).toLongOrNull()?.let { id -> PnStore.saveDsettings("channel", id, mute, pin, ttl, unreadMark = unreadMark) }
-                    } else if (chat.startsWith("u")) {
-                        val ids = chat.substring(1).split("_").mapNotNull { s -> s.toLongOrNull() }
-                        val other = ids.firstOrNull { id -> id != myId }
-                        if (other != null) PnStore.saveDsettings("user", other, mute, pin, ttl, unreadMark = unreadMark)
+                PnStore.inTx {
+                    sr.getAsJsonArray("settings")?.forEach {
+                        val o = it.asJsonObject
+                        val chat = o.get("chat").asString
+                        val mute = o.get("mute_until")?.asLong ?: 0L
+                        val pin = (o.get("pinned")?.asInt ?: 0) == 1
+                        val ttl = o.get("ttl")?.asInt ?: 0
+                        val unreadMark = (o.get("unread_mark")?.asInt ?: 0) == 1
+                        if (chat.startsWith("c")) {
+                            chat.substring(1).toLongOrNull()?.let { id -> PnStore.saveDsettings("channel", id, mute, pin, ttl, unreadMark = unreadMark) }
+                        } else if (chat.startsWith("u")) {
+                            val ids = chat.substring(1).split("_").mapNotNull { s -> s.toLongOrNull() }
+                            val other = ids.firstOrNull { id -> id != myId }
+                            if (other != null) PnStore.saveDsettings("user", other, mute, pin, ttl, unreadMark = unreadMark)
+                        }
                     }
                 }
             }
+            PnBridge.sync()
+            doneOne()
         }
         request("msg.dialogs") { res ->
             if (PnClient.ok(res)) {
-                res.getAsJsonArray("messages")?.forEach {
-                    val o = it.asJsonObject
-                    val unread = o.get("unread")?.takeIf { x -> !x.isJsonNull }?.asInt
-                    if (unread != null) {
-                        val myId = me?.id ?: 0L
-                        val from = o.get("from_id")?.asLong ?: 0L
-                        val to = o.get("to_id")?.asLong ?: 0L
-                        PnStore.saveDsettings("user", if (from == myId) to else from, unread = unread)
+                PnStore.inTx {
+                    res.getAsJsonArray("messages")?.forEach {
+                        val o = it.asJsonObject
+                        val unread = o.get("unread")?.takeIf { x -> !x.isJsonNull }?.asInt
+                        if (unread != null) {
+                            val myId = me?.id ?: 0L
+                            val from = o.get("from_id")?.asLong ?: 0L
+                            val to = o.get("to_id")?.asLong ?: 0L
+                            PnStore.saveDsettings("user", if (from == myId) to else from, unread = unread)
+                        }
+                        PnClient.parseUser(o.getAsJsonObject("to"))?.let { u -> PnStore.saveUser(u) }
+                        PnClient.parseUser(o.getAsJsonObject("from"))?.let { u -> PnStore.saveUser(u) }
+                        PnStore.saveMessage(PnClient.parseMessage(o))
                     }
-                    PnClient.parseUser(o.getAsJsonObject("to"))?.let { u -> PnStore.saveUser(u) }
-                    PnClient.parseUser(o.getAsJsonObject("from"))?.let { u -> PnStore.saveUser(u) }
-                    PnStore.saveMessage(PnClient.parseMessage(o))
                 }
             }
-            request("channel.my") { cr ->
-                val chans = ArrayList<PnClient.PnChannel>()
-                if (PnClient.ok(cr)) {
+            PnBridge.sync()
+            doneOne()
+        }
+        request("channel.my") { cr ->
+            val chans = ArrayList<PnClient.PnChannel>()
+            if (PnClient.ok(cr)) {
+                PnStore.inTx {
                     cr.getAsJsonArray("channels")?.forEach {
                         val c = PnClient.parseChannel(it.asJsonObject)
                         PnStore.saveChannel(c)
                         chans.add(c)
                     }
                 }
-                if (chans.isEmpty()) {
+            }
+            PnBridge.sync()
+            if (chans.isEmpty()) {
+                doneOne()
+                return@request
+            }
+            var pending = chans.size
+            for (c in chans) {
+                request("channel.history", mapOf("channel" to c.id, "limit" to 1)) { hr ->
+                    if (PnClient.ok(hr)) PnStore.inTx { hr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) } }
                     PnBridge.sync()
-                    setSyncing(false)
-                    return@request
-                }
-                var left = chans.size
-                for (c in chans) {
-                    request("channel.history", mapOf("channel" to c.id, "limit" to 1)) { hr ->
-                        if (PnClient.ok(hr)) hr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) }
-                        left--
-                        if (left == 0) { PnBridge.sync(); setSyncing(false) }
-                    }
+                    pending--
+                    if (pending == 0) doneOne()
                 }
             }
         }
