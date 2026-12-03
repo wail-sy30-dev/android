@@ -73,6 +73,9 @@ object PnStore {
                      fwd_name TEXT NOT NULL DEFAULT '',
                      fwd_ts INTEGER NOT NULL DEFAULT 0,
                      media TEXT NOT NULL DEFAULT '',
+                     grouped TEXT NOT NULL DEFAULT '',
+                     svc TEXT NOT NULL DEFAULT '',
+                     ents TEXT NOT NULL DEFAULT '',
                      PRIMARY KEY (peer_type, peer_id, id)
                    )"""
             )
@@ -103,7 +106,8 @@ object PnStore {
                      name TEXT NOT NULL,
                      username TEXT,
                      photo INTEGER NOT NULL DEFAULT 0,
-                     verified INTEGER NOT NULL DEFAULT 0
+                     verified INTEGER NOT NULL DEFAULT 0,
+                     deleted INTEGER NOT NULL DEFAULT 0
                    )"""
             )
         }
