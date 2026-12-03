@@ -322,7 +322,7 @@ class PnSession(var slot: Int) {
                         cur.add("total", inc.get("total")); cur.add("closed", inc.get("closed"))
                         val co = cur.getAsJsonArray("options"); val io = inc.getAsJsonArray("options")
                         for (i in 0 until minOf(co.size(), io.size())) co[i].asJsonObject.add("voters", io[i].asJsonObject.get("voters"))
-                        PnStore.saveMessage(st.copy(ents = cur.toString()))
+                        PnStore.setEnts(ptype, pid, mid, cur.toString())
                         PnLive.replace(ptype, pid, mid)
                     }
                 } catch (_: Throwable) {}

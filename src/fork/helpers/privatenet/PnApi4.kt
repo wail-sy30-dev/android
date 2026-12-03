@@ -222,9 +222,7 @@ object PnApi4 {
                         PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
                         return@requestWhenReady
                     }
-                    PnStore.getMessage(peer.type, peer.id, req.msg_id.toLong())?.let {
-                        PnStore.saveMessage(it.copy(ents = res.getAsJsonObject("poll").toString()))
-                    }
+                    PnStore.setEnts(peer.type, peer.id, req.msg_id.toLong(), res.getAsJsonObject("poll").toString())
                     PnLive.replace(peer.type, peer.id, req.msg_id.toLong())
                     val u = TLRPC.TL_updates()
                     u.date = (System.currentTimeMillis() / 1000).toInt()

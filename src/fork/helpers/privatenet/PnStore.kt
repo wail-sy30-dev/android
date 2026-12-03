@@ -315,6 +315,13 @@ object PnStore {
     }
 
     @Synchronized
+    fun setEnts(peerType: String, peerId: Long, id: Long, ents: String) {
+        val v = ContentValues()
+        v.put("ents", ents)
+        db.update("messages", v, "peer_type = ? AND peer_id = ? AND id = ?", arrayOf(peerType, peerId.toString(), id.toString()))
+    }
+
+    @Synchronized
     fun deleteMessages(peerType: String, peerId: Long, ids: List<Long>) {
         for (id in ids) db.delete("messages", "peer_type = ? AND peer_id = ? AND id = ?", arrayOf(peerType, peerId.toString(), id.toString()))
     }
