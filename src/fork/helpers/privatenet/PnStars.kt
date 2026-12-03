@@ -70,7 +70,7 @@ object PnStars {
         return os.toByteArray()
     }
 
-    private fun renderEmoji(emoji: String): ByteArray {
+    fun renderEmoji(emoji: String): ByteArray {
         val side = 320
         val bmp = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)

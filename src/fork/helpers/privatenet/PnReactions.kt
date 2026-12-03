@@ -100,14 +100,92 @@ object PnReactions {
         }, 15000L)
     }
 
+    // ---- built-in fallback: no Telegram account needed. Each reaction is the emoji drawn on the phone, served as a local image document. ----
+
+    private const val RX_BASE = 9_200_000_000_000L
+
+    private fun rxIndex(w: String) = WANTED.indexOfFirst { key(it) == key(w) }
+
+    private fun rxFile(i: Int) = java.io.File(org.telegram.messenger.ApplicationLoader.applicationContext.cacheDir, "pn_rx_$i.png")
+
+    private fun rxDoc(i: Int): TLRPC.Document {
+        val f = rxFile(i)
+        if (!f.exists() || f.length() == 0L) try { f.writeBytes(PnStars.renderEmoji(WANTED[i])) } catch (_: Throwable) {}
+        val d = TLRPC.TL_document()
+        d.id = RX_BASE + i
+        d.access_hash = 1L
+        d.file_reference = ByteArray(0)
+        d.date = (System.currentTimeMillis() / 1000).toInt()
+        d.mime_type = "image/png"
+        d.size = f.length()
+        d.dc_id = 2
+        d.attributes.add(TLRPC.TL_documentAttributeImageSize().also { it.w = 320; it.h = 320 })
+        return d
+    }
+
+    private fun fallbackCatalog(): TLRPC.TL_messages_availableReactions {
+        val o = TLRPC.TL_messages_availableReactions()
+        o.hash = 0
+        for (i in WANTED.indices) {
+            val doc = rxDoc(i)
+            val r = TLRPC.TL_availableReaction()
+            r.reaction = key(WANTED[i])
+            r.title = WANTED[i]
+            r.static_icon = doc
+            r.appear_animation = doc
+            r.select_animation = doc
+            r.activate_animation = doc
+            r.effect_animation = doc
+            r.around_animation = doc
+            r.center_icon = doc
+            o.reactions.add(r)
+        }
+        resolved = o.reactions.mapNotNull { it.reaction }
+        return o
+    }
+
+    private fun topOrRecent(onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {
+        val o = TLRPC.TL_messages_reactions()
+        o.hash = 0L
+        for (w in resolved.ifEmpty { WANTED.map { key(it) } }) o.reactions.add(TLRPC.TL_reactionEmoji().also { x -> x.emoticon = w })
+        PnApi.reply(onComplete, ts, o, null)
+    }
+
+    /** The built-in reaction images are read by the stock file loader through upload.getFile. */
+    private fun serveFile(req: TLRPC.TL_upload_getFile, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
+        val loc = req.location as? TLRPC.TL_inputDocumentFileLocation ?: return false
+        if (loc.id < RX_BASE || loc.id >= RX_BASE + 1000) return false
+        val i = (loc.id - RX_BASE).toInt()
+        if (i !in WANTED.indices) return false
+        val f = rxFile(i)
+        if (!f.exists()) try { f.writeBytes(PnStars.renderEmoji(WANTED[i])) } catch (_: Throwable) {}
+        val data = f.readBytes()
+        val from = req.offset.toInt().coerceAtMost(data.size)
+        val to = (from + req.limit).coerceAtMost(data.size)
+        val r = TLRPC.TL_upload_file()
+        r.type = TLRPC.TL_storage_filePng()
+        r.mtime = 0
+        val nb = org.telegram.tgnet.NativeByteBuffer(to - from)
+        nb.writeBytes(data, from, to - from)
+        nb.position(0)
+        r.bytes = nb
+        PnApi.reply(onComplete, ts, r, null)
+        return true
+    }
+
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
+        if (req is TLRPC.TL_upload_getFile) return serveFile(req, onComplete, ts)
         val isList = req is TLRPC.TL_messages_getAvailableReactions
         val isTop = req is TLRPC.TL_messages_getTopReactions
         val isRecent = req is TLRPC.TL_messages_getRecentReactions
         if (!isList && !isTop && !isRecent) return false
         val slot = PnVirtualAccount.virtualSlot()
         val real = realAccount()
-        if (real < 0) return if (isList) { retryLater(slot); PnApi.reply(onComplete, ts, null, PnApi.error("REACTIONS_UNAVAILABLE")); true } else false
+        if (real < 0) {
+            // no Telegram account on this phone: answer from the built-in catalogue
+            if (isList) PnApi.reply(onComplete, ts, fallbackCatalog(), null) else topOrRecent(onComplete, ts)
+            return true
+        }
         if (isTop || isRecent) {
             val o = TLRPC.TL_messages_reactions()
             o.hash = 0L
@@ -134,8 +212,7 @@ object PnReactions {
                 }
                 PnApi.reply(onComplete, ts, res, null)
             } else if (isList) {
-                retryLater(slot)
-                PnApi.reply(onComplete, ts, null, err ?: PnApi.error("REACTIONS_UNAVAILABLE"))
+                PnApi.reply(onComplete, ts, fallbackCatalog(), null)
             } else if (!PnApi4.handle(req, onComplete, ts)) {
                 PnApi.reply(onComplete, ts, null, err ?: PnApi.error("REACTIONS_UNAVAILABLE"))
             }
