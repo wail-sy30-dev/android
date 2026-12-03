@@ -346,7 +346,7 @@ class PnSession(var slot: Int) {
                     PnLive.userChanged(u)
                 }
             }
-            "session.terminated" -> { signOut(); PnApi2.localLogout() }
+            "session.terminated", "account.deleted" -> { signOut(); PnApi2.localLogout() }
             "user.deleted" -> {
                 val did = obj.getAsJsonObject("user")?.get("id")?.takeIf { !it.isJsonNull }?.asLong
                 if (did != null) PnLive.userChanged(PnClient.PnUser(did, "", "", null, deleted = true))
