@@ -86,7 +86,7 @@ class InuSettingsActivity : SettingsPageActivity() {
 
         if (desu.inugram.helpers.privatenet.PnMigrate.ENABLED) {
             // TEMPORARY (first wave only): remove with PnMigrate before the public release
-            items.add(mkSubPageButton(BUTTON_PN_MIGRATE, R.drawable.entiny_network_notifications, "Migrate from Telegram"))
+            items.add(mkSubPageButton(BUTTON_PN_MIGRATE, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnMigrate.title()))
             items.add(UItem.asShadow(null))
         }
 

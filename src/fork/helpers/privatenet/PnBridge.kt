@@ -233,6 +233,7 @@ object PnBridge {
             msg.flags = msg.flags or 32768
         }
         if (m.pinned) msg.pinned = true
+        applyStoredEntities(msg, m.ents)
         addEntities(msg)
         reactionsOf(m.reactions)?.let { msg.reactions = it; msg.flags = msg.flags or 1048576 }
         msg.peer_id = peer
@@ -257,11 +258,13 @@ object PnBridge {
     fun addEntities(msg: TLRPC.Message) {
         try {
             val t = msg.message ?: return
-            if (t.isEmpty() || msg.entities.isNotEmpty()) return
+            if (t.isEmpty()) return
             for (mt in urlRe.findAll(t)) {
                 var len = mt.value.length
                 while (len > 0 && ".,;:!?)\u060c\u061b".indexOf(mt.value[len - 1]) >= 0) len--
                 if (len <= 0) continue
+                val us = mt.range.first
+                if (msg.entities.any { it.offset < us + len && us < it.offset + it.length }) continue
                 val e = TLRPC.TL_messageEntityUrl()
                 e.offset = mt.range.first
                 e.length = len
@@ -273,6 +276,37 @@ object PnBridge {
                 e.offset = mt.range.first
                 e.length = mt.value.length
                 msg.entities.add(e)
+            }
+            if (msg.entities.isNotEmpty()) msg.flags = msg.flags or 128
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** Text formatting kept by the server as [{t,o,l,u?,g?}]: bold, italic, underline, strike, spoiler, code, pre, link, quote. */
+    fun applyStoredEntities(msg: TLRPC.Message, json: String) {
+        if (json.isEmpty()) return
+        try {
+            val len = (msg.message ?: "").length
+            for (e in com.google.gson.JsonParser.parseString(json).asJsonArray) {
+                val o = e.asJsonObject
+                val off = o.get("o").asInt
+                val l = o.get("l").asInt
+                if (off < 0 || l <= 0 || off + l > len) continue
+                val ent: TLRPC.MessageEntity = when (o.get("t").asString) {
+                    "b" -> TLRPC.TL_messageEntityBold()
+                    "i" -> TLRPC.TL_messageEntityItalic()
+                    "u" -> TLRPC.TL_messageEntityUnderline()
+                    "s" -> TLRPC.TL_messageEntityStrike()
+                    "spoiler" -> TLRPC.TL_messageEntitySpoiler()
+                    "code" -> TLRPC.TL_messageEntityCode()
+                    "pre" -> TLRPC.TL_messageEntityPre().also { it.language = o.get("g")?.asString ?: "" }
+                    "quote" -> TLRPC.TL_messageEntityBlockquote()
+                    "link" -> TLRPC.TL_messageEntityTextUrl().also { it.url = o.get("u")?.asString ?: "" }
+                    else -> continue
+                }
+                ent.offset = off
+                ent.length = l
+                msg.entities.add(ent)
             }
             if (msg.entities.isNotEmpty()) msg.flags = msg.flags or 128
         } catch (_: Throwable) {
@@ -421,7 +455,7 @@ object PnBridge {
         val peerType = if (m.channelId != 0L) "channel" else "user"
         val peerId = if (m.channelId != 0L) m.channelId else m.fromId
         if (peerType == "channel") PnStore.removeChannelNote(peerId)
-        val stored = PnStore.StoredMessage(m.id, peerType, peerId, m.fromId, m.toId, m.text, m.ts, false, m.replyTo, m.edited, m.pinned, true, m.expireAt, m.reactions, m.fwdName, m.fwdTs, m.media, m.groupId, m.svc)
+        val stored = PnStore.StoredMessage(m.id, peerType, peerId, m.fromId, m.toId, m.text, m.ts, false, m.replyTo, m.edited, m.pinned, true, m.expireAt, m.reactions, m.fwdName, m.fwdTs, m.media, m.groupId, m.svc, m.ents)
         val msg = makeMessage(stored, peerType, peerId, true)
         val users = ArrayList<TLRPC.User>()
         val chats = ArrayList<TLRPC.Chat>()

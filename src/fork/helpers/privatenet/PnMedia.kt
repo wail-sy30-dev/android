@@ -143,6 +143,7 @@ object PnMedia {
             vd.w = o.get("w")?.asInt ?: 0
             vd.h = o.get("h")?.asInt ?: 0
             vd.supports_streaming = true
+            vd.round_message = o.get("round")?.asBoolean ?: false
             doc.attributes.add(vd)
             o.get("thumb")?.asString?.takeIf { it.length == 32 }?.let { tid ->
                 try {
@@ -199,6 +200,7 @@ object PnMedia {
         return try {
             var u = baseUrl() + "/media?name=" + enc(ex.name) + "&mime=" + enc(ex.mime) + "&w=" + w + "&h=" + h
             if (ex.voice) u += "&voice=1"
+            if (ex.round) u += "&round=1"
             if (ex.duration > 0) u += "&duration=" + ex.duration
             if (ex.wave.isNotEmpty()) u += "&wave=" + enc(ex.wave)
             if (thumbId != null) u += "&thumb=" + thumbId
@@ -251,6 +253,7 @@ object PnMedia {
             body.addProperty("w", w)
             body.addProperty("h", h)
             if (ex.voice) body.addProperty("voice", true)
+            if (ex.round) body.addProperty("round", true)
             if (ex.duration > 0) body.addProperty("duration", ex.duration)
             if (ex.wave.isNotEmpty()) body.addProperty("wave", ex.wave)
             if (thumbId != null) body.addProperty("thumb", thumbId)
@@ -426,14 +429,21 @@ object PnMedia {
         uploadOne(token, Extract(f, !video, if (video) "video/mp4" else "image/jpeg", if (video) "profile.mp4" else "profile.jpg"), err)
 
     /** Upload a local file (migration tool). Up to 20 MB in one request, bigger ones in slices. Blocking. */
-    internal fun uploadLocalFile(token: String, file: File, mime: String, name: String, isPhoto: Boolean, w: Int, h: Int, duration: Int, err: Array<String>): String? {
+    internal fun uploadLocalFile(token: String, file: File, mime: String, name: String, isPhoto: Boolean, w: Int, h: Int, duration: Int, err: Array<String>, voice: Boolean = false, wave: ByteArray? = null, round: Boolean = false, thumbJpeg: ByteArray? = null): String? {
         try {
-            val ex = Extract(null, isPhoto, mime, name, duration = duration, width = w, height = h)
+            val waveB64 = if (wave != null && wave.isNotEmpty()) android.util.Base64.encodeToString(wave, android.util.Base64.NO_WRAP) else ""
+            val ex = Extract(null, isPhoto, mime, name, voice, duration, waveB64, null, w, h, null, round)
+            var thumbId: String? = null
+            if (thumbJpeg != null && thumbJpeg.isNotEmpty() && thumbJpeg.size <= MAX_BYTES) {
+                val o = BitmapFactory.Options().also { it.inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(thumbJpeg, 0, thumbJpeg.size, o)
+                thumbId = put(token, thumbJpeg, Extract(null, true, "image/jpeg", "thumb.jpg"), o.outWidth.coerceAtLeast(0), o.outHeight.coerceAtLeast(0))?.get("id")?.asString
+            }
             val total = file.length()
             if (total <= 0) { err[0] = "FILE_EMPTY"; return null }
             val desc: JsonObject?
             if (total <= MAX_BYTES) {
-                desc = put(token, file.readBytes(), ex, w, h)
+                desc = put(token, file.readBytes(), ex, w, h, thumbId)
             } else {
                 val parts = ArrayList<Pair<String, Int>>()
                 val buf = ByteArray(MAX_BYTES.toInt())
@@ -448,7 +458,7 @@ object PnMedia {
                         off += n
                     }
                 }
-                desc = commitSlices(token, ex, w, h, parts)
+                desc = commitSlices(token, ex, w, h, parts, thumbId)
             }
             val id = desc?.get("id")?.asString
             if (id == null) err[0] = "UPLOAD_FAILED"
@@ -462,7 +472,7 @@ object PnMedia {
     /** Downloaded copy of a media file (public profile media included). Blocking. */
     internal fun cachedFile(token: String, mediaId: String): File? = ensureCached(token, mediaId)
 
-    private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String, val voice: Boolean = false, val duration: Int = 0, val wave: String = "", val thumb: TLRPC.InputFile? = null, val width: Int = 0, val height: Int = 0, val refMediaId: String? = null)
+    private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String, val voice: Boolean = false, val duration: Int = 0, val wave: String = "", val thumb: TLRPC.InputFile? = null, val width: Int = 0, val height: Int = 0, val refMediaId: String? = null, val round: Boolean = false)
 
     /** Temporary on-device diagnostics while the send failure is being pinned down. */
     private fun diagSend(text: String) {

@@ -1,8 +1,14 @@
 package desu.inugram.helpers.privatenet
 
 import android.content.Context
+import android.text.InputType
+import android.view.Gravity
 import android.widget.EditText
-import android.widget.TextView
+import android.widget.FrameLayout
+import org.telegram.messenger.LocaleController
+import org.telegram.ui.ActionBar.AlertDialog
+import org.telegram.ui.ActionBar.Theme
+import org.telegram.ui.Components.LayoutHelper
 import com.google.gson.JsonObject
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.ApplicationLoader
@@ -36,6 +42,14 @@ object PnMigrate {
     @Volatile private var stop = false
 
     private fun prefs() = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Arabic when the app (or the system) language is Arabic, English otherwise. */
+    private fun ar(): Boolean = try {
+        (LocaleController.getInstance().currentLocaleInfo?.shortName ?: "").startsWith("ar") ||
+            java.util.Locale.getDefault().language == "ar"
+    } catch (_: Throwable) { false }
+
+    private fun t(en: String, arabic: String): String = if (ar()) arabic else en
 
     private fun realAccount(): Int {
         for (i in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
@@ -76,7 +90,7 @@ object PnMigrate {
             if (et == null) return res to null
             if (et.startsWith("FLOOD_WAIT_") || et.startsWith("SLOWMODE_WAIT_")) {
                 val secs = et.substringAfterLast('_').toIntOrNull() ?: 30
-                status("Telegram asked to wait $secs s, waiting (this protects the account)...")
+                status(t("Telegram asked to wait $secs s, waiting (this protects the account)...", "طلب تلغرام الانتظار $secs ثانية، جارٍ الانتظار (لحماية حسابك)..."))
                 var left = secs + 2
                 while (left > 0 && !stop) { Thread.sleep(1000); left-- }
                 attempt++
@@ -122,14 +136,14 @@ object PnMigrate {
     /** Runs the whole migration on a background thread; [status] gets progress lines (called off the UI thread). */
     fun start(link: String, status: (String) -> Unit, done: (Boolean) -> Unit) {
         if (!ENABLED) { done(false); return }
-        if (running) { status("A migration is already running."); return }
+        if (running) { status(t("A migration is already running.", "هناك عملية نقل قيد التنفيذ بالفعل.")); return }
         running = true; stop = false
         Thread {
             var ok = false
             try {
                 ok = work(link, status)
             } catch (t: Throwable) {
-                status("Failed: " + t.javaClass.simpleName + " " + (t.message ?: ""))
+                status(t("Failed: ", "فشلت العملية: ") + t.javaClass.simpleName + " " + (t.message ?: ""))
             } finally {
                 running = false
                 done(ok)
@@ -140,18 +154,18 @@ object PnMigrate {
     fun cancel() { stop = true }
 
     private fun work(link: String, status: (String) -> Unit): Boolean {
-        val uname = parseUsername(link) ?: run { status("Enter a public channel or group username or t.me link (private invite links are not supported)."); return false }
+        val uname = parseUsername(link) ?: run { status(t("Enter a public channel or group username or t.me link (private invite links are not supported).", "أدخل معرّف قناة أو مجموعة عامة أو رابط t.me (روابط الدعوة الخاصة غير مدعومة).")); return false }
         val acc = realAccount()
-        if (acc < 0) { status("No real Telegram account is logged in on this app."); return false }
-        val sess = virtualSession() ?: run { status("No private-network account is logged in."); return false }
-        val token = sess.token ?: run { status("Private-network session is not ready."); return false }
+        if (acc < 0) { status(t("No real Telegram account is logged in on this app.", "لا يوجد حساب تلغرام حقيقي مسجّل الدخول في هذا التطبيق.")); return false }
+        val sess = virtualSession() ?: run { status(t("No private-network account is logged in.", "لا يوجد حساب في الشبكة الخاصة مسجّل الدخول.")); return false }
+        val token = sess.token ?: run { status(t("Private-network session is not ready.", "جلسة الشبكة الخاصة غير جاهزة بعد.")); return false }
 
-        status("Looking up @$uname ...")
+        status(t("Looking up @$uname ...", "جارٍ البحث عن @$uname ..."))
         val rq = TLRPC.TL_contacts_resolveUsername().also { it.username = uname }
         val (rr, re) = tg(acc, rq, status)
         val resolved = rr as? TLRPC.TL_contacts_resolvedPeer
-        if (resolved == null) { status("Could not find @$uname (" + (re ?: "unknown") + ")."); return false }
-        val chat = resolved.chats.firstOrNull() as? TLRPC.TL_channel ?: run { status("@$uname is not a channel or group."); return false }
+        if (resolved == null) { status(t("Could not find @$uname (", "تعذّر العثور على @$uname (") + (re ?: "unknown") + ")."); return false }
+        val chat = resolved.chats.firstOrNull() as? TLRPC.TL_channel ?: run { status(t("@$uname is not a channel or group.", "@$uname ليس قناة أو مجموعة.")); return false }
         val input = TLRPC.TL_inputPeerChannel().also { it.channel_id = chat.id; it.access_hash = chat.access_hash }
 
         // 1) read the whole history, newest first, then order oldest first
@@ -162,16 +176,16 @@ object PnMigrate {
             h.peer = input; h.offset_id = offsetId; h.limit = 100
             val (hr, he) = tg(acc, h, status)
             val msgs = (hr as? TLRPC.messages_Messages)?.messages
-            if (msgs == null) { status("Reading history failed (" + (he ?: "unknown") + ")."); return false }
+            if (msgs == null) { status(t("Reading history failed (", "فشلت قراءة السجل (") + (he ?: "unknown") + ")."); return false }
             if (msgs.isEmpty()) break
             for (m in msgs) if (m !is TLRPC.TL_messageService && m !is TLRPC.TL_messageEmpty) all.add(m)
             offsetId = msgs.minOf { it.id }
-            status("Reading history: " + all.size + " posts so far")
+            status(t("Reading history: " + all.size + " posts so far", "قراءة السجل: " + all.size + " منشور حتى الآن"))
             Thread.sleep(PAUSE_PAGE_MS)
         }
-        if (stop) { status("Stopped. Progress is saved; run again to continue."); return false }
+        if (stop) { status(t("Stopped. Progress is saved; run again to continue.", "تم الإيقاف. التقدّم محفوظ، شغّل النقل مرة أخرى للمتابعة.")); return false }
         all.sortBy { it.id }
-        if (all.isEmpty()) { status("The source has no posts to copy."); return false }
+        if (all.isEmpty()) { status(t("The source has no posts to copy.", "لا توجد منشورات في المصدر لنقلها.")); return false }
 
         // 2) the new channel on our server (created once; resume reuses it)
         val key = "src_" + chat.id
@@ -180,12 +194,22 @@ object PnMigrate {
         var lastDone = saved?.substringAfter('|', "0")?.toIntOrNull() ?: 0
         if (newId == 0L) {
             val temp = "pv" + java.lang.Long.toString(java.util.concurrent.ThreadLocalRandom.current().nextLong(16L * 16 * 16 * 16 * 16 * 16 * 16 * 16), 16).padStart(8, '0')
-            val cr = ours(sess, "channel.create", mapOf("title" to (chat.title ?: uname), "username" to temp, "about" to "", "kind" to if (chat.megagroup) "group" else "channel"))
-            if (cr == null || !PnClient.ok(cr)) { status("Could not create the channel on the server (" + (cr?.let { PnClient.errorCode(it) } ?: "no answer") + ")."); return false }
+            var about = ""
+            try {
+                val gf = TLRPC.TL_channels_getFullChannel().also { it.channel = input2(chat) }
+                val (fr, _) = tg(acc, gf, status)
+                about = ((fr as? TLRPC.TL_messages_chatFull)?.full_chat?.about ?: "").take(255)
+            } catch (_: Throwable) { }
+            val kindName = if (chat.megagroup) "group" else "channel"
+            // the source's own @username first; the random temp one only when it is taken here
+            var cr = ours(sess, "channel.create", mapOf("title" to (chat.title ?: uname), "username" to uname, "about" to about, "kind" to kindName))
+            if (cr == null || !PnClient.ok(cr)) cr = ours(sess, "channel.create", mapOf("title" to (chat.title ?: uname), "username" to temp, "about" to about, "kind" to kindName))
+            if (cr == null || !PnClient.ok(cr)) { status(t("Could not create the channel on the server (", "تعذّر إنشاء القناة على الخادم (") + (cr?.let { PnClient.errorCode(it) } ?: "no answer") + ")."); return false }
             val c = PnClient.parseChannel(cr.getAsJsonObject("channel"))
             PnCtx.with(sess) { PnStore.saveChannel(c.copy(role = "owner")) }
             newId = c.id
             prefs().edit().putString(key, "$newId|0").apply()
+            copyChannelPhoto(acc, sess, chat, newId, status)
         }
 
         // 3) copy posts in order
@@ -193,28 +217,30 @@ object PnMigrate {
         var skipped = 0
         val todo = all.filter { it.id > lastDone }
         for ((i, m) in todo.withIndex()) {
-            if (stop) { status("Stopped after $copied posts. Progress is saved; run again to continue."); return false }
+            if (stop) { status(t("Stopped after $copied posts. Progress is saved; run again to continue.", "تم الإيقاف بعد نقل $copied منشور. التقدّم محفوظ، شغّل النقل مرة أخرى للمتابعة.")); return false }
             val text = m.message ?: ""
             var mediaId: String? = null
             val media = m.media
             if (media is TLRPC.TL_messageMediaPhoto || media is TLRPC.TL_messageMediaDocument) {
-                status("Post " + (i + 1) + " of " + todo.size + ": downloading media")
+                status(t("Post " + (i + 1) + " of " + todo.size + ": downloading media", "المنشور " + (i + 1) + " من " + todo.size + ": جارٍ تنزيل الوسائط"))
                 val f = waitFile(acc, m)
                 if (f != null) {
                     val err = arrayOf("")
                     var mime = "image/jpeg"; var name = "photo.jpg"; var w = 0; var h = 0; var dur = 0
+                    var voice = false; var wave: ByteArray? = null; var round = false; var video = false
                     val isPhoto = media is TLRPC.TL_messageMediaPhoto
                     if (media is TLRPC.TL_messageMediaDocument) {
                         val d = media.document
                         mime = d.mime_type ?: "application/octet-stream"; name = "file"
                         for (a in d.attributes) {
                             if (a is TLRPC.TL_documentAttributeFilename && !a.file_name.isNullOrEmpty()) name = a.file_name
-                            if (a is TLRPC.TL_documentAttributeVideo) { w = a.w; h = a.h; dur = a.duration.toInt() }
-                            if (a is TLRPC.TL_documentAttributeAudio) dur = a.duration.toInt()
+                            if (a is TLRPC.TL_documentAttributeVideo) { w = a.w; h = a.h; dur = a.duration.toInt(); round = a.round_message; video = true }
+                            if (a is TLRPC.TL_documentAttributeAudio) { dur = a.duration.toInt(); voice = a.voice; val wf = a.waveform; if (wf != null && wf.isNotEmpty() && wf.size <= 384) wave = wf }
                         }
                     }
-                    mediaId = PnMedia.uploadLocalFile(token, f, mime, name, isPhoto, w, h, dur, err)
-                    if (mediaId == null) status("Media of post " + m.id + " could not be uploaded (" + err[0] + "), copying the text only.")
+                    val thumb = if (video || mime.startsWith("video/")) try { PnAvatar.firstFrame(f.absolutePath) } catch (_: Throwable) { null } else null
+                    mediaId = PnMedia.uploadLocalFile(token, f, mime, name, isPhoto, w, h, dur, err, voice, wave, round, thumb)
+                    if (mediaId == null) status(t("Media of post " + m.id + " could not be uploaded (" + err[0] + "), copying the text only.", "تعذّر رفع وسائط المنشور " + m.id + " (" + err[0] + ")، سيتم نقل النص فقط."))
                     try { f.delete() } catch (_: Throwable) { }
                 } else {
                     skipped++
@@ -224,47 +250,108 @@ object PnMigrate {
             if (text.isEmpty() && mediaId == null) { lastDone = m.id; continue }
             val params = mutableMapOf<String, Any?>("channel" to newId, "text" to text)
             if (mediaId != null) params["media_id"] = mediaId
+            entsJson(m)?.let { params["ents"] = com.google.gson.JsonParser.parseString(it) }
+            if (m.grouped_id != 0L) params["group_id"] = java.lang.Long.toUnsignedString(m.grouped_id)
             val pr = ours(sess, "channel.post", params)
             if (pr == null || !PnClient.ok(pr)) {
-                status("Posting failed (" + (pr?.let { PnClient.errorCode(it) } ?: "no answer") + "). Progress is saved; run again to continue.")
+                status(t("Posting failed (", "فشل النشر (") + (pr?.let { PnClient.errorCode(it) } ?: "no answer") + t("). Progress is saved; run again to continue.", "). التقدّم محفوظ، شغّل النقل مرة أخرى للمتابعة."))
                 return false
             }
             copied++
             lastDone = m.id
             prefs().edit().putString(key, "$newId|$lastDone").apply()
-            status("Copied " + (i + 1) + " of " + todo.size)
+            status(t("Copied " + (i + 1) + " of " + todo.size, "تم نقل " + (i + 1) + " من " + todo.size))
             Thread.sleep(300)
         }
         PnCtx.with(sess) { PnBridge.sync() }
-        status("Done: $copied posts copied" + (if (skipped > 0) ", $skipped media files skipped (too large or failed)" else "") + ". Dates, views, reactions and members are not copied.")
+        status(t("Done: $copied posts copied" + (if (skipped > 0) ", $skipped media files skipped (too large or failed)" else "") + ". Dates, views, reactions and members are not copied.", "تم: نُقل $copied منشور" + (if (skipped > 0) "، وتم تخطي $skipped ملف وسائط (كبير جدًا أو فشل)" else "") + ". لا يتم نقل التواريخ والمشاهدات والتفاعلات والأعضاء."))
         return true
     }
 
+    private fun input2(chat: TLRPC.TL_channel) = TLRPC.TL_inputChannel().also { it.channel_id = chat.id; it.access_hash = chat.access_hash }
+
+    private fun copyChannelPhoto(acc: Int, sess: PnSession, chat: TLRPC.TL_channel, newId: Long, status: (String) -> Unit) {
+        try {
+            val big = chat.photo?.photo_big ?: return
+            val fl = FileLoader.getInstance(acc)
+            fl.loadFile(ImageLocation.getForChat(chat, ImageLocation.TYPE_BIG), chat, null, FileLoader.PRIORITY_NORMAL, 1)
+            val deadline = System.currentTimeMillis() + 60_000
+            var f: File? = null
+            while (System.currentTimeMillis() < deadline && !stop) {
+                val p = fl.getPathToAttach(big, true)
+                if (p != null && p.exists() && p.length() > 0 && !p.name.endsWith(".temp")) { Thread.sleep(300); f = p; break }
+                Thread.sleep(500)
+            }
+            if (f == null) return
+            val b64 = PnAvatar.shrink(f.readBytes()) ?: return
+            ours(sess, "avatar.set", mapOf("channel" to newId, "data" to b64))
+        } catch (_: Throwable) { }
+    }
+
+    /** Source entities -> our JSON [{t,o,l,u?,g?}]; unsupported kinds are dropped. */
+    private fun entsJson(m: TLRPC.Message): String? {
+        if (m.entities.isNullOrEmpty()) return null
+        val arr = com.google.gson.JsonArray()
+        for (e in m.entities) {
+            val o = com.google.gson.JsonObject()
+            when (e) {
+                is TLRPC.TL_messageEntityBold -> o.addProperty("t", "b")
+                is TLRPC.TL_messageEntityItalic -> o.addProperty("t", "i")
+                is TLRPC.TL_messageEntityUnderline -> o.addProperty("t", "u")
+                is TLRPC.TL_messageEntityStrike -> o.addProperty("t", "s")
+                is TLRPC.TL_messageEntitySpoiler -> o.addProperty("t", "spoiler")
+                is TLRPC.TL_messageEntityCode -> o.addProperty("t", "code")
+                is TLRPC.TL_messageEntityPre -> { o.addProperty("t", "pre"); if (!e.language.isNullOrEmpty()) o.addProperty("g", e.language) }
+                is TLRPC.TL_messageEntityBlockquote -> o.addProperty("t", "quote")
+                is TLRPC.TL_messageEntityTextUrl -> { o.addProperty("t", "link"); o.addProperty("u", e.url ?: "") }
+                else -> continue
+            }
+            o.addProperty("o", e.offset); o.addProperty("l", e.length)
+            arr.add(o)
+        }
+        return if (arr.size() == 0) null else arr.toString()
+    }
+
     /** Settings dialog: username/link in, progress out. */
+    fun title(): String = t("Migrate from Telegram", "نقل من تلغرام")
+
     fun showDialog(ctx: Context) {
         if (!ENABLED) return
         val input = EditText(ctx)
-        input.hint = "@channel or t.me/channel"
-        val b = android.app.AlertDialog.Builder(ctx)
-            .setTitle("Migrate from Telegram")
-            .setMessage("Copies the posts of a public Telegram channel or group into a new one on this server, owned by you. Original dates, views, reactions and members are not copied. Read-only on Telegram; it paces itself to protect your account.")
-            .setView(input)
-            .setPositiveButton("Start", null)
-            .setNegativeButton("Close", null)
-        val d = b.create()
+        input.hint = t("@channel or t.me/channel", "@القناة أو t.me/القناة")
+        input.setSingleLine(true)
+        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        input.textSize = 16f
+        input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+        input.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint))
+        input.background = Theme.createEditTextDrawable(ctx, true)
+        input.setPadding(0, AndroidUtilities.dp(8f), 0, AndroidUtilities.dp(8f))
+        input.gravity = if (ar()) Gravity.RIGHT else Gravity.LEFT
+        val box = FrameLayout(ctx)
+        box.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48f, Gravity.TOP, 24f, 0f, 24f, 0f))
+        val d = AlertDialog.Builder(ctx)
+            .setTitle(title())
+            .setMessage(t("Copies the posts of a public Telegram channel or group into a new one on this server, owned by you, with the same name, description, photo and username when free. Original dates, views, reactions and members are not copied. Read-only on Telegram; it paces itself to protect your account.", "ينسخ منشورات قناة أو مجموعة تلغرام عامة إلى قناة جديدة على هذا الخادم تملكها أنت، بنفس الاسم والوصف والصورة والمعرّف إن كان متاحًا. لا يتم نقل التواريخ الأصلية والمشاهدات والتفاعلات والأعضاء. القراءة من تلغرام فقط، وهو يتمهّل لحماية حسابك."))
+            .setView(box)
+            .setPositiveButton(t("Start", "ابدأ"), null)
+            .setNegativeButton(t("Close", "إغلاق"), null)
+            .create()
+        d.setDismissDialogByButtons(false)
         d.show()
-        d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        fun neg() = d.getButton(android.content.DialogInterface.BUTTON_NEGATIVE) as android.widget.TextView
+        fun pos() = d.getButton(android.content.DialogInterface.BUTTON_POSITIVE) as android.widget.TextView
+        neg().setOnClickListener { d.dismiss() }
+        pos().setOnClickListener {
             val link = input.text.toString()
-            val btn = d.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
-            btn.isEnabled = false
-            d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).text = "Stop"
-            d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).setOnClickListener { cancel() }
+            pos().isEnabled = false
+            neg().text = t("Stop", "إيقاف")
+            neg().setOnClickListener { cancel() }
             start(link, { msg -> AndroidUtilities.runOnUIThread { try { d.setMessage(msg) } catch (_: Throwable) { } } }) { _ ->
                 AndroidUtilities.runOnUIThread {
                     try {
-                        btn.isEnabled = true
-                        d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).text = "Close"
-                        d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).setOnClickListener { d.dismiss() }
+                        pos().isEnabled = true
+                        neg().text = t("Close", "إغلاق")
+                        neg().setOnClickListener { d.dismiss() }
                     } catch (_: Throwable) { }
                 }
             }

@@ -97,7 +97,7 @@ object PnAvatar {
         return out
     }
 
-    private fun shrink(raw: ByteArray): String? {
+    internal fun shrink(raw: ByteArray): String? {
         val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return null
         val side = 320
         val scale = minOf(side.toFloat() / bmp.width, side.toFloat() / bmp.height, 1f)
@@ -167,7 +167,7 @@ object PnAvatar {
     }
 
     /** First frame of a video as JPEG bytes (the avatar thumbnail). */
-    private fun firstFrame(path: String): ByteArray? = try {
+    internal fun firstFrame(path: String): ByteArray? = try {
         val r = android.media.MediaMetadataRetriever()
         try {
             r.setDataSource(path)

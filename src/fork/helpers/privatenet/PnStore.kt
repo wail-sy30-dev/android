@@ -14,7 +14,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_VERSION = 14
+    private const val DB_VERSION = 15
 
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
@@ -139,6 +139,10 @@ object PnStore {
                 // album id shared by the messages of one album
                 try { db.execSQL("ALTER TABLE messages ADD COLUMN grouped TEXT NOT NULL DEFAULT ''") } catch (_: Throwable) {}
             }
+            if (oldVersion < 15) {
+                // text formatting (JSON list of entities) kept next to the text
+                try { db.execSQL("ALTER TABLE messages ADD COLUMN ents TEXT NOT NULL DEFAULT ''") } catch (_: Throwable) {}
+            }
             if (oldVersion < 14) {
                 try { db.execSQL("ALTER TABLE users ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
             }
@@ -155,7 +159,7 @@ object PnStore {
         val replyTo: Long = 0, val edited: Long = 0, val pinned: Boolean = false, val read: Boolean = true,
         val expireAt: Long = 0, val reactions: String = "",
         val fwdName: String = "", val fwdTs: Long = 0,
-        val media: String = "", val grouped: String = "", val svc: String = "",
+        val media: String = "", val grouped: String = "", val svc: String = "", val ents: String = "",
     )
 
     data class Conversation(
@@ -260,6 +264,7 @@ object PnStore {
         v.put("media", msg.media)
         v.put("grouped", msg.groupId)
         v.put("svc", msg.svc)
+        v.put("ents", msg.ents)
         db.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_REPLACE)
         msg.from?.let { saveUser(it) }
     }
@@ -553,5 +558,6 @@ object PnStore {
         media = c.getString(c.getColumnIndexOrThrow("media")) ?: "",
         grouped = c.getString(c.getColumnIndexOrThrow("grouped")) ?: "",
         svc = c.getString(c.getColumnIndexOrThrow("svc")) ?: "",
+        ents = c.getString(c.getColumnIndexOrThrow("ents")) ?: "",
     )
 }
