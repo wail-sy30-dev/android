@@ -10,6 +10,7 @@ import org.telegram.tgnet.RequestDelegate
 import org.telegram.tgnet.RequestDelegateTimestamp
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
+import org.telegram.tgnet.tl.TL_update
 import java.io.File
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
@@ -183,6 +184,7 @@ object PnMedia {
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         when (req) {
             is TLRPC.TL_messages_sendMedia -> return sendMedia(req, onComplete, ts)
+            is TLRPC.TL_messages_sendMultiMedia -> return sendMultiMedia(req, onComplete, ts)
             is TLRPC.TL_upload_getFile -> {
                 val photo: Boolean
                 val id: Long
@@ -219,22 +221,49 @@ object PnMedia {
         return false
     }
 
+    private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String)
+
+    /** File reference and display metadata of an uploaded-media input, or null for inputs we do not handle. */
+    private fun extract(m: TLRPC.InputMedia?): Extract? {
+        if (m is TLRPC.TL_inputMediaUploadedPhoto) return Extract(m.file, true, "image/jpeg", "photo.jpg")
+        if (m is TLRPC.TL_inputMediaUploadedDocument) {
+            var mime = "application/octet-stream"
+            var name = "file"
+            m.mime_type?.takeIf { it.isNotEmpty() }?.let { mime = it }
+            for (a in m.attributes) if (a is TLRPC.TL_documentAttributeFilename && !a.file_name.isNullOrEmpty()) name = a.file_name
+            return Extract(m.file, false, mime, name)
+        }
+        return null
+    }
+
+    /** Upload one file to the store; returns the media id, or null with err[0] set. Blocking. */
+    private fun uploadOne(token: String, ex: Extract, err: Array<String>): String? {
+        val raw = PnAvatar.takeParts(ex.file)
+        if (raw == null || raw.isEmpty()) {
+            err[0] = "FILE_PARTS_INVALID"
+            return null
+        }
+        if (raw.size > MAX_BYTES) {
+            err[0] = "FILE_SIZE_EXTREMELY_BIG"
+            return null
+        }
+        var w = 0
+        var h = 0
+        if (ex.isPhoto) {
+            val o = BitmapFactory.Options().also { it.inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(raw, 0, raw.size, o)
+            w = o.outWidth.coerceAtLeast(0)
+            h = o.outHeight.coerceAtLeast(0)
+        }
+        val desc = put(token, raw, ex.name, ex.mime, w, h)
+        val mediaId = desc?.get("id")?.asString
+        if (mediaId == null) err[0] = "MEDIA_EMPTY"
+        return mediaId
+    }
+
     private fun sendMedia(req: TLRPC.TL_messages_sendMedia, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         val peer = PnApi.resolve(req.peer) ?: return false
-        val m = req.media
-        val file: TLRPC.InputFile?
-        val isPhoto: Boolean
-        var mime = "application/octet-stream"
-        var name = "file"
-        when (m) {
-            is TLRPC.TL_inputMediaUploadedPhoto -> { file = m.file; isPhoto = true; mime = "image/jpeg"; name = "photo.jpg" }
-            is TLRPC.TL_inputMediaUploadedDocument -> {
-                file = m.file; isPhoto = false
-                m.mime_type?.takeIf { it.isNotEmpty() }?.let { mime = it }
-                for (a in m.attributes) if (a is TLRPC.TL_documentAttributeFilename && !a.file_name.isNullOrEmpty()) name = a.file_name
-            }
-            else -> return false
-        }
+        val ex = extract(req.media) ?: return false
         val token = PnCtx.cur.token
         val caption = req.message ?: ""
         val replyTo = (req.reply_to as? TLRPC.TL_inputReplyToMessage)?.reply_to_msg_id?.toLong() ?: 0L
@@ -244,27 +273,10 @@ object PnMedia {
             return true
         }
         Thread {
-            val raw = PnAvatar.takeParts(file)
-            if (raw == null || raw.isEmpty()) {
-                PnApi.reply(onComplete, ts, null, PnApi.error("FILE_PARTS_INVALID"))
-                return@Thread
-            }
-            if (raw.size > MAX_BYTES) {
-                PnApi.reply(onComplete, ts, null, PnApi.error("FILE_SIZE_EXTREMELY_BIG"))
-                return@Thread
-            }
-            var w = 0
-            var h = 0
-            if (isPhoto) {
-                val o = BitmapFactory.Options().also { it.inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(raw, 0, raw.size, o)
-                w = o.outWidth.coerceAtLeast(0)
-                h = o.outHeight.coerceAtLeast(0)
-            }
-            val desc = put(token, raw, name, mime, w, h)
-            val mediaId = desc?.get("id")?.asString
+            val err = arrayOf("")
+            val mediaId = uploadOne(token, ex, err)
             if (mediaId == null) {
-                PnApi.reply(onComplete, ts, null, PnApi.error("MEDIA_EMPTY"))
+                PnApi.reply(onComplete, ts, null, PnApi.error(err[0]))
                 return@Thread
             }
             val done = { res: JsonObject ->
@@ -298,6 +310,101 @@ object PnMedia {
             } else {
                 PnClient.requestWhenReady("msg.send", mapOf("to" to peer.id, "text" to caption, "reply_to" to replyTo, "media_id" to mediaId), done)
             }
+        }.start()
+        return true
+    }
+
+    /**
+     * Albums (stock messages.sendMultiMedia): every item uploads on its own, then each becomes one message
+     * sharing one server group_id, and the reply is the new messages as updates (like forwardMessages).
+     */
+    private fun sendMultiMedia(req: TLRPC.TL_messages_sendMultiMedia, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
+        val peer = PnApi.resolve(req.peer) ?: return false
+        val singles = req.multi_media
+        if (singles.isEmpty()) return false
+        if (extract(singles[0].media) == null) return false
+        val token = PnCtx.cur.token
+        val replyTo = (req.reply_to as? TLRPC.TL_inputReplyToMessage)?.reply_to_msg_id?.toLong() ?: 0L
+        val slot = PnVirtualAccount.virtualSlot()
+        if (token == null) {
+            PnApi.reply(onComplete, ts, null, PnApi.error("AUTH_KEY_UNREGISTERED"))
+            return true
+        }
+        Thread {
+            val groupId = java.util.concurrent.ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE).toString()
+            val uploads = ArrayList<Pair<TLRPC.TL_inputSingleMedia, String>>()
+            val err = arrayOf("")
+            for (single in singles) {
+                val ex = extract(single.media)
+                if (ex == null) {
+                    err[0] = "MEDIA_INVALID"
+                    break
+                }
+                val mediaId = uploadOne(token, ex, err)
+                if (mediaId == null) break
+                uploads.add(single to mediaId)
+            }
+            if (uploads.isEmpty()) {
+                PnApi.reply(onComplete, ts, null, PnApi.error(err[0].ifEmpty { "MEDIA_EMPTY" }))
+                return@Thread
+            }
+            val upd = TLRPC.TL_updates()
+            upd.date = (System.currentTimeMillis() / 1000).toInt()
+            upd.seq = 0
+            val me = PnClient.me
+            if (me != null) upd.users.add(PnBridge.makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
+            if (peer.type == "channel") upd.chats.add(PnBridge.makeChannel(peer.id, PnStore.channelTitle(peer.id), PnStore.channelUsername(peer.id)))
+            else upd.users.add(PnBridge.makeUser(peer.id, PnStore.userTitle(peer.id), PnStore.userUsername(peer.id), ""))
+            val pts = MessagesStorage.getInstance(slot).lastPtsValue
+            var failed: String? = null
+
+            fun next(k: Int) {
+                if (k >= uploads.size) {
+                    if (upd.updates.isEmpty()) PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(failed ?: "unknown")))
+                    else PnApi.reply(onComplete, ts, upd, null)
+                    return
+                }
+                val (single, mediaId) = uploads[k]
+                val params = mutableMapOf<String, Any?>(
+                    "text" to (single.message ?: ""),
+                    "media_id" to mediaId,
+                    "group_id" to groupId,
+                    "reply_to" to (if (k == 0) replyTo else 0L),
+                )
+                val type: String
+                if (peer.type == "channel") {
+                    type = "channel.post"; params["channel"] = peer.id
+                } else {
+                    type = "msg.send"; params["to"] = peer.id
+                }
+                PnClient.requestWhenReady(type, params) { res ->
+                    if (PnClient.ok(res)) {
+                        val m = PnClient.parseMessage(res.getAsJsonObject("message"))
+                        PnStore.saveMessage(m)
+                        val stored = PnStore.getMessage(peer.type, peer.id, m.id)
+                        if (stored != null) {
+                            val idu = TL_update.TL_updateMessageID()
+                            idu.id = m.id.toInt()
+                            idu.random_id = single.random_id
+                            upd.updates.add(idu)
+                            val tm = PnBridge.makeMessage(stored, peer.type, peer.id, false)
+                            if (peer.type == "channel") {
+                                val u = TL_update.TL_updateNewChannelMessage()
+                                u.message = tm; u.pts = pts + upd.updates.size; u.pts_count = 1
+                                upd.updates.add(u)
+                            } else {
+                                val u = TL_update.TL_updateNewMessage()
+                                u.message = tm; u.pts = pts + upd.updates.size; u.pts_count = 1
+                                upd.updates.add(u)
+                            }
+                        }
+                    } else if (failed == null) {
+                        failed = PnClient.errorCode(res)
+                    }
+                    next(k + 1)
+                }
+            }
+            next(0)
         }.start()
         return true
     }

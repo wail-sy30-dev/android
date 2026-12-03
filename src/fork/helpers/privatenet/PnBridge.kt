@@ -197,6 +197,10 @@ object PnBridge {
                 msg.flags = msg.flags or 512
             }
         }
+        if (m.grouped.isNotEmpty()) {
+            msg.grouped_id = m.grouped.toLongOrNull() ?: 0L
+            if (msg.grouped_id != 0L) msg.flags = msg.flags or 131072
+        }
         if (m.replyTo > 0) {
             val rh = TLRPC.TL_messageReplyHeader()
             rh.reply_to_msg_id = m.replyTo.toInt()
@@ -405,7 +409,7 @@ object PnBridge {
         val peerType = if (m.channelId != 0L) "channel" else "user"
         val peerId = if (m.channelId != 0L) m.channelId else m.fromId
         if (peerType == "channel") PnStore.removeChannelNote(peerId)
-        val stored = PnStore.StoredMessage(m.id, peerType, peerId, m.fromId, m.toId, m.text, m.ts, false, m.replyTo, m.edited, m.pinned, true, m.expireAt, m.reactions, m.fwdName, m.fwdTs, m.media)
+        val stored = PnStore.StoredMessage(m.id, peerType, peerId, m.fromId, m.toId, m.text, m.ts, false, m.replyTo, m.edited, m.pinned, true, m.expireAt, m.reactions, m.fwdName, m.fwdTs, m.media, m.groupId)
         val msg = makeMessage(stored, peerType, peerId, true)
         val users = ArrayList<TLRPC.User>()
         val chats = ArrayList<TLRPC.Chat>()

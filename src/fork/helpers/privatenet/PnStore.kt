@@ -14,7 +14,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_VERSION = 11
+    private const val DB_VERSION = 12
 
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
@@ -135,6 +135,10 @@ object PnStore {
                 // must stay after the rebuild above (a rebuilt table has no media column yet)
                 try { db.execSQL("ALTER TABLE messages ADD COLUMN media TEXT NOT NULL DEFAULT ''") } catch (_: Throwable) {}
             }
+            if (oldVersion < 12) {
+                // album id shared by the messages of one album
+                try { db.execSQL("ALTER TABLE messages ADD COLUMN grouped TEXT NOT NULL DEFAULT ''") } catch (_: Throwable) {}
+            }
         }
     }
 
@@ -144,7 +148,7 @@ object PnStore {
         val replyTo: Long = 0, val edited: Long = 0, val pinned: Boolean = false, val read: Boolean = true,
         val expireAt: Long = 0, val reactions: String = "",
         val fwdName: String = "", val fwdTs: Long = 0,
-        val media: String = "",
+        val media: String = "", val grouped: String = "",
     )
 
     data class Conversation(
@@ -240,6 +244,7 @@ object PnStore {
         v.put("fwd_name", msg.fwdName)
         v.put("fwd_ts", msg.fwdTs)
         v.put("media", msg.media)
+        v.put("grouped", msg.groupId)
         db.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_REPLACE)
         msg.from?.let { saveUser(it) }
     }
@@ -528,5 +533,6 @@ object PnStore {
         fwdName = c.getString(c.getColumnIndexOrThrow("fwd_name")) ?: "",
         fwdTs = c.getLong(c.getColumnIndexOrThrow("fwd_ts")),
         media = c.getString(c.getColumnIndexOrThrow("media")) ?: "",
+        grouped = c.getString(c.getColumnIndexOrThrow("grouped")) ?: "",
     )
 }
