@@ -33,7 +33,7 @@ object PnMedia {
 
     private const val DC = 2
     private const val MAX_BYTES = 20L * 1024 * 1024
-    private const val MAX_TOTAL = 200L * 1024 * 1024 // in-memory cap; bigger files need streaming parts
+    private const val MAX_TOTAL = 2L * 1024 * 1024 * 1024 // Telegram's own limit; big uploads spill to disk in PnAvatar
     private val locks = ConcurrentHashMap<String, Any>()
 
     private fun baseUrl(): String =
@@ -358,6 +358,66 @@ object PnMedia {
         return false
     }
 
+    /** Upload a spilled (on-disk) file in 20 MB slices; the file is deleted afterwards. Blocking. */
+    private fun uploadSpilled(token: String, ex: Extract, file: File, err: Array<String>): String? {
+        try {
+            val total = file.length()
+            if (total <= 0) {
+                err[0] = "FILE_PARTS_INVALID"
+                return null
+            }
+            if (total > MAX_TOTAL) {
+                err[0] = "FILE_SIZE_EXTREMELY_BIG"
+                return null
+            }
+            var w = ex.width
+            var h = ex.height
+            if (ex.isPhoto) {
+                val o = BitmapFactory.Options().also { it.inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.path, o)
+                w = o.outWidth.coerceAtLeast(0)
+                h = o.outHeight.coerceAtLeast(0)
+            }
+            var thumbId: String? = null
+            if (ex.thumb != null) {
+                val tRaw = PnAvatar.takeParts(ex.thumb)
+                if (tRaw != null && tRaw.isNotEmpty() && tRaw.size <= MAX_BYTES) {
+                    var tw = 0
+                    var th = 0
+                    val o = BitmapFactory.Options().also { it.inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(tRaw, 0, tRaw.size, o)
+                    tw = o.outWidth.coerceAtLeast(0)
+                    th = o.outHeight.coerceAtLeast(0)
+                    thumbId = put(token, tRaw, Extract(ex.thumb, true, "image/jpeg", "thumb.jpg"), tw, th)?.get("id")?.asString
+                }
+            }
+            val parts = ArrayList<Pair<String, Int>>()
+            val buf = ByteArray(MAX_BYTES.toInt())
+            RandomAccessFile(file, "r").use { raf ->
+                var off = 0L
+                while (off < total) {
+                    val n = minOf(MAX_BYTES, total - off).toInt()
+                    raf.seek(off)
+                    raf.readFully(buf, 0, n)
+                    val slice = putSlice(token, buf, 0, n, ex.name, ex.mime)
+                    if (slice == null) {
+                        err[0] = "MEDIA_EMPTY"
+                        return null
+                    }
+                    parts.add(slice)
+                    off += n
+                }
+            }
+            val desc = commitSlices(token, ex, w, h, parts, thumbId)
+            val mediaId = desc?.get("id")?.asString
+            if (mediaId == null) err[0] = "MEDIA_EMPTY"
+            return mediaId
+        } finally {
+            try { file.delete() } catch (_: Throwable) {
+            }
+        }
+    }
+
     private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String, val voice: Boolean = false, val duration: Int = 0, val wave: String = "", val thumb: TLRPC.InputFile? = null, val width: Int = 0, val height: Int = 0)
 
     /** File reference and display metadata of an uploaded-media input, or null for inputs we do not handle. */
@@ -392,6 +452,8 @@ object PnMedia {
 
     /** Upload one file to the store, sliced into 20 MB parts when it is over the single-request limit; returns the media id, or null with err[0] set. Blocking. */
     private fun uploadOne(token: String, ex: Extract, err: Array<String>): String? {
+        val spilled = PnAvatar.takePartsFile(ex.file)
+        if (spilled != null) return uploadSpilled(token, ex, spilled, err)
         val raw = PnAvatar.takeParts(ex.file)
         if (raw == null || raw.isEmpty()) {
             err[0] = "FILE_PARTS_INVALID"

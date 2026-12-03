@@ -11,6 +11,7 @@ import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.TreeMap
 
 /**
@@ -20,7 +21,38 @@ import java.util.TreeMap
 object PnAvatar {
 
     private const val DC = 2
+    private const val SPILL_BYTES = 24 * 1024 * 1024 // past this, collection continues on disk (2 GB files would not fit in memory)
     private val parts = HashMap<Long, TreeMap<Int, ByteArray>>()
+    private val spilledIds = HashSet<Long>()
+    private val partSizes = HashMap<Long, Int>()
+
+    private fun spillFile(id: Long) = File(ApplicationLoader.applicationContext.cacheDir, "pn_ul_$id")
+
+    private fun writePart(id: Long, f: File, part: Int, bytes: ByteArray) {
+        val size = synchronized(partSizes) { partSizes[id] } ?: bytes.size
+        RandomAccessFile(f, "rw").use { raf ->
+            raf.seek(part.toLong() * size)
+            raf.write(bytes)
+        }
+    }
+
+    /** Collect one uploaded part: in memory up to the spill threshold, on disk past it. */
+    private fun collect(fileId: Long, part: Int, bytes: ByteArray) {
+        if (part == 0) synchronized(partSizes) { partSizes[fileId] = bytes.size }
+        if (spilledIds.contains(fileId)) {
+            writePart(fileId, spillFile(fileId), part, bytes)
+            return
+        }
+        val m = synchronized(parts) { parts.getOrPut(fileId) { TreeMap() }[part] = bytes; parts[fileId]!! }
+        var total = 0
+        for (e in m.values) total += e.size
+        if (total > SPILL_BYTES) {
+            synchronized(parts) { parts.remove(fileId) }
+            spilledIds.add(fileId)
+            val f = spillFile(fileId)
+            for (e in m.entries) writePart(fileId, f, e.key, e.value)
+        }
+    }
 
     private fun loc(id: Long): TLRPC.TL_fileLocationToBeDeprecated =
         TLRPC.TL_fileLocationToBeDeprecated().also {
@@ -91,8 +123,17 @@ object PnAvatar {
         return os.toByteArray()
     }
 
-    /** Upload parts of a finished stock upload (used by media sending). Removes them. */
+    /** Upload parts of a finished stock upload (used by media sending). Removes them. Null for spilled uploads - take those with takePartsFile. */
     internal fun takeParts(f: TLRPC.InputFile?): ByteArray? = assemble(f)
+
+    /** A spilled upload as a file (caller deletes it). Removes it from the collector. */
+    internal fun takePartsFile(f: TLRPC.InputFile?): File? {
+        val id = f?.id ?: return null
+        if (!spilledIds.remove(id)) return null
+        synchronized(partSizes) { partSizes.remove(id) }
+        val file = spillFile(id)
+        return if (file.exists()) file else null
+    }
 
     private fun diag(text: String) {
         org.telegram.messenger.AndroidUtilities.runOnUIThread {
@@ -163,13 +204,13 @@ object PnAvatar {
         when (req) {
             is TLRPC.TL_upload_saveFilePart -> {
                 val b = bytesOf(req.bytes) ?: return false
-                synchronized(parts) { parts.getOrPut(req.file_id) { TreeMap() }[req.file_part] = b }
+                collect(req.file_id, req.file_part, b)
                 PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
                 return true
             }
             is TLRPC.TL_upload_saveBigFilePart -> {
                 val b = bytesOf(req.bytes) ?: return false
-                synchronized(parts) { parts.getOrPut(req.file_id) { TreeMap() }[req.file_part] = b }
+                collect(req.file_id, req.file_part, b)
                 PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
                 return true
             }
