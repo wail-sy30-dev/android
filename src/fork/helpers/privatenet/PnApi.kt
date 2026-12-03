@@ -763,11 +763,15 @@ object PnApi {
                     }
                     PnStore.reconcile(peer.type, peer.id, ids, 100)
                 }
+                PnFresh.mark(peer.type, peer.id)
             }
             more()
         }
         if (!PnClient.isReady) {
             PnClient.connect()
+            finish()
+        } else if (offsetId == 0L && PnFresh.isFresh(peer.type, peer.id) && !slice().second) {
+            // History for this chat was fetched since the socket connected and live pushes keep it current: answer from the store now.
             finish()
         } else if (peer.type == "channel") {
             PnClient.requestWhenReady("channel.history", mapOf("channel" to peer.id, "limit" to 100), merge)

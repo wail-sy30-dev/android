@@ -149,6 +149,7 @@ class PnSession(var slot: Int) {
             override fun onClosed(reason: String) {
                 ws = null
                 isReady = false
+                PnFresh.clear()
                 notifyConn()
                 for ((_, cb) in pending) cb(errObj("disconnected"))
                 pending.clear()
@@ -177,7 +178,7 @@ class PnSession(var slot: Int) {
 
     private fun scheduleReconnect() {
         reconnectAttempts++
-        val delayMs = minOf(30_000L, 1000L shl minOf(reconnectAttempts, 5))
+        val delayMs = minOf(5_000L, 500L shl minOf(reconnectAttempts, 4))
         main.postDelayed({ if (!manualClose && ws == null) connect() }, delayMs)
     }
 
@@ -435,6 +436,7 @@ class PnSession(var slot: Int) {
                 }
             }
             PnBridge.sync()
+            prefetchTop(res)
             doneOne()
         }
         request("channel.my") { cr ->
@@ -454,6 +456,7 @@ class PnSession(var slot: Int) {
                 return@request
             }
             var pending = chans.size
+            for (c in chans.take(8)) prefetchChannel(c.id)
             for (c in chans) {
                 request("channel.history", mapOf("channel" to c.id, "limit" to 1)) { hr ->
                     if (PnClient.ok(hr)) PnStore.inTx { hr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) } }
@@ -461,6 +464,53 @@ class PnSession(var slot: Int) {
                     pending--
                     if (pending == 0) doneOne()
                 }
+            }
+        }
+    }
+
+    /** Warm the newest chats right after connecting so opening them is instant. */
+    private fun prefetchTop(res: JsonObject) {
+        if (!PnClient.ok(res)) return
+        val myId = me?.id ?: 0L
+        val seen = LinkedHashSet<Long>()
+        res.getAsJsonArray("messages")?.forEach {
+            val o = it.asJsonObject
+            val from = o.get("from_id")?.asLong ?: 0L
+            val to = o.get("to_id")?.asLong ?: 0L
+            val other = if (from == myId) to else from
+            if (other > 0L) seen.add(other)
+        }
+        for (peer in seen.take(12)) {
+            request("msg.history", mapOf("peer" to peer, "limit" to 100)) { hr ->
+                if (PnClient.ok(hr)) {
+                    val ids = HashSet<Long>()
+                    PnStore.inTx {
+                        hr.getAsJsonArray("messages")?.forEach {
+                            val m = PnClient.parseMessage(it.asJsonObject)
+                            ids.add(m.id)
+                            PnStore.saveMessage(m)
+                        }
+                        PnStore.reconcile("user", peer, ids, 100)
+                    }
+                    PnFresh.mark("user", peer)
+                }
+            }
+        }
+    }
+
+    private fun prefetchChannel(id: Long) {
+        request("channel.history", mapOf("channel" to id, "limit" to 100)) { hr ->
+            if (PnClient.ok(hr)) {
+                val ids = HashSet<Long>()
+                PnStore.inTx {
+                    hr.getAsJsonArray("messages")?.forEach {
+                        val m = PnClient.parseMessage(it.asJsonObject)
+                        ids.add(m.id)
+                        PnStore.saveMessage(m)
+                    }
+                    PnStore.reconcile("channel", id, ids, 100)
+                }
+                PnFresh.mark("channel", id)
             }
         }
     }
