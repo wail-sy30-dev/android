@@ -34,7 +34,16 @@ object PnApi4 {
         when (req) {
             is TLRPC.TL_auth_logOut -> {
                 val sl = slot()
-                PnClient.requestWhenReady("auth.logout", emptyMap<String, Any?>()) { _ ->
+                val tok = PnClient.token()
+                if (tok == null) {
+                    PnVirtualAccount.removeSession(sl)
+                    PnApi.reply(onComplete, ts, TLRPC.TL_auth_loggedOut(), null)
+                    return true
+                }
+                // the server must end this session; if it cannot be reached now, the token is revoked at the next connection
+                PnRevoke.add(tok)
+                PnClient.requestWhenReady("auth.logout", emptyMap<String, Any?>()) { res ->
+                    if (PnClient.ok(res)) PnRevoke.done(tok)
                     PnVirtualAccount.removeSession(sl)
                     PnApi.reply(onComplete, ts, TLRPC.TL_auth_loggedOut(), null)
                 }

@@ -50,6 +50,7 @@ object PnApi2 {
                         PnClient.requestWhenReady("user.delete", mapOf("pin" to pin)) { res ->
                             if (PnClient.ok(res)) {
                                 PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                                PnClient.signOut() // the server already ended every session of the deleted account
                                 localLogout()
                             } else {
                                 PnApi.reply(onComplete, ts, null, PnApi.error(if (PnClient.errorCode(res) == "wrong_pin") "PASSWORD_HASH_INVALID" else PnApi.tgError(PnClient.errorCode(res))))

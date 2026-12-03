@@ -140,6 +140,7 @@ class PnSession(var slot: Int) {
                 reconnectAttempts = 0
                 main.post { PnCtx.with(this@PnSession) { listener?.onConnectionChanged(true) } }
                 val t = token
+                PnRevoke.flush(this@PnSession)
                 if (t != null) request("auth.resume", mapOf("token" to t, "device" to ("AboOthmanGram " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL))) { res -> handleResume(res) }
                 else main.post { setReady(true) } // no account yet: the open socket is enough for auth.request_code / auth.sign_in
             }
@@ -220,7 +221,8 @@ class PnSession(var slot: Int) {
             }
             syncFromServer()
         } else if (res.getAsJsonObject("error")?.get("code")?.asString == "bad_token") {
-            token = null // session gone; UI should offer sign-in again
+            token = null // session gone on the server: really sign this account out of the app
+            PnApi2.localLogout()
         }
     }
 
@@ -344,7 +346,7 @@ class PnSession(var slot: Int) {
                     PnLive.userChanged(u)
                 }
             }
-            "session.terminated" -> PnApi2.localLogout()
+            "session.terminated" -> { signOut(); PnApi2.localLogout() }
             "user.deleted" -> {
                 val did = obj.getAsJsonObject("user")?.get("id")?.takeIf { !it.isJsonNull }?.asLong
                 if (did != null) PnLive.userChanged(PnClient.PnUser(did, "", "", null, deleted = true))

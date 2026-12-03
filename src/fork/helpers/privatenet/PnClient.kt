@@ -66,6 +66,7 @@ object PnClient {
     fun connect() = s.connect()
     fun disconnect() = s.disconnect()
     fun signOut() = s.signOut()
+    fun token(): String? = s.token
     fun saveSessionFromResponse(res: JsonObject) = s.saveSessionFromResponse(res)
     fun refreshMe(username: String? = null, name: String? = null) = s.refreshMe(username, name)
     fun syncFromServer() = s.syncFromServer()
