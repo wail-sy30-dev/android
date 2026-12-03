@@ -504,6 +504,7 @@ object PnStore {
         var had = false
         for (e in arr) {
             val o = e.asJsonObject
+            if (o.get("paid")?.asBoolean == true) { out.add(o); continue }
             var cnt = o.get("count").asInt
             val mine = o.get("mine")?.asBoolean == true
             if (mine) cnt -= 1

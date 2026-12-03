@@ -177,6 +177,8 @@ object PnStars {
             }
         } else {
             act.saved_id = o.get("inbox_id")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+            act.peer = TLRPC.TL_peerChannel().also { it.channel_id = PnBridge.channelChatId(peerId) }
+            act.flags = act.flags or 4096
             if (!anon && m.fromId != 0L) {
                 act.from_id = peerUser(m.fromId)
                 act.flags = act.flags or 2048
@@ -363,6 +365,8 @@ object PnStars {
             c.invalidateProfileGifts(PnVirtualAccount.ID_BASE + userId)
         } catch (_: Throwable) {
         }
+        // a received gift changes the profile (gift count, gifts tab): drop the cached snapshot and refresh an open profile now
+        try { PnCache.userChanged(userId) } catch (_: Throwable) {}
     }
 
     @JvmStatic
@@ -446,7 +450,37 @@ object PnStars {
                 PnClient.requestWhenReady("stars.send_gift", p) { res ->
                     if (PnClient.ok(res)) {
                         val r = TLRPC.TL_payments_paymentResult()
-                        r.updates = PnApi.emptyUpdates()
+                        val upd = PnApi.emptyUpdates()
+                        // the sent gift card must appear in the sender's own chat at once
+                        try {
+                            val mj = res.getAsJsonObject("message")
+                            if (mj != null) {
+                                val gm = PnClient.parseMessage(mj)
+                                gm.from?.let { u -> PnStore.saveUser(u) }
+                                PnStore.saveMessage(gm)
+                                val stored = PnStore.getMessage(peer.type, peer.id, gm.id)
+                                if (stored != null) {
+                                    val me = PnClient.me
+                                    if (me != null) upd.users.add(PnBridge.makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
+                                    if (peer.type == "channel") upd.chats.add(PnBridge.makeChannel(peer.id, PnStore.channelTitle(peer.id), PnStore.channelUsername(peer.id)))
+                                    else upd.users.add(PnBridge.makeUser(peer.id, PnStore.userTitle(peer.id), PnStore.userUsername(peer.id), ""))
+                                    val tm = PnBridge.makeMessage(stored, peer.type, peer.id, false)
+                                    val pts = org.telegram.messenger.MessagesStorage.getInstance(PnVirtualAccount.virtualSlot()).lastPtsValue
+                                    if (peer.type == "channel") {
+                                        val u = org.telegram.tgnet.tl.TL_update.TL_updateNewChannelMessage()
+                                        u.message = tm; u.pts = pts + 1; u.pts_count = 1
+                                        upd.updates.add(u)
+                                    } else {
+                                        val u = org.telegram.tgnet.tl.TL_update.TL_updateNewMessage()
+                                        u.message = tm; u.pts = pts + 1; u.pts_count = 1
+                                        upd.updates.add(u)
+                                    }
+                                }
+                            }
+                        } catch (_: Throwable) {
+                        }
+                        if (peer.type == "user") try { PnCache.userChanged(peer.id) } catch (_: Throwable) {}
+                        r.updates = upd
                         PnApi.reply(onComplete, ts, r, null)
                     } else {
                         PnApi.reply(onComplete, ts, null, PnApi.error(starsError(PnClient.errorCode(res))))

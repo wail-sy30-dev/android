@@ -685,7 +685,9 @@ object ProfileHelper {
     }
 
     private fun formatShortDate(dateMs: Long): String {
-        return LocaleController.getInstance().formatterYear.format(Date(dateMs))
+        // yyyy-MM-dd inside a left-to-right isolate: the locale pattern (dd.MM.yy) was shown reversed (26.12.03) in right-to-left UIs
+        val f = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        return "\u202A" + f.format(Date(dateMs)) + "\u202C"
     }
 
     private fun formatDateTime(dateMs: Long): String {

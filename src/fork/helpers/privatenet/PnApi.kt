@@ -176,6 +176,8 @@ object PnApi {
         val privileged = myRole == "owner" || myRole == "admin"
         full.can_view_participants = privileged || PnStore.getChannel(sid)?.kind == "group"
         full.can_set_username = myRole == "owner"
+        full.available_reactions = TLRPC.TL_chatReactionsAll()
+        full.flags = full.flags or (1 shl 18)
         if (PnStore.getChannel(sid)?.kind != "group") {
             full.paid_reactions_available = true
             full.flags2 = full.flags2 or (1 shl 16)
@@ -315,6 +317,13 @@ object PnApi {
                         } catch (_: Throwable) {
                         }
                         PnLive.replace(peer.type, peer.id, req.msg_id.toLong())
+                        // second read a moment later: the chip must show the server total, never an older one
+                        AndroidUtilities.runOnUIThread({
+                            PnClient.requestWhenReady("msg.get", mapOf("channel" to peer.id, "mids" to listOf(req.msg_id.toLong()))) { gr ->
+                                if (PnClient.ok(gr)) gr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) }
+                                PnLive.replace(peer.type, peer.id, req.msg_id.toLong())
+                            }
+                        }, 1200)
                         reply(onComplete, ts, emptyUpdates(), null)
                     } else {
                         reply(onComplete, ts, null, error(when (PnClient.errorCode(res)) {
