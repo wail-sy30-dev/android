@@ -425,6 +425,40 @@ object PnMedia {
     internal fun uploadProfileFile(token: String, f: TLRPC.InputFile?, video: Boolean, err: Array<String>): String? =
         uploadOne(token, Extract(f, !video, if (video) "video/mp4" else "image/jpeg", if (video) "profile.mp4" else "profile.jpg"), err)
 
+    /** Upload a local file (migration tool). Up to 20 MB in one request, bigger ones in slices. Blocking. */
+    internal fun uploadLocalFile(token: String, file: File, mime: String, name: String, isPhoto: Boolean, w: Int, h: Int, duration: Int, err: Array<String>): String? {
+        try {
+            val ex = Extract(null, isPhoto, mime, name, duration = duration, width = w, height = h)
+            val total = file.length()
+            if (total <= 0) { err[0] = "FILE_EMPTY"; return null }
+            val desc: JsonObject?
+            if (total <= MAX_BYTES) {
+                desc = put(token, file.readBytes(), ex, w, h)
+            } else {
+                val parts = ArrayList<Pair<String, Int>>()
+                val buf = ByteArray(MAX_BYTES.toInt())
+                RandomAccessFile(file, "r").use { raf ->
+                    var off = 0L
+                    while (off < total) {
+                        val n = minOf(MAX_BYTES, total - off).toInt()
+                        raf.seek(off); raf.readFully(buf, 0, n)
+                        val slice = putSlice(token, buf, 0, n, name, mime)
+                        if (slice == null) { err[0] = "UPLOAD_FAILED"; return null }
+                        parts.add(slice)
+                        off += n
+                    }
+                }
+                desc = commitSlices(token, ex, w, h, parts)
+            }
+            val id = desc?.get("id")?.asString
+            if (id == null) err[0] = "UPLOAD_FAILED"
+            return id
+        } catch (_: Throwable) {
+            err[0] = "UPLOAD_FAILED"
+            return null
+        }
+    }
+
     /** Downloaded copy of a media file (public profile media included). Blocking. */
     internal fun cachedFile(token: String, mediaId: String): File? = ensureCached(token, mediaId)
 

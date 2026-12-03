@@ -84,6 +84,12 @@ class InuSettingsActivity : SettingsPageActivity() {
         items.add(mkSubPageButton(BUTTON_ACCT_BACKUP, R.drawable.entiny_profile_accounts, LocaleController.getString(R.string.InuAcctBackupTitle)))
         items.add(UItem.asShadow(null))
 
+        if (desu.inugram.helpers.privatenet.PnMigrate.ENABLED) {
+            // TEMPORARY (first wave only): remove with PnMigrate before the public release
+            items.add(mkSubPageButton(BUTTON_PN_MIGRATE, R.drawable.entiny_network_notifications, "Migrate from Telegram"))
+            items.add(UItem.asShadow(null))
+        }
+
         val whatsNewTitle = LocaleController.getString(R.string.InuWhatsNew)
         items.add(mkSubPageButton(BUTTON_WHATS_NEW, R.drawable.entiny_sparkles, SettingsBadge.title(whatsNewTitle, isNew = NewFeatureBadges.active)))
         items.add(UItem.asShadow(null))
@@ -135,6 +141,7 @@ class InuSettingsActivity : SettingsPageActivity() {
             BUTTON_WHATS_NEW -> presentFragment(WhatsNewActivity())
             BUTTON_ACCT_BACKUP -> presentFragment(AccountBackupActivity())
             BUTTON_PRIVATENET -> presentFragment(PnLoginActivity())
+            BUTTON_PN_MIGRATE -> desu.inugram.helpers.privatenet.PnMigrate.showDialog(ctx)
             CAT_ABOUT -> presentFragment(AdditionalSettingsActivity())
             // #if PLUGINS
             BUTTON_PLUGINS -> presentFragment(PluginsActivity())
@@ -161,6 +168,7 @@ class InuSettingsActivity : SettingsPageActivity() {
         private val BUTTON_WHATS_NEW = InuUtils.generateId()
         private val BUTTON_ACCT_BACKUP = InuUtils.generateId()
         private val BUTTON_PRIVATENET = InuUtils.generateId()
+        private val BUTTON_PN_MIGRATE = InuUtils.generateId()
 
         @JvmField
         val PAGE = SearchRegistry.Page(
