@@ -130,6 +130,61 @@ object PnStars {
         return d
     }
 
+    /** Gift object from the JSON stored in a gift card message. Art is made at once (emoji) or fetched in the background. */
+    fun giftFromJson(o: JsonObject): TL_stars.TL_starGift {
+        val id = o.get("id")?.asLong ?: 0L
+        val cat = catalog.firstOrNull { it.id == id }
+        val g = Gift(
+            id, o.get("title")?.takeIf { !it.isJsonNull }?.asString ?: (cat?.title ?: ""), o.get("emoji")?.takeIf { !it.isJsonNull }?.asString ?: "",
+            o.get("stars")?.asLong ?: 0L, o.get("total")?.takeIf { !it.isJsonNull }?.asInt ?: 0, o.get("sold")?.takeIf { !it.isJsonNull }?.asInt ?: 0,
+            -1, o.get("ver")?.takeIf { !it.isJsonNull }?.asLong ?: 1L, cat?.hasImage ?: false,
+        )
+        if (!cacheFile(g.id, g.ver).exists()) {
+            try { cacheFile(g.id, g.ver).writeBytes(renderEmoji(g.emoji)) } catch (_: Throwable) { }
+            if (g.hasImage) ensureArt(g) { }
+        }
+        return starGift(g)
+    }
+
+    /** The stock "gift" service message of a chat, from the gift card the server attached to the message. */
+    fun giftAction(o: JsonObject, peerType: String, peerId: Long, m: PnStore.StoredMessage): TLRPC.TL_messageActionStarGift {
+        val act = TLRPC.TL_messageActionStarGift()
+        act.gift = giftFromJson(o)
+        val stars = o.get("stars")?.asLong ?: 0L
+        val note = o.get("note")?.takeIf { !it.isJsonNull }?.asString ?: ""
+        val anon = o.get("anon")?.asBoolean == true
+        act.name_hidden = anon
+        if (note.isNotEmpty()) {
+            act.message = TLRPC.TL_textWithEntities().also { it.text = note }
+            act.flags = act.flags or 2
+        }
+        val converted = o.get("converted")?.asBoolean == true
+        act.converted = converted
+        act.saved = !(o.get("hidden")?.asBoolean ?: false)
+        if (peerType == "user") {
+            if (!m.mine && !converted) {
+                act.convert_stars = stars * 85 / 100
+                act.flags = act.flags or 16
+            }
+            act.from_id = peerUser(m.fromId)
+            act.flags = act.flags or 2048
+            act.to_id = peerUser(m.toId)
+            act.flags = act.flags or 262144
+            val inbox = o.get("inbox_id")?.takeIf { !it.isJsonNull }?.asInt ?: 0
+            if (inbox > 0) {
+                act.gift_msg_id = inbox
+                act.flags = act.flags or 32768
+            }
+        } else {
+            act.saved_id = o.get("inbox_id")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+            if (!anon && m.fromId != 0L) {
+                act.from_id = peerUser(m.fromId)
+                act.flags = act.flags or 2048
+            }
+        }
+        return act
+    }
+
     private fun starGift(g: Gift): TL_stars.TL_starGift {
         val s = TL_stars.TL_starGift()
         s.id = g.id
@@ -381,11 +436,12 @@ object PnStars {
             is TL_stars.TL_payments_sendStarsForm -> {
                 val inv = req.invoice as? TLRPC.TL_inputInvoiceStarGift ?: return false
                 val peer = PnApi.resolve(inv.peer)
-                if (peer == null || peer.type != "user") {
+                if (peer == null || (peer.type != "user" && peer.type != "channel")) {
                     PnApi.reply(onComplete, ts, null, PnApi.error("PEER_ID_INVALID"))
                     return true
                 }
-                val p = mutableMapOf<String, Any?>("to" to peer.id, "gift_id" to inv.gift_id, "anonymous" to inv.hide_name)
+                val p = mutableMapOf<String, Any?>("gift_id" to inv.gift_id, "anonymous" to inv.hide_name)
+                if (peer.type == "channel") p["channel"] = peer.id else p["to"] = peer.id
                 if (inv.message != null && !inv.message.text.isNullOrEmpty()) p["text"] = inv.message.text
                 PnClient.requestWhenReady("stars.send_gift", p) { res ->
                     if (PnClient.ok(res)) {
@@ -400,14 +456,16 @@ object PnStars {
             }
             is TL_stars.getSavedStarGifts -> {
                 val peer = PnApi.resolve(req.peer)
-                if (peer == null || peer.type != "user") {
+                if (peer == null || (peer.type != "user" && peer.type != "channel")) {
                     PnApi.reply(onComplete, ts, TL_stars.TL_payments_savedStarGifts(), null)
                     return true
                 }
-                val p = mutableMapOf<String, Any?>("user" to peer.id, "limit" to PAGE)
+                val isChan = peer.type == "channel"
+                val p = mutableMapOf<String, Any?>("limit" to PAGE)
+                if (isChan) p["channel"] = peer.id else { p["user"] = peer.id; p["sort"] = if (req.sort_by_value) "value" else "date" }
                 val before = req.offset?.toLongOrNull() ?: 0L
                 if (before > 0) p["before"] = before
-                PnClient.requestWhenReady("stars.user_gifts", p) { res ->
+                PnClient.requestWhenReady(if (isChan) "stars.channel_gifts" else "stars.user_gifts_sorted", p) { res ->
                     if (!PnClient.ok(res)) {
                         PnApi.reply(onComplete, ts, null, PnApi.error(starsError(PnClient.errorCode(res))))
                         return@requestWhenReady
@@ -445,7 +503,13 @@ object PnStars {
                             sg.saved_id = o.get("id").asLong
                             sg.flags = sg.flags or FLAG_11
                             sg.unsaved = o.get("hidden")?.asBoolean ?: false
-                            sg.convert_stars = 0
+                            if (!isChan) {
+                                sg.msg_id = o.get("id").asInt
+                                sg.flags = sg.flags or 8
+                                val cs = o.get("convert_stars")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+                                if (cs > 0) { sg.convert_stars = cs; sg.flags = sg.flags or 16 }
+                                if (o.get("pinned")?.asBoolean == true) { sg.pinned_to_top = true; sg.flags = sg.flags or 4096 }
+                            } else sg.convert_stars = 0
                             r.gifts.add(sg)
                         }
                         if (rows.size >= PAGE) {
@@ -460,6 +524,32 @@ object PnStars {
                     } else {
                         for (g in needed) ensureArt(g) { if (left.decrementAndGet() == 0) build() }
                     }
+                }
+                return true
+            }
+            is TL_stars.saveStarGift -> {
+                val inbox = (req.stargift as? TL_stars.TL_inputSavedStarGiftUser)?.msg_id?.toLong() ?: 0L
+                if (inbox <= 0) { PnApi.reply(onComplete, ts, null, PnApi.error("STARGIFT_INVALID")); return true }
+                PnClient.requestWhenReady("stars.gift_hide", mapOf("inbox_id" to inbox, "hidden" to req.unsave)) { res ->
+                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error(starsError(PnClient.errorCode(res))))
+                }
+                return true
+            }
+            is TL_stars.convertStarGift -> {
+                val inbox = (req.stargift as? TL_stars.TL_inputSavedStarGiftUser)?.msg_id?.toLong() ?: 0L
+                if (inbox <= 0) { PnApi.reply(onComplete, ts, null, PnApi.error("STARGIFT_INVALID")); return true }
+                PnClient.requestWhenReady("stars.gift_convert", mapOf("inbox_id" to inbox)) { res ->
+                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error(if (PnClient.errorCode(res) == "already_converted") "STARGIFT_CONVERT_TOO_OLD" else starsError(PnClient.errorCode(res))))
+                }
+                return true
+            }
+            is TL_stars.toggleStarGiftsPinnedToTop -> {
+                val ids = req.stargift.mapNotNull { (it as? TL_stars.TL_inputSavedStarGiftUser)?.msg_id?.toLong() }
+                PnClient.requestWhenReady("stars.gift_pin_set", mapOf("inbox_ids" to ids)) { res ->
+                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error(starsError(PnClient.errorCode(res))))
                 }
                 return true
             }

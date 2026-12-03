@@ -119,14 +119,31 @@ object PnClient {
         pinned = o.get("pinned")?.takeIf { !it.isJsonNull }?.asBoolean ?: false,
         read = o.get("read")?.takeIf { !it.isJsonNull }?.asBoolean ?: true,
         expireAt = o.get("expire_at")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
-        reactions = o.get("reactions")?.takeIf { !it.isJsonNull }?.toString() ?: "",
+        reactions = reactionsWithPaid(o),
         fwdName = o.getAsJsonObject("fwd")?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "",
         fwdTs = o.getAsJsonObject("fwd")?.get("ts")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
         media = o.get("media")?.takeIf { it.isJsonObject }?.toString() ?: "",
         groupId = o.get("group_id")?.takeIf { !it.isJsonNull }?.asString ?: "",
         svc = o.get("svc")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "",
-        ents = o.get("ents")?.takeIf { it.isJsonArray }?.toString() ?: "",
+        ents = if (o.get("svc")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString == "gift") (o.get("gift")?.takeIf { it.isJsonObject }?.toString() ?: "")
+        else (o.get("ents")?.takeIf { it.isJsonArray }?.toString() ?: ""),
     )
+
+    /** Emoji reactions plus the star ("paid") reaction of a channel post, as one JSON array the bridge turns into stock reactions. */
+    private fun reactionsWithPaid(o: JsonObject): String {
+        val base = o.get("reactions")?.takeIf { !it.isJsonNull }
+        val paid = o.get("paid")?.takeIf { it.isJsonObject }?.asJsonObject
+        if (paid == null) return base?.toString() ?: ""
+        val arr = if (base != null && base.isJsonArray) base.asJsonArray.deepCopy() else com.google.gson.JsonArray()
+        val e = JsonObject()
+        e.addProperty("emoji", "\u2B50")
+        e.addProperty("paid", true)
+        e.addProperty("count", paid.get("total")?.asInt ?: 0)
+        e.addProperty("mine", (paid.get("mine")?.asInt ?: 0) > 0)
+        paid.get("top")?.takeIf { it.isJsonArray }?.let { e.add("top", it) }
+        arr.add(e)
+        return arr.toString()
+    }
 
     fun ok(res: JsonObject): Boolean = res.get("ok")?.asBoolean ?: false
     fun errorCode(res: JsonObject): String = res.getAsJsonObject("error")?.get("code")?.asString ?: "unknown"

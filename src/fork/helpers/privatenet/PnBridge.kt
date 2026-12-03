@@ -181,8 +181,31 @@ object PnBridge {
             } else {
                 sm.from_id = TLRPC.TL_peerUser().also { it.user_id = userPeerId(m.fromId) }
             }
-            sm.flags = sm.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
+            sm.flags = sm.flags or 256
             return sm
+        }
+        if (m.svc == "gift" && m.ents.isNotEmpty()) {
+            try {
+                val g = com.google.gson.JsonParser.parseString(m.ents).asJsonObject
+                val sm = TLRPC.TL_messageService()
+                sm.id = m.id.toInt()
+                sm.date = (m.ts / 1000).toInt()
+                sm.out = m.mine
+                sm.peer_id = peer
+                sm.dialog_id = dialogId
+                sm.action = PnStars.giftAction(g, peerType, peerId, m)
+                if (peerType == "channel") {
+                    val anon = g.get("anon")?.asBoolean == true
+                    sm.from_id = if (anon || m.fromId == 0L) TLRPC.TL_peerChannel().also { it.channel_id = channelChatId(peerId) }
+                    else TLRPC.TL_peerUser().also { it.user_id = userPeerId(m.fromId) }
+                } else {
+                    sm.from_id = TLRPC.TL_peerUser().also { it.user_id = userPeerId(m.fromId) }
+                }
+                sm.flags = sm.flags or 256
+                return sm
+            } catch (_: Throwable) {
+                // fall through: show the readable text
+            }
         }
         if (m.svc == "create" && peerType == "channel") {
             val sm = TLRPC.TL_messageService()
@@ -192,7 +215,7 @@ object PnBridge {
             sm.peer_id = peer
             sm.dialog_id = dialogId
             sm.from_id = TLRPC.TL_peerChannel().also { it.channel_id = channelChatId(peerId) }
-            sm.flags = sm.flags or TLRPC.MESSAGE_FLAG_HAS_FROM_ID
+            sm.flags = sm.flags or 256
             sm.post = PnStore.getChannel(peerId)?.kind != "group"
             return sm
         }
@@ -321,6 +344,27 @@ object PnBridge {
             val r = TLRPC.TL_messageReactions()
             for (e in arr) {
                 val o = e.asJsonObject
+                if (o.get("paid")?.asBoolean == true) {
+                    val prc = TLRPC.TL_reactionCount()
+                    prc.reaction = TLRPC.TL_reactionPaid()
+                    prc.count = o.get("count").asInt
+                    if (o.get("mine")?.asBoolean == true) { prc.chosen = true; prc.flags = prc.flags or 1 }
+                    r.results.add(prc)
+                    o.get("top")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { t ->
+                        val to = t.asJsonObject
+                        val mr = TLRPC.TL_messageReactor()
+                        mr.top = true
+                        mr.count = to.get("stars")?.asInt ?: 0
+                        mr.anonymous = to.get("anon")?.asBoolean == true || (to.get("user")?.asLong ?: 0L) == 0L
+                        if (!mr.anonymous) {
+                            mr.peer_id = TLRPC.TL_peerUser().also { x -> x.user_id = userPeerId(to.get("user").asLong) }
+                            mr.flags = mr.flags or 8
+                        }
+                        r.top_reactors.add(mr)
+                        r.flags = r.flags or 16
+                    }
+                    continue
+                }
                 val rc = TLRPC.TL_reactionCount()
                 val re = TLRPC.TL_reactionEmoji()
                 re.emoticon = o.get("emoji").asString

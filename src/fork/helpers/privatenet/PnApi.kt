@@ -176,6 +176,10 @@ object PnApi {
         val privileged = myRole == "owner" || myRole == "admin"
         full.can_view_participants = privileged || PnStore.getChannel(sid)?.kind == "group"
         full.can_set_username = myRole == "owner"
+        if (PnStore.getChannel(sid)?.kind != "group") {
+            full.paid_reactions_available = true
+            full.flags2 = full.flags2 or (1 shl 16)
+        }
         PnStore.getChannel(sid)?.let { ci ->
             if (ci.slowSeconds > 0) {
                 full.slowmode_seconds = ci.slowSeconds
@@ -295,6 +299,29 @@ object PnApi {
                         reply(onComplete, ts, emptyUpdates(), null)
                     } else {
                         reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                    }
+                }
+                return true
+            }
+            is TLRPC.TL_messages_sendPaidReaction -> {
+                val peer = resolve(req.peer)
+                if (peer == null || peer.type != "channel") { reply(onComplete, ts, null, error("PEER_ID_INVALID")); return true }
+                val anon = req.privacy is org.telegram.tgnet.tl.TL_stars.paidReactionPrivacyAnonymous
+                val params = mapOf("channel" to peer.id, "mid" to req.msg_id.toLong(), "amount" to req.count.toLong(), "anonymous" to anon)
+                PnClient.requestWhenReady("msg.react_paid", params) { res ->
+                    if (PnClient.ok(res)) {
+                        try {
+                            res.getAsJsonObject("message")?.let { PnStore.saveMessage(PnClient.parseMessage(it)) }
+                        } catch (_: Throwable) {
+                        }
+                        PnLive.replace(peer.type, peer.id, req.msg_id.toLong())
+                        reply(onComplete, ts, emptyUpdates(), null)
+                    } else {
+                        reply(onComplete, ts, null, error(when (PnClient.errorCode(res)) {
+                            "insufficient_stars" -> "BALANCE_TOO_LOW"
+                            "bad_amount" -> "STARS_AMOUNT_INVALID"
+                            else -> tgError(PnClient.errorCode(res))
+                        }))
                     }
                 }
                 return true
