@@ -41,9 +41,23 @@ object PnReactions {
 
     /** The user's reaction set, in this order. Everything else from the stock catalogue is hidden. */
     val WANTED = listOf(
-        "\uD83E\uDD23", "\uD83D\uDE21", "\uD83D\uDE0E", "\u2764\uFE0F", "\u2764\uFE0F\u200D\uD83D\uDD25", "\uD83D\uDE01",
-        "\uD83D\uDD25", "\uD83E\uDD1D", "\uD83D\uDC4D", "\uD83D\uDC4F", "\uD83E\uDD14", "\uD83E\uDD2C",
-        "\uD83D\uDE22", "\uD83D\uDE14", "\uD83D\uDC94", "\uD83D\uDE31", "\uD83D\uDE2E",
+        "\u2764\uFE0F",
+        "\u2764\uFE0F\u200D\uD83D\uDD25",
+        "\uD83D\uDC4D",
+        "\uD83D\uDD25",
+        "\uD83D\uDE0E",
+        "\uD83D\uDE01",
+        "\uD83E\uDD23",
+        "\uD83D\uDC4F",
+        "\uD83E\uDD1D",
+        "\uD83D\uDE2E",
+        "\uD83D\uDE31",
+        "\uD83E\uDD14",
+        "\uD83D\uDE22",
+        "\uD83D\uDE14",
+        "\uD83D\uDC94",
+        "\uD83D\uDE21",
+        "\uD83E\uDD2C",
     )
 
     private fun key(s: String) = s.replace("\uFE0F", "")
