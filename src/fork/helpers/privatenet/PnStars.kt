@@ -459,23 +459,7 @@ object PnStars {
                                 gm.from?.let { u -> PnStore.saveUser(u) }
                                 PnStore.saveMessage(gm)
                                 val stored = PnStore.getMessage(peer.type, peer.id, gm.id)
-                                if (stored != null) {
-                                    val me = PnClient.me
-                                    if (me != null) upd.users.add(PnBridge.makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
-                                    if (peer.type == "channel") upd.chats.add(PnBridge.makeChannel(peer.id, PnStore.channelTitle(peer.id), PnStore.channelUsername(peer.id)))
-                                    else upd.users.add(PnBridge.makeUser(peer.id, PnStore.userTitle(peer.id), PnStore.userUsername(peer.id), ""))
-                                    val tm = PnBridge.makeMessage(stored, peer.type, peer.id, false)
-                                    val pts = org.telegram.messenger.MessagesStorage.getInstance(PnVirtualAccount.virtualSlot()).lastPtsValue
-                                    if (peer.type == "channel") {
-                                        val u = org.telegram.tgnet.tl.TL_update.TL_updateNewChannelMessage()
-                                        u.message = tm; u.pts = pts + 1; u.pts_count = 1
-                                        upd.updates.add(u)
-                                    } else {
-                                        val u = org.telegram.tgnet.tl.TL_update.TL_updateNewMessage()
-                                        u.message = tm; u.pts = pts + 1; u.pts_count = 1
-                                        upd.updates.add(u)
-                                    }
-                                }
+                                if (stored != null) PnBridge.deliverOwn(stored, peer.type, peer.id)
                             }
                         } catch (_: Throwable) {
                         }

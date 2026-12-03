@@ -541,6 +541,41 @@ object PnBridge {
         }
     }
 
+    /** Put a message the user just sent (e.g. a gift card) into their own chat, the same way an incoming one is shown. */
+    fun deliverOwn(stored: PnStore.StoredMessage, peerType: String, peerId: Long) {
+        val slot = PnVirtualAccount.virtualSlot()
+        if (slot < 0) return
+        val me = PnClient.me ?: return
+        val msg = makeMessage(stored, peerType, peerId, false)
+        val users = ArrayList<TLRPC.User>()
+        val chats = ArrayList<TLRPC.Chat>()
+        users.add(makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
+        if (peerType == "channel") chats.add(makeChannel(peerId, PnStore.channelTitle(peerId), PnStore.channelUsername(peerId)))
+        else users.add(makeUser(peerId, PnStore.userTitle(peerId), PnStore.userUsername(peerId), ""))
+        AndroidUtilities.runOnUIThread {
+            try {
+                val mc = MessagesController.getInstance(slot)
+                mc.putUsers(users, false)
+                mc.putChats(chats, false)
+                val ms = org.telegram.messenger.MessagesStorage.getInstance(slot)
+                ms.putUsersAndChats(users, chats, true, true)
+                val list = ArrayList<TLRPC.Message>()
+                list.add(msg)
+                ms.putMessages(list, true, true, false, 0, 0, 0L)
+                val du = androidx.collection.LongSparseArray<TLRPC.User>()
+                for (u in users) du.put(u.id, u)
+                val dc = androidx.collection.LongSparseArray<TLRPC.Chat>()
+                for (c in chats) dc.put(c.id, c)
+                val objs = ArrayList<org.telegram.messenger.MessageObject>()
+                objs.add(org.telegram.messenger.MessageObject(slot, msg, du, dc, true, true))
+                mc.updateInterfaceWithMessages(msg.dialog_id, objs, 0)
+                org.telegram.messenger.NotificationCenter.getInstance(slot)
+                    .postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     /** Show the real online / last-seen state (server already applies the target's privacy). */
     fun applyStatus(u: TLRPC.User, st: com.google.gson.JsonObject) {
         val online = st.get("online")?.asBoolean == true
