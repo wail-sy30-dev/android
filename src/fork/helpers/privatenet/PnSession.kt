@@ -203,7 +203,6 @@ class PnSession(var slot: Int) {
 
     private fun handleResume(res: JsonObject) {
         if (res.get("ok").asBoolean) {
-            PnPerf.mark("connected")
             me = PnClient.parseUser(res.getAsJsonObject("user"))
             isAdmin = res.get("is_admin")?.asBoolean ?: false
             PnVirtualAccount.ensure()
@@ -383,14 +382,12 @@ class PnSession(var slot: Int) {
      */
     fun syncFromServer() {
         setSyncing(true)
-        PnPerf.mark("sync_start")
         var left = 3
         val doneOne = {
             left--
             if (left == 0) {
                 PnBridge.sync()
                 setSyncing(false)
-                PnPerf.mark("sync_done")
             }
         }
         request("dialog.list_settings") { sr ->
