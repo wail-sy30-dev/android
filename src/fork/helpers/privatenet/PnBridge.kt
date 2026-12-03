@@ -291,6 +291,17 @@ object PnBridge {
                 msg.flags = msg.flags or 512
             }
         }
+        if (m.media.isEmpty() && m.svc.isEmpty()) {
+            PnPreview.firstUrl(m.text)?.let { u ->
+                val pv = PnPreview.cached(u)
+                if (pv != null) {
+                    msg.media = PnPreview.media(u, pv)
+                    msg.flags = msg.flags or 512
+                } else {
+                    PnPreview.want(u) { sync() }
+                }
+            }
+        }
         if (m.grouped.isNotEmpty()) {
             msg.grouped_id = m.grouped.toLongOrNull() ?: 0L
             if (msg.grouped_id != 0L) msg.flags = msg.flags or 131072
