@@ -63,7 +63,7 @@ object PnApi2 {
             is TLRPC.TL_contacts_block -> {
                 val uid = userOf(req.id) ?: return false
                 PnClient.requestWhenReady("user.block", mapOf("user" to uid, "on" to true)) { res ->
-                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    if (PnClient.ok(res)) { PnCache.patchUserBlocked(uid, true); PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null) }
                     else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
                 }
                 return true
@@ -71,7 +71,7 @@ object PnApi2 {
             is TLRPC.TL_contacts_unblock -> {
                 val uid = userOf(req.id) ?: return false
                 PnClient.requestWhenReady("user.block", mapOf("user" to uid, "on" to false)) { res ->
-                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    if (PnClient.ok(res)) { PnCache.patchUserBlocked(uid, false); PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null) }
                     else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
                 }
                 return true

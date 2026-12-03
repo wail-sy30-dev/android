@@ -40,6 +40,168 @@ object PnApi {
 
     private var changeNumber: String? = null
 
+    /** The profile of a user as the stock UI wants it, built from a stored snapshot (no network). */
+    private fun userFullFrom(sid: Long, snap: com.google.gson.JsonObject): TLRPC.TL_users_userFull {
+        fun str(k: String) = snap.get(k)?.takeIf { !it.isJsonNull }?.asString ?: ""
+        val full = TLRPC.TL_userFull()
+        full.id = PnVirtualAccount.ID_BASE + sid
+        var title = PnStore.userTitle(sid)
+        if (title == sid.toString() && str("name").isNotEmpty()) title = str("name")
+        val user = PnBridge.makeUser(sid, title, PnStore.userUsername(sid) ?: str("uname").ifEmpty { null }, "")
+        full.user = user
+        full.about = str("about")
+        full.notify_settings = TLRPC.TL_peerNotifySettings()
+        full.settings = TLRPC.TL_peerSettings()
+        full.can_pin_message = true
+        full.flags = full.flags or 128
+        full.blocked = snap.get("blocked")?.asBoolean ?: false
+        if (full.blocked) full.flags = full.flags or 1
+        snap.getAsJsonObject("status")?.let { try { PnBridge.applyStatus(user, it) } catch (_: Throwable) {} }
+        val g = snap.get("gifts")?.asInt ?: 0
+        if (g > 0) {
+            full.stargifts_count = g
+            full.flags2 = full.flags2 or (1 shl 18)
+        }
+        val r = TLRPC.TL_users_userFull()
+        r.full_user = full
+        r.users.add(user)
+        return r
+    }
+
+    /** Ask the server for everything a profile shows, all four requests at once; fields that fail keep their old value. */
+    private fun fetchUserSnap(sid: Long, old: com.google.gson.JsonObject?, done: (com.google.gson.JsonObject) -> Unit) {
+        val snap = old?.deepCopy() ?: com.google.gson.JsonObject()
+        var left = 4
+        val one = {
+            left--
+            if (left == 0) done(snap)
+        }
+        PnClient.requestWhenReady("user.get", mapOf("ids" to listOf(sid))) { res ->
+            try {
+                if (PnClient.ok(res)) {
+                    val u = res.getAsJsonArray("users")?.firstOrNull()?.asJsonObject
+                    snap.addProperty("about", u?.get("about")?.takeIf { !it.isJsonNull }?.asString ?: "")
+                    u?.get("name")?.takeIf { !it.isJsonNull }?.asString?.let { snap.addProperty("name", it) }
+                    u?.get("username")?.takeIf { !it.isJsonNull }?.asString?.let { snap.addProperty("uname", it) }
+                } else if (!snap.has("about")) snap.addProperty("about", "")
+            } catch (_: Throwable) {
+            }
+            one()
+        }
+        PnClient.requestWhenReady("user.block_state", mapOf("user" to sid)) { br ->
+            try {
+                if (PnClient.ok(br)) {
+                    snap.addProperty("blocked", br.get("by_me")?.asBoolean ?: false)
+                    if (br.get("blocked_me")?.asBoolean == true) PnBridge.showBlockedNote(sid) else PnStore.removeNote(sid)
+                }
+            } catch (_: Throwable) {
+            }
+            one()
+        }
+        if (sid == PnStockLogin.SERVICE_ID) {
+            one()
+        } else {
+            PnClient.requestWhenReady("user.status", mapOf("ids" to listOf(sid))) { sr ->
+                try {
+                    if (PnClient.ok(sr)) sr.getAsJsonObject("status")?.getAsJsonObject(sid.toString())?.let { snap.add("status", it) }
+                } catch (_: Throwable) {
+                }
+                one()
+            }
+        }
+        PnClient.requestWhenReady("stars.user_gifts", mapOf("user" to sid, "limit" to 1)) { gr ->
+            try {
+                if (PnClient.ok(gr)) snap.addProperty("gifts", gr.get("count")?.asInt ?: 0)
+            } catch (_: Throwable) {
+            }
+            one()
+        }
+    }
+
+    /** Members and admins count (and the invite link for admins), asked together from the server. */
+    private fun fetchChannelSnap(sid: Long, old: com.google.gson.JsonObject?, done: (com.google.gson.JsonObject) -> Unit) {
+        val snap = old?.deepCopy() ?: com.google.gson.JsonObject()
+        val role = PnStore.getChannel(sid)?.role
+        val admin = role == "owner" || role == "admin"
+        var left = if (admin) 2 else 1
+        val one = {
+            left--
+            if (left == 0) done(snap)
+        }
+        PnClient.requestWhenReady("channel.members", mapOf("channel" to sid)) { res ->
+            try {
+                if (PnClient.ok(res)) {
+                    var n = 0
+                    var admins = 0
+                    res.getAsJsonArray("members")?.forEach {
+                        n++
+                        val r = it.asJsonObject.get("role")?.asString
+                        if (r == "owner" || r == "admin") admins++
+                    }
+                    if (n > 0) PnStore.setMembers(sid, n)
+                    snap.addProperty("n", n)
+                    snap.addProperty("admins", admins)
+                } else if (!snap.has("n")) {
+                    snap.addProperty("n", 0)
+                    snap.addProperty("admins", 0)
+                }
+            } catch (_: Throwable) {
+            }
+            one()
+        }
+        if (admin) {
+            PnClient.requestWhenReady("channel.invite_ensure", mapOf("channel" to sid)) { ir ->
+                try {
+                    if (PnClient.ok(ir)) snap.addProperty("inv", ir.get("code").asString)
+                } catch (_: Throwable) {
+                }
+                one()
+            }
+        }
+    }
+
+    /** The channel info page the stock UI wants, built from a stored snapshot plus the local store (no network). */
+    private fun channelFullFrom(sid: Long, snap: com.google.gson.JsonObject): TLRPC.TL_messages_chatFull {
+        val n = snap.get("n")?.asInt ?: 0
+        val admins = snap.get("admins")?.asInt ?: 0
+        val chat = PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid))
+        val full = TLRPC.TL_channelFull()
+        full.id = chat.id
+        full.about = PnStore.getChannel(sid)?.about ?: ""
+        full.chat_photo = TLRPC.TL_photoEmpty()
+        full.notify_settings = TLRPC.TL_peerNotifySettings()
+        full.participants_count = if (n > 0) n else (PnStore.getChannel(sid)?.members?.takeIf { it > 0 } ?: 1)
+        full.admins_count = admins
+        val myRole = PnStore.getChannel(sid)?.role
+        val privileged = myRole == "owner" || myRole == "admin"
+        full.can_view_participants = privileged || PnStore.getChannel(sid)?.kind == "group"
+        full.can_set_username = myRole == "owner"
+        PnStore.getChannel(sid)?.let { ci ->
+            if (ci.slowSeconds > 0) {
+                full.slowmode_seconds = ci.slowSeconds
+                full.flags = full.flags or 131072
+            }
+        }
+        val ds = PnStore.dsettings("channel", sid)
+        if (ds.ttl > 0) {
+            full.ttl_period = ds.ttl
+            full.flags = full.flags or 16777216
+        }
+        if (ds.muteUntil > System.currentTimeMillis()) {
+            full.notify_settings.mute_until = (minOf(ds.muteUntil, Int.MAX_VALUE.toLong() * 1000) / 1000).toInt()
+            full.notify_settings.flags = full.notify_settings.flags or 4
+        }
+        val code = snap.get("inv")?.takeIf { !it.isJsonNull }?.asString
+        if (privileged && code != null) {
+            full.exported_invite = PnApi3.inviteFor(code)
+            full.flags = full.flags or 8388608
+        }
+        val r = TLRPC.TL_messages_chatFull()
+        r.full_chat = full
+        r.chats.add(chat)
+        return r
+    }
+
     @JvmStatic
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         val slot = PnVirtualAccount.virtualSlot()
@@ -259,48 +421,23 @@ object PnApi {
                     else -> return false
                 }
                 if (sid == 0L || sid < -1L) return false
-                PnClient.requestWhenReady("user.get", mapOf("ids" to listOf(sid))) { res ->
-                    var about = ""
-                    var uname = PnStore.userUsername(sid)
-                    var title = PnStore.userTitle(sid)
-                    if (PnClient.ok(res)) {
-                        val u = res.getAsJsonArray("users")?.firstOrNull()?.asJsonObject
-                        if (u != null) {
-                            about = u.get("about")?.takeIf { !it.isJsonNull }?.asString ?: ""
-                            u.get("username")?.takeIf { !it.isJsonNull }?.asString?.let { uname = it }
-                            u.get("name")?.takeIf { !it.isJsonNull }?.asString?.let { if (it.isNotEmpty()) title = it }
+                val slot = PnCtx.slot
+                val key = PnCache.userKey(sid)
+                val cached = PnCache.get(key)
+                if (cached != null) {
+                    // cache-first: answer at once from the stored copy; ask the server again in the background only when it is old
+                    reply(onComplete, ts, userFullFrom(sid, cached.first), null)
+                    if (!PnCache.isFresh(cached.second)) {
+                        fetchUserSnap(sid, cached.first) { snap ->
+                            val changed = snap.toString() != cached.first.toString()
+                            PnCache.put(key, snap)
+                            if (changed) PnCache.refreshOpenUser(slot, sid)
                         }
                     }
-                    val full = TLRPC.TL_userFull()
-                    full.id = PnVirtualAccount.ID_BASE + sid
-                    val user = PnBridge.makeUser(sid, title, uname, "")
-                    full.user = user
-                    full.about = about
-                    full.notify_settings = TLRPC.TL_peerNotifySettings()
-                    full.settings = TLRPC.TL_peerSettings()
-                    full.can_pin_message = true
-                    full.flags = full.flags or 128
-                    val r = TLRPC.TL_users_userFull()
-                    r.full_user = full
-                    r.users.add(user)
-                    PnClient.requestWhenReady("user.block_state", mapOf("user" to sid)) { br ->
-                        if (PnClient.ok(br)) {
-                            full.blocked = br.get("by_me")?.asBoolean ?: false
-                            if (full.blocked) full.flags = full.flags or 1
-                            if (br.get("blocked_me")?.asBoolean == true) PnBridge.showBlockedNote(sid) else PnStore.removeNote(sid)
-                        }
-                        if (sid == PnStockLogin.SERVICE_ID) {
-                            PnStars.withGifts(sid, full) { reply(onComplete, ts, r, null) }
-                            return@requestWhenReady
-                        }
-                        PnClient.requestWhenReady("user.status", mapOf("ids" to listOf(sid))) { sr ->
-                            try {
-                                val st = if (PnClient.ok(sr)) sr.getAsJsonObject("status")?.getAsJsonObject(sid.toString()) else null
-                                if (st != null) PnBridge.applyStatus(user, st)
-                            } catch (_: Throwable) {
-                            }
-                            PnStars.withGifts(sid, full) { reply(onComplete, ts, r, null) }
-                        }
+                } else {
+                    fetchUserSnap(sid, null) { snap ->
+                        PnCache.put(key, snap)
+                        reply(onComplete, ts, userFullFrom(sid, snap), null)
                     }
                 }
                 return true
@@ -313,59 +450,24 @@ object PnApi {
                 val ic = req.channel as? TLRPC.TL_inputChannel ?: return false
                 val sid = ic.channel_id - PnBridge.CHANNEL_ID_BASE
                 if (sid <= 0) return false
-                PnClient.requestWhenReady("channel.members", mapOf("channel" to sid)) { res ->
-                    var n = 0
-                    var admins = 0
-                    if (PnClient.ok(res)) {
-                        res.getAsJsonArray("members")?.forEach {
-                            n++
-                            val role = it.asJsonObject.get("role")?.asString
-                            if (role == "owner" || role == "admin") admins++
-                        }
-                        if (n > 0) PnStore.setMembers(sid, n)
-                    }
-                    val chat = PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid))
-                    val full = TLRPC.TL_channelFull()
-                    full.id = chat.id
-                    full.about = PnStore.getChannel(sid)?.about ?: ""
-                    full.chat_photo = TLRPC.TL_photoEmpty()
-                    full.notify_settings = TLRPC.TL_peerNotifySettings()
-                    full.participants_count = if (n > 0) n else (PnStore.getChannel(sid)?.members?.takeIf { it > 0 } ?: 1)
-                    full.admins_count = admins
-                    val myRole = PnStore.getChannel(sid)?.role
-                    val privileged = myRole == "owner" || myRole == "admin"
-                    full.can_view_participants = privileged || PnStore.getChannel(sid)?.kind == "group"
-                    full.can_set_username = myRole == "owner"
-                    PnStore.getChannel(sid)?.let { ci ->
-                        if (ci.slowSeconds > 0) {
-                            full.slowmode_seconds = ci.slowSeconds
-                            full.flags = full.flags or 131072
+                val slot = PnCtx.slot
+                val key = PnCache.channelKey(sid)
+                val cached = PnCache.get(key)
+                if (cached != null) {
+                    // cache-first: the stored copy answers at once, the server is asked again in the background when it is old
+                    reply(onComplete, ts, channelFullFrom(sid, cached.first), null)
+                    if (!PnCache.isFresh(cached.second)) {
+                        fetchChannelSnap(sid, cached.first) { snap ->
+                            val changed = snap.toString() != cached.first.toString()
+                            PnCache.put(key, snap)
+                            if (changed) PnCache.refreshOpenChannel(slot, sid)
                         }
                     }
-                    val ds = PnStore.dsettings("channel", sid)
-                    if (ds.ttl > 0) {
-                        full.ttl_period = ds.ttl
-                        full.flags = full.flags or 16777216
+                } else {
+                    fetchChannelSnap(sid, null) { snap ->
+                        PnCache.put(key, snap)
+                        reply(onComplete, ts, channelFullFrom(sid, snap), null)
                     }
-                    if (ds.muteUntil > System.currentTimeMillis()) {
-                        full.notify_settings.mute_until = (minOf(ds.muteUntil, Int.MAX_VALUE.toLong() * 1000) / 1000).toInt()
-                        full.notify_settings.flags = full.notify_settings.flags or 4
-                    }
-                    val finish = { inv: TLRPC.TL_chatInviteExported? ->
-                        if (inv != null) {
-                            full.exported_invite = inv
-                            full.flags = full.flags or 8388608
-                        }
-                        val r = TLRPC.TL_messages_chatFull()
-                        r.full_chat = full
-                        r.chats.add(chat)
-                        reply(onComplete, ts, r, null)
-                    }
-                    if (PnStore.getChannel(sid)?.role == "owner" || PnStore.getChannel(sid)?.role == "admin") {
-                        PnClient.requestWhenReady("channel.invite_ensure", mapOf("channel" to sid)) { ir ->
-                            finish(if (PnClient.ok(ir)) PnApi3.inviteFor(ir.get("code").asString) else null)
-                        }
-                    } else finish(null)
                 }
                 return true
             }
@@ -442,6 +544,7 @@ object PnApi {
                 if (aboutSet) {
                     PnClient.requestWhenReady("user.set_about", mapOf("about" to (req.about ?: ""))) { res ->
                         if (PnClient.ok(res)) {
+                            PnClient.me?.id?.let { PnCache.patchUserAbout(it, req.about ?: "") }
                             doNameStep()
                         } else {
                             reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))

@@ -299,6 +299,7 @@ class PnSession(var slot: Int) {
                 val c = PnClient.parseChannel(obj.getAsJsonObject("channel"))
                 PnStore.saveChannel(c)
                 PnBridge.onChannelChanged(c.id)
+                PnCache.channelChanged(c.id)
             }
             "msg.edited" -> {
                 val m = PnClient.parseMessage(obj.getAsJsonObject("message"))
@@ -344,6 +345,7 @@ class PnSession(var slot: Int) {
                 if (u != null) {
                     if (u.id == me?.id) updateMe(u)
                     PnLive.userChanged(u)
+                    PnCache.userChanged(u.id)
                 }
             }
             "session.terminated", "account.deleted" -> { signOut(); PnApi2.localLogout() }

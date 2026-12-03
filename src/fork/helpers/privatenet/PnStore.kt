@@ -14,7 +14,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_VERSION = 15
+    private const val DB_VERSION = 16
 
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
@@ -95,6 +95,7 @@ object PnStore {
                      cflags INTEGER NOT NULL DEFAULT 0
                    )"""
             )
+            db.execSQL("CREATE TABLE IF NOT EXISTS pcache (k TEXT PRIMARY KEY, v TEXT NOT NULL, ts INTEGER NOT NULL)")
             db.execSQL(
                 """CREATE TABLE users (
                      id INTEGER PRIMARY KEY,
@@ -108,6 +109,7 @@ object PnStore {
         }
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            try { db.execSQL("CREATE TABLE IF NOT EXISTS pcache (k TEXT PRIMARY KEY, v TEXT NOT NULL, ts INTEGER NOT NULL)") } catch (_: Throwable) {}
             if (oldVersion in 4..7) {
                 try { db.execSQL("ALTER TABLE messages ADD COLUMN fwd_name TEXT NOT NULL DEFAULT ''") } catch (_: Throwable) {}
                 try { db.execSQL("ALTER TABLE messages ADD COLUMN fwd_ts INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
@@ -236,6 +238,22 @@ object PnStore {
     }
 
     @Synchronized
+    /** Generic cache of server-derived info (profiles, channel info): JSON text and the time it was last confirmed by the server. */
+    fun cacheGet(k: String): Pair<String, Long>? =
+        db.rawQuery("SELECT v, ts FROM pcache WHERE k = ?", arrayOf(k)).use { c -> if (c.moveToFirst()) Pair(c.getString(0), c.getLong(1)) else null }
+
+    fun cachePut(k: String, v: String, ts: Long) {
+        val cv = ContentValues()
+        cv.put("k", k); cv.put("v", v); cv.put("ts", ts)
+        db.insertWithOnConflict("pcache", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun cacheStale(k: String) {
+        val cv = ContentValues()
+        cv.put("ts", 0)
+        db.update("pcache", cv, "k = ?", arrayOf(k))
+    }
+
     fun setMembers(id: Long, n: Int) {
         val v = ContentValues()
         v.put("members", n)
