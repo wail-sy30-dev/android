@@ -529,13 +529,15 @@ object PnMedia {
             PnApi.reply(onComplete, ts, null, PnApi.error("AUTH_KEY_UNREGISTERED"))
             return true
         }
+        val sess = PnCtx.cur
         Thread {
+            PnCtx.with(sess) ctx@{
             val err = arrayOf("")
             val mediaId = uploadOne(token, ex, err)
             if (mediaId == null) {
                 diagSend("pn upload failed: " + err[0])
                 PnApi.reply(onComplete, ts, null, PnApi.error(err[0]))
-                return@Thread
+                return@ctx
             }
             val done = { res: JsonObject ->
                 if (PnClient.ok(res)) {
@@ -571,6 +573,7 @@ object PnMedia {
             } else {
                 PnClient.requestWhenReady("msg.send", mapOf("to" to peer.id, "text" to caption, "reply_to" to replyTo, "media_id" to mediaId), done)
             }
+            }
         }.start()
         return true
     }
@@ -591,7 +594,9 @@ object PnMedia {
             PnApi.reply(onComplete, ts, null, PnApi.error("AUTH_KEY_UNREGISTERED"))
             return true
         }
+        val sess = PnCtx.cur
         Thread {
+            PnCtx.with(sess) ctx@{
             val groupId = java.util.concurrent.ThreadLocalRandom.current().nextLong(1L, Long.MAX_VALUE).toString()
             val uploads = ArrayList<Triple<TLRPC.TL_inputSingleMedia, String, Extract>>()
             val err = arrayOf("")
@@ -608,7 +613,7 @@ object PnMedia {
             if (uploads.isEmpty()) {
                 diagSend("pn upload failed: " + err[0].ifEmpty { "MEDIA_EMPTY" })
                 PnApi.reply(onComplete, ts, null, PnApi.error(err[0].ifEmpty { "MEDIA_EMPTY" }))
-                return@Thread
+                return@ctx
             }
             val upd = TLRPC.TL_updates()
             upd.date = (System.currentTimeMillis() / 1000).toInt()
@@ -671,6 +676,7 @@ object PnMedia {
                 }
             }
             next(0)
+            }
         }.start()
         return true
     }
