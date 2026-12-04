@@ -56,6 +56,23 @@ object PnVirtualAccount {
         prefs().edit().putStringSet(KEY_SLOTS, sessions.keys.map { it.toString() }.toSet()).commit()
     }
 
+    /** True when any account is signed in to our server, read from the saved sessions (no waiting for the async startup). */
+    @JvmStatic
+    @Synchronized
+    fun anySignedIn(): Boolean {
+        load()
+        return sessions.values.any { it.isSignedIn } || PnCtx.cur.isSignedIn
+    }
+
+    /** Make sure screens act on a signed-in session even when the selected account is not set yet. */
+    @JvmStatic
+    @Synchronized
+    fun ensureCtx() {
+        if (PnCtx.cur.isSignedIn) return
+        load()
+        sessions.values.firstOrNull { it.isSignedIn }?.let { PnCtx.cur = it }
+    }
+
     /** Slot of the account in the current context (-1 for a pending sign-in). */
     @JvmStatic
     fun virtualSlot(): Int = PnCtx.slot
