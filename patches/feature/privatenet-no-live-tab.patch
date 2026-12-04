@@ -1,0 +1,19 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:40:00 +0300
+Subject: privatenet: no Live tab in the story camera
+
+---
+ 1 file changed, 1 insertion(+)
+
+
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/StoryModeTabs.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/StoryModeTabs.java
+@@ -74,6 +74,7 @@ public class StoryModeTabs extends FrameLayout implements FlashViews.Invertable
+         liveLayout.addView(live, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 16, 0, 16, 7));
+         layout.addView(liveLayout, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.FILL_VERTICAL, 0, 0, 6.66f, 0));
+         liveLayout.setOnClickListener(v -> switchModeInternal(-1));
++        liveLayout.setVisibility(GONE);
+         ScaleStateListAnimator.apply(liveLayout);
+ 
+         photoLayout = new FrameLayout(context);
