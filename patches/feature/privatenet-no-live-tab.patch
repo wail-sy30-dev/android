@@ -1,15 +1,24 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 22:40:00 +0300
-Subject: privatenet: no Live tab in the story camera
+Subject: privatenet: no Live tab, Reels entry in the story camera
 
 ---
- 1 file changed, 1 insertion(+)
+ 1 file changed, 15 insertions(+)
 
 
 --- a/TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/StoryModeTabs.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/StoryModeTabs.java
-@@ -74,6 +74,7 @@ public class StoryModeTabs extends FrameLayout implements FlashViews.Invertable
+@@ -39,6 +39,8 @@ public class StoryModeTabs extends FrameLayout implements FlashViews.Invertable
+     private final TextView photo;
+     private final FrameLayout videoLayout;
+     private final TextView video;
++    private final FrameLayout reelsLayout;
++    private final TextView reelsTv;
+ 
+     private float invert;
+ 
+@@ -74,6 +76,7 @@ public class StoryModeTabs extends FrameLayout implements FlashViews.Invertable
          liveLayout.addView(live, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 16, 0, 16, 7));
          layout.addView(liveLayout, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.FILL_VERTICAL, 0, 0, 6.66f, 0));
          liveLayout.setOnClickListener(v -> switchModeInternal(-1));
@@ -17,3 +26,30 @@ Subject: privatenet: no Live tab in the story camera
          ScaleStateListAnimator.apply(liveLayout);
  
          photoLayout = new FrameLayout(context);
+@@ -98,6 +101,18 @@ public class StoryModeTabs extends FrameLayout implements FlashViews.Invertable
+         videoLayout.setOnClickListener(v -> switchModeInternal(1));
+         ScaleStateListAnimator.apply(videoLayout);
+ 
++        reelsLayout = new FrameLayout(context);
++        reelsTv = new TextView(context);
++        reelsTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
++        reelsTv.setTypeface(AndroidUtilities.bold());
++        reelsTv.setTextColor(0xFFFFFFFF);
++        reelsTv.setText(desu.inugram.helpers.privatenet.PnReels.INSTANCE.title());
++        reelsLayout.addView(reelsTv, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 16, 0, 16, 7));
++        layout.addView(reelsLayout, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.FILL_VERTICAL, 6.66f, 0, 0, 0));
++        reelsLayout.setOnClickListener(v -> desu.inugram.helpers.privatenet.PnReels.openAndPost());
++        ScaleStateListAnimator.apply(reelsLayout);
++        reelsLayout.setVisibility(desu.inugram.helpers.privatenet.PnVirtualAccount.INSTANCE.hasSession() ? VISIBLE : GONE);
++
+         addView(layout, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER_HORIZONTAL | Gravity.FILL_VERTICAL));
+     }
+ 
+@@ -160,6 +175,7 @@ public class StoryModeTabs extends FrameLayout implements FlashViews.Invertable
+         live.setTextColor(ColorUtils.blendARGB(0xFFFFFFFF, 0xFF000000, invert));
+         photo.setTextColor(ColorUtils.blendARGB(0xFFFFFFFF, 0xFF000000, invert));
+         video.setTextColor(ColorUtils.blendARGB(0xFFFFFFFF, 0xFF000000, invert));
++        reelsTv.setTextColor(ColorUtils.blendARGB(0xFFFFFFFF, 0xFF000000, invert));
+     }
+ 
+     @Override

@@ -81,6 +81,17 @@ object PnReels {
         from.presentFragment(ReelsFragment(0, false, serverUserId))
     }
 
+    /** Story-camera entry: close the camera, show the reels screen and go straight to the video picker. */
+    @JvmStatic
+    fun openAndPost() {
+        AndroidUtilities.runOnUIThread {
+            try { org.telegram.ui.Stories.recorder.StoryRecorder.destroyInstance() } catch (_: Throwable) { }
+            val f = org.telegram.ui.LaunchActivity.getLastFragment() ?: return@runOnUIThread
+            PnVirtualAccount.ensureCtx()
+            f.presentFragment(ReelsFragment(0, false, 0L, true))
+        }
+    }
+
     fun open(from: BaseFragment, startId: Int = 0) {
         PnVirtualAccount.ensureCtx()
         from.presentFragment(ReelsFragment(startId, false))
@@ -197,7 +208,7 @@ object PnReels {
         val caption: String get() = o.get("caption")?.takeIf { !it.isJsonNull }?.asString ?: ""
     }
 
-    class ReelsFragment(private val startId: Int = 0, private val inTab: Boolean = false, private val userId: Long = 0L) : BaseFragment() {
+    class ReelsFragment(private val startId: Int = 0, private val inTab: Boolean = false, private val userId: Long = 0L, private var autoPick: Boolean = false) : BaseFragment() {
         private lateinit var sess: PnSession
         private val ui = Handler(Looper.getMainLooper())
         private val reels = ArrayList<Reel>()
@@ -376,7 +387,7 @@ object PnReels {
         }
 
         override fun onBecomeFullyVisible() { super.onBecomeFullyVisible(); active = this }
-        override fun onResume() { super.onResume(); active = this; if (current >= 0) prefetchAhead(current); if (!userPaused) try { if (isOnScreen()) player?.start() } catch (_: Throwable) { } }
+        override fun onResume() { super.onResume(); active = this; if (autoPick) { autoPick = false; ui.postDelayed({ pick() }, 250) }; if (current >= 0) prefetchAhead(current); if (!userPaused) try { if (isOnScreen()) player?.start() } catch (_: Throwable) { } }
         override fun onPause() { super.onPause(); prefetchGen++; if (active === this) active = null; try { player?.pause() } catch (_: Throwable) { } }
 
         private fun round(color: Int, r: Int): GradientDrawable {

@@ -47,6 +47,32 @@ object PnPreview {
         p.get("site_name")?.asString?.takeIf { it.isNotEmpty() }?.let { w.site_name = it; w.flags = w.flags or 2 }
         p.get("title")?.asString?.takeIf { it.isNotEmpty() }?.let { w.title = it; w.flags = w.flags or 4 }
         p.get("description")?.asString?.takeIf { it.isNotEmpty() }?.let { w.description = it; w.flags = w.flags or 8 }
+        // reel cards carry the poster frame as a media id: build the stock photo so the card shows the image on top
+        val th = p.get("thumb")?.takeIf { !it.isJsonNull }?.asString ?: ""
+        if (th.length == 32) {
+            try {
+                val (pid, hash) = PnMedia.idsOf(th)
+                val rw = (p.get("w")?.asInt ?: 0).takeIf { it > 0 } ?: 9
+                val rh = (p.get("h")?.asInt ?: 0).takeIf { it > 0 } ?: 16
+                val tw = 320
+                val tH = (tw * rh / rw.toFloat()).toInt().coerceIn(120, 560)
+                val ph = TLRPC.TL_photo()
+                ph.id = pid
+                ph.access_hash = hash
+                ph.file_reference = ByteArray(0)
+                ph.date = (System.currentTimeMillis() / 1000).toInt()
+                ph.dc_id = 2
+                val sm = TLRPC.TL_photoSize()
+                sm.type = "m"; sm.w = tw; sm.h = tH; sm.size = 1
+                sm.location = TLRPC.TL_fileLocationToBeDeprecated().also { it.volume_id = pid; it.local_id = 1 }
+                val bg = TLRPC.TL_photoSize()
+                bg.type = "x"; bg.w = tw; bg.h = tH; bg.size = 1
+                bg.location = TLRPC.TL_fileLocationToBeDeprecated().also { it.volume_id = pid; it.local_id = 2 }
+                ph.sizes.add(sm); ph.sizes.add(bg)
+                w.photo = ph
+                w.flags = w.flags or 16
+            } catch (_: Throwable) { }
+        }
         return w
     }
 
