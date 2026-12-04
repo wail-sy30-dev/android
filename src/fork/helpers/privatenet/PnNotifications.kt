@@ -183,6 +183,8 @@ class PnNotifications(private val inTab: Boolean) : BaseFragment() {
         val un = from?.get("username")?.takeIf { !it.isJsonNull }?.asString ?: ""
         val kind = n.get("kind")?.asString ?: ""
         val reelId = n.get("reel_id")?.asInt ?: 0
+        val cnt = n.get("count")?.takeIf { !it.isJsonNull }?.asInt ?: 1
+        val others = cnt - 1
         val ts = n.get("ts")?.asLong ?: 0L
         val thumb = n.get("thumb")?.takeIf { !it.isJsonNull }?.asString ?: ""
         val r = LinearLayout(c)
@@ -206,8 +208,6 @@ class PnNotifications(private val inTab: Boolean) : BaseFragment() {
         l2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
         l2.maxLines = 2
         l2.ellipsize = android.text.TextUtils.TruncateAt.END
-        val cnt = n.get("count")?.takeIf { !it.isJsonNull }?.asInt ?: 1
-        val others = cnt - 1
         val act = if (others > 0 && kind == "like") t("and $others others liked your video", "و$others آخرون أعجبهم الفيديو الخاص بك")
         else if (others > 0 && kind == "follow") t("and $others others followed you", "و$others آخرون تابعوك")
         else when (kind) {

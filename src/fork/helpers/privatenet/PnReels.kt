@@ -989,7 +989,6 @@ object PnReels {
             }
             root.addView(post, LinearLayout.LayoutParams(-1, dp(48)).also { it.topMargin = dp(16) })
             sheet.setCustomView(root)
-            sheet.setOnDismissListener { }
             showDialog(sheet)
         }
 
