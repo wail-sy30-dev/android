@@ -73,14 +73,14 @@ object PnApi3 {
                 }
                 val hit = PnPreview.cached(u)
                 if (hit != null) {
-                    val r = TLRPC.TL_messages_webPagePreview()
+                    val r = TL_account.webPagePreview()
                     r.media = PnPreview.media(u, hit)
                     PnApi.reply(onComplete, ts, r, null)
                     return true
                 }
                 PnClient.requestWhenReady("web.preview", mapOf("url" to u)) { res ->
                     val p = if (PnClient.ok(res)) res.getAsJsonObject("preview") else null
-                    val r = TLRPC.TL_messages_webPagePreview()
+                    val r = TL_account.webPagePreview()
                     if (p != null) {
                         PnPreview.put(u, p)
                         r.media = PnPreview.media(u, p)
