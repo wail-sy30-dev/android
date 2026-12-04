@@ -196,6 +196,7 @@ object PnReels {
         private var adapter: PageAdapter? = null
         private var empty: TextView? = null
         private val avatarCache = HashMap<Long, Bitmap?>()
+        private val posterCache = HashMap<String, Pair<Bitmap, Bitmap>?>()
         private var tabBar: View? = null
         private var tabAll: TextView? = null
         private var tabFriends: TextView? = null
@@ -361,8 +362,8 @@ object PnReels {
         }
 
         override fun onBecomeFullyVisible() { super.onBecomeFullyVisible(); active = this }
-        override fun onResume() { super.onResume(); active = this; if (!userPaused) try { if (isOnScreen()) player?.start() } catch (_: Throwable) { } }
-        override fun onPause() { super.onPause(); if (active === this) active = null; try { player?.pause() } catch (_: Throwable) { } }
+        override fun onResume() { super.onResume(); active = this; if (current >= 0) prefetchAhead(current); if (!userPaused) try { if (isOnScreen()) player?.start() } catch (_: Throwable) { } }
+        override fun onPause() { super.onPause(); prefetchGen++; if (active === this) active = null; try { player?.pause() } catch (_: Throwable) { } }
 
         private fun round(color: Int, r: Int): GradientDrawable {
             val g = GradientDrawable()
@@ -480,6 +481,36 @@ object PnReels {
             }.start()
         }
 
+        private var prefetchGen = 0
+
+        /** Downloads the next 5 reels one after another (nearest first). Stops when the screen is left or the user moves on. */
+        private fun prefetchAhead(pos: Int) {
+            val gen = ++prefetchGen
+            fun step(k: Int) {
+                if (gen != prefetchGen || active !== this) return
+                val i = pos + k
+                if (k > 5 || i >= reels.size) { trimReelCache(pos); return }
+                fetch(reels[i]) { _ -> step(k + 1) }
+            }
+            step(1)
+        }
+
+        /** Keeps downloaded reel files under about 300 MB, dropping the ones farthest from the current position. */
+        private fun trimReelCache(pos: Int) {
+            try {
+                var total = files.values.sumOf { it.length() }
+                if (total <= 300L * 1024 * 1024) return
+                val keep = HashSet<String>()
+                for (i in (pos - 3)..(pos + 6)) reels.getOrNull(i)?.mediaId?.let { keep.add(it) }
+                val order = reels.mapIndexedNotNull { i, r -> r.mediaId?.takeIf { files.containsKey(it) && it !in keep }?.let { it to Math.abs(i - pos) } }.sortedByDescending { it.second }
+                for ((mid, _) in order) {
+                    if (total <= 200L * 1024 * 1024) break
+                    val f = files[mid] ?: continue
+                    total -= f.length(); f.delete(); files.remove(mid)
+                }
+            } catch (_: Throwable) {}
+        }
+
         private fun activate(pos: Int) {
             if (pos < 0 || pos >= reels.size) return
             current = pos
@@ -488,7 +519,7 @@ object PnReels {
             val holder = rv?.findViewHolderForAdapterPosition(pos) as? PageHolder
             if (holder != null) startPage(holder.page, reels[pos])
             if (pos + 2 >= reels.size) loadMore()
-            if (pos + 1 < reels.size) fetch(reels[pos + 1]) { }
+            prefetchAhead(pos)
         }
 
         private fun startPage(p: Page, r: Reel) {
@@ -506,6 +537,10 @@ object PnReels {
                         mp.setSurface(Surface(st))
                         mp.isLooping = true
                         mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
+                        mp.setOnInfoListener { _, what, _ ->
+                            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) AndroidUtilities.runOnUIThread { p.posterSharp.visibility = View.GONE }
+                            false
+                        }
                         mp.setOnPreparedListener {
                             p.showLoading(false)
                             try {
@@ -982,6 +1017,8 @@ object PnReels {
         private inner class Page(c: Context) : FrameLayout(c) {
             var reel: Reel? = null
             val tex = TextureView(c)
+            val bgBlur = ImageView(c)
+            val posterSharp = ImageView(c)
             val status = TextView(c)
             private val bar = View(c)
             private val spinner = android.widget.ProgressBar(c)
@@ -1025,6 +1062,10 @@ object PnReels {
                     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { surface = null; return true }
                     override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
                 }
+                bgBlur.scaleType = ImageView.ScaleType.CENTER_CROP
+                posterSharp.scaleType = ImageView.ScaleType.FIT_CENTER
+                addView(bgBlur, LayoutParams(-1, -1))
+                addView(posterSharp, LayoutParams(-1, -1))
                 addView(tex, LayoutParams(-1, -1))
                 val sg = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xAA000000.toInt()))
                 scrim.background = sg
@@ -1121,6 +1162,43 @@ object PnReels {
                 if (lp.width != w) { lp.width = w; bar.layoutParams = lp }
             }
 
+            private fun bindPoster(r: Reel) {
+                bgBlur.setImageDrawable(null); posterSharp.setImageDrawable(null); posterSharp.visibility = View.VISIBLE
+                val tid = r.o.getAsJsonObject("media")?.get("thumb")?.takeIf { !it.isJsonNull }?.asString ?: ""
+                if (tid.length != 32) return
+                fun apply(pair: Pair<Bitmap, Bitmap>?) {
+                    if (pair == null || reel !== r) return
+                    posterSharp.setImageBitmap(pair.first)
+                    bgBlur.setImageBitmap(pair.second)
+                }
+                if (posterCache.containsKey(tid)) { apply(posterCache[tid]); return }
+                val token = sess.token ?: return
+                Thread {
+                    var pair: Pair<Bitmap, Bitmap>? = null
+                    try {
+                        var f: File? = null
+                        PnCtx.with(sess) { f = PnMedia.cachedFile(token, tid) }
+                        val ff = f
+                        if (ff != null && ff.exists()) {
+                            val o = android.graphics.BitmapFactory.Options(); o.inSampleSize = 1
+                            val sharp = android.graphics.BitmapFactory.decodeFile(ff.absolutePath, o)
+                            if (sharp != null) {
+                                val bw = 24
+                                val bh = (sharp.height * (bw / sharp.width.toFloat())).toInt().coerceAtLeast(2)
+                                var small = Bitmap.createScaledBitmap(sharp, bw, bh, true)
+                                // two blur passes by scaling up and down, then darken
+                                small = Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(small, 12, (bh / 2).coerceAtLeast(2), true), bw, bh, true)
+                                val blur = Bitmap.createScaledBitmap(small, 96, (bh * 4).coerceAtLeast(8), true)
+                                val cv = android.graphics.Canvas(blur)
+                                cv.drawColor(0x88000000.toInt())
+                                pair = sharp to blur
+                            }
+                        }
+                    } catch (_: Throwable) {}
+                    AndroidUtilities.runOnUIThread { posterCache[tid] = pair; apply(pair) }
+                }.start()
+            }
+
             private fun bindAvatar(r: Reel) {
                 val uid = r.authorId
                 if (uid <= 0) return
@@ -1174,6 +1252,7 @@ object PnReels {
                 avatar.text = r.author.trim().take(1).uppercase()
                 avatar.setCompoundDrawables(null, null, null, null)
                 bindAvatar(r)
+                bindPoster(r)
                 cap.text = r.caption
                 cap.visibility = if (r.caption.isEmpty()) View.GONE else View.VISIBLE
                 layoutInsets()
