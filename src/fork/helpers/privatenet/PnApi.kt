@@ -442,7 +442,11 @@ object PnApi {
                             if (pc.welcome.isNotEmpty() && pc.role == "member") PnStore.saveChannelNote(sid, pc.welcome)
                         }
                         PnClient.requestWhenReady("channel.history", mapOf("channel" to sid, "limit" to 100)) { hr ->
-                            if (PnClient.ok(hr)) hr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) }
+                            if (PnClient.ok(hr)) {
+                                val ids = HashSet<Long>()
+                                PnStore.inTx { hr.getAsJsonArray("messages")?.forEach { m -> val pm = PnClient.parseMessage(m.asJsonObject); ids.add(pm.id); PnStore.saveMessage(pm) } }
+                                PnFresh.mark("channel", sid)
+                            }
                             PnBridge.sync()
                             reply(onComplete, ts, updatesWithChannel(sid), null)
                         }
@@ -908,10 +912,12 @@ object PnApi {
             }
             more()
         }
-        if (!PnClient.isReady) {
-            PnClient.connect()
+        if (!PnClient.isReady) PnClient.connect()
+        if (!PnClient.isReady && slice().first.isNotEmpty()) {
+            // Offline or still connecting: show what is stored. With nothing stored, wait for the socket and fetch instead of
+            // answering "empty" (that is what made a channel look empty on its first open right after login).
             finish()
-        } else if (offsetId == 0L && PnFresh.isFresh(peer.type, peer.id) && !slice().second) {
+        } else if (PnClient.isReady && offsetId == 0L && PnFresh.isFresh(peer.type, peer.id) && !slice().second) {
             // History for this chat was fetched since the socket connected and live pushes keep it current: answer from the store now.
             finish()
         } else if (peer.type == "channel") {

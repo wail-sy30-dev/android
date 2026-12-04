@@ -326,6 +326,17 @@ object PnApi4 {
                 }
                 return true
             }
+            is TLRPC.TL_messages_getPinnedDialogs -> {
+                // Stock asks for the pinned dialogs after the list loads and unpins any local pin that is missing from
+                // the answer, so this must return exactly the pinned conversations, top first.
+                val pinned = if (req.folder_id != 0) emptyList() else PnStore.conversations()
+                    .map { Triple(it.peerType, it.peerId, PnStore.dsettings(it.peerType, it.peerId).pinRank) }
+                    .filter { it.third > 0 }
+                    .sortedByDescending { it.third }
+                    .map { it.first to it.second }
+                PnApi.reply(onComplete, ts, PnBridge.buildPeerDialogs(pinned), null)
+                return true
+            }
             is TLRPC.TL_messages_getPeerDialogs -> {
                 val peers = req.peers.mapNotNull { dp ->
                     (dp as? TLRPC.TL_inputDialogPeer)?.peer?.let { p -> PnApi.resolve(p) }

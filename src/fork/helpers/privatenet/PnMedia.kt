@@ -275,32 +275,85 @@ object PnMedia {
         }
     }
 
-    /** Make sure the file is in the disk cache. Blocking; one download per file at a time. */
-    private fun ensureCached(token: String, mediaId: String): File? {
+    /** One running download: bytes written so far, so stock can be answered part by part and its progress bar is real. */
+    private class Dl {
+        @Volatile var got = 0L
+        @Volatile var done = false
+        @Volatile var fail = false
+        val lock = Object()
+    }
+
+    private val dls = ConcurrentHashMap<String, Dl>()
+
+    private fun partFile(mediaId: String) = File(cacheFile(mediaId).path + ".part")
+
+    /** Start (or join) the download of a file in the background. Null when the file is already cached. */
+    private fun startDownload(token: String, mediaId: String): Dl? {
         val f = cacheFile(mediaId)
-        if (f.exists() && f.length() > 0) return f
-        val lock = locks.getOrPut(mediaId) { Any() }
-        synchronized(lock) {
-            if (f.exists() && f.length() > 0) return f
-            val tmp = File(f.path + ".part")
-            return try {
-                val c = URL(baseUrl() + "/media/" + mediaId).openConnection() as HttpURLConnection
-                c.connectTimeout = 30000
-                c.readTimeout = 120000
-                c.setRequestProperty("Authorization", "Bearer $token")
-                if (c.responseCode !in 200..299) return null
-                c.inputStream.use { ins -> tmp.outputStream().use { ins.copyTo(it) } }
-                if (tmp.length() <= 0 || !tmp.renameTo(f)) null else f
-            } catch (_: Throwable) {
-                try { tmp.delete() } catch (_: Throwable) { }
-                null
-            }
+        if (f.exists() && f.length() > 0) return null
+        synchronized(dls) {
+            dls[mediaId]?.let { return it }
+            if (f.exists() && f.length() > 0) return null
+            val d = Dl()
+            dls[mediaId] = d
+            Thread {
+                val tmp = partFile(mediaId)
+                try {
+                    val c = URL(baseUrl() + "/media/" + mediaId).openConnection() as HttpURLConnection
+                    c.connectTimeout = 30000
+                    c.readTimeout = 120000
+                    c.setRequestProperty("Authorization", "Bearer $token")
+                    if (c.responseCode !in 200..299) throw java.io.IOException("http " + c.responseCode)
+                    c.inputStream.use { ins ->
+                        java.io.FileOutputStream(tmp).use { out ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = ins.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                d.got += n
+                                synchronized(d.lock) { d.lock.notifyAll() }
+                            }
+                        }
+                    }
+                    if (tmp.length() <= 0 || !tmp.renameTo(f)) throw java.io.IOException("empty")
+                    d.done = true
+                } catch (_: Throwable) {
+                    d.fail = true
+                    try { tmp.delete() } catch (_: Throwable) { }
+                } finally {
+                    synchronized(d.lock) { d.lock.notifyAll() }
+                    dls.remove(mediaId)
+                }
+            }.start()
+            return d
         }
     }
 
+    /** Wait until bytes [0, upTo) exist (or the download ended). Returns the file to read from, or null on failure. */
+    private fun fileWithBytes(token: String, mediaId: String, upTo: Long): File? {
+        val f = cacheFile(mediaId)
+        if (f.exists() && f.length() > 0) return f
+        val d = startDownload(token, mediaId) ?: return f.takeIf { it.exists() && it.length() > 0 }
+        var lastGot = -1L
+        var lastMove = System.currentTimeMillis()
+        while (true) {
+            if (f.exists() && f.length() > 0) return f
+            if (d.fail) return null
+            if (d.got >= upTo) return partFile(mediaId).takeIf { it.exists() } ?: f.takeIf { it.exists() }
+            if (d.got != lastGot) { lastGot = d.got; lastMove = System.currentTimeMillis() }
+            if (System.currentTimeMillis() - lastMove > 120000) return null
+            synchronized(d.lock) { if (!d.done && !d.fail && d.got < upTo) d.lock.wait(200) }
+        }
+    }
+
+    /** Make sure the whole file is in the disk cache. Blocking. */
+    private fun ensureCached(token: String, mediaId: String): File? = fileWithBytes(token, mediaId, Long.MAX_VALUE)
+
     private fun serve(f: File, offset: Long, limit: Int, photo: Boolean, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {
         try {
-            RandomAccessFile(f, "r").use { raf ->
+            val src = if (!f.exists() && f.path.endsWith(".part")) File(f.path.removeSuffix(".part")) else f
+            RandomAccessFile(src, "r").use { raf ->
                 val from = offset.coerceAtMost(raf.length())
                 val n = minOf(limit.toLong(), raf.length() - from).toInt().coerceAtLeast(0)
                 val buf = ByteArray(n)
@@ -354,7 +407,8 @@ object PnMedia {
                     return true
                 }
                 Thread {
-                    val f = ensureCached(token, mediaId)
+                    // answer as soon as THIS part has arrived, so stock's download progress follows the real transfer
+                    val f = fileWithBytes(token, mediaId, offset + limit)
                     if (f == null) PnApi.reply(onComplete, ts, null, PnApi.error("LOCATION_INVALID"))
                     else serve(f, offset, limit, photo, onComplete, ts)
                 }.start()
