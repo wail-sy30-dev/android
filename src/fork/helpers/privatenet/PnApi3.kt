@@ -32,6 +32,16 @@ object PnApi3 {
         return host
     }
 
+    /** Link prefix the stock client should use for this account: our own host on private-network accounts, else the given default. */
+    @JvmStatic
+    fun prefixFor(account: Int, def: String): String {
+        return try {
+            if (PnVirtualAccount.isVirtual(account)) linkHost().ifEmpty { def } else def
+        } catch (_: Throwable) {
+            def
+        }
+    }
+
     fun inviteFor(code: String): TLRPC.TL_chatInviteExported = inviteOf(code, 0, false, System.currentTimeMillis())
 
     private fun inviteOf(code: String, uses: Int, revoked: Boolean, created: Long): TLRPC.TL_chatInviteExported {
