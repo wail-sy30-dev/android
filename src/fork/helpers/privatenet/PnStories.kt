@@ -20,6 +20,32 @@ object PnStories {
         return PnBridge.makeUser(id, o.get("name")?.asString ?: "", o.get("username")?.takeIf { !it.isJsonNull }?.asString, "")
     }
 
+    private val HOURS = intArrayOf(1, 3, 6, 12, 24, 48, 72, 120, 168)
+
+    /** Asks how long the story stays up (1 hour to 7 days). Blocks the worker thread; returns 0 when canceled. */
+    private fun askHours(): Int {
+        val ar = java.util.Locale.getDefault().language == "ar"
+        val labels = HOURS.map { h ->
+            if (h < 24) (if (ar) (if (h == 1) "ساعة واحدة" else "$h ساعات") else (if (h == 1) "1 hour" else "$h hours"))
+            else { val d = h / 24; if (ar) (if (d == 1) "يوم واحد" else if (d == 2) "يومان" else "$d أيام") else (if (d == 1) "1 day" else "$d days") }
+        }.toTypedArray()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val res = java.util.concurrent.atomic.AtomicInteger(0)
+        org.telegram.messenger.AndroidUtilities.runOnUIThread {
+            try {
+                val act = org.telegram.ui.LaunchActivity.instance
+                if (act == null) { res.set(24); latch.countDown(); return@runOnUIThread }
+                val b = android.app.AlertDialog.Builder(act)
+                b.setTitle(if (ar) "مدة بقاء القصة" else "Keep the story for")
+                b.setItems(labels) { _, i -> res.set(HOURS[i]); latch.countDown() }
+                b.setOnCancelListener { latch.countDown() }
+                b.show()
+            } catch (_: Throwable) { res.set(24); latch.countDown() }
+        }
+        try { latch.await(300, java.util.concurrent.TimeUnit.SECONDS) } catch (_: InterruptedException) {}
+        return res.get()
+    }
+
     private fun hoursFor(period: Int): Int {
         if (period <= 0 || period == Int.MAX_VALUE) return if (period == Int.MAX_VALUE) 168 else 24
         return ((period + 3599) / 3600).coerceIn(1, 168)
@@ -89,12 +115,17 @@ object PnStories {
                 Thread {
                     PnCtx.with(sess) ctx@{
                         val err = arrayOf("")
+                        val chosenHours = askHours()
+                        if (chosenHours <= 0) {
+                            PnApi.reply(onComplete, ts, null, PnApi.error("STORY_SEND_CANCELED"))
+                            return@ctx
+                        }
                         val mid = PnMedia.uploadStoryMedia(token, req.media, err)
                         if (mid == null) {
                             PnApi.reply(onComplete, ts, null, PnApi.error(err[0].ifEmpty { "MEDIA_INVALID" }))
                             return@ctx
                         }
-                        val p = mutableMapOf<String, Any?>("media_id" to mid, "hours" to hoursFor(req.period))
+                        val p = mutableMapOf<String, Any?>("media_id" to mid, "hours" to chosenHours)
                         if (!req.caption.isNullOrEmpty()) p["caption"] = req.caption
                         PnClient.requestWhenReady("story.post", p) { res ->
                             if (PnClient.ok(res)) {

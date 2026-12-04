@@ -503,6 +503,23 @@ object PnReels {
                         mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
                         mp.setOnPreparedListener {
                             p.showLoading(false)
+                            try {
+                                val vw = it.videoWidth; val vh = it.videoHeight
+                                if (vw > 0 && vh > 0) p.post {
+                                    val pw = p.width; val ph = p.height
+                                    if (pw > 0 && ph > 0) {
+                                        val lp = p.tex.layoutParams as FrameLayout.LayoutParams
+                                        if (vw.toFloat() / vh > 0.75f) {
+                                            // landscape or square: keep the true aspect (no stretch or zoom), centered
+                                            lp.width = pw; lp.height = minOf(ph, (pw.toFloat() * vh / vw).toInt()); lp.gravity = Gravity.CENTER
+                                        } else {
+                                            // near 9:16: fill the screen with a center crop
+                                            lp.width = -1; lp.height = -1; lp.gravity = Gravity.NO_GRAVITY
+                                        }
+                                        p.tex.layoutParams = lp
+                                    }
+                                }
+                            } catch (_: Throwable) {}
                             if (isOnScreen() && !userPaused) it.start()
                             startTick()
                         }
