@@ -16,6 +16,7 @@ object PnComments {
     fun put(channel: Long, id: Long, n: Int) { if (channel > 0) counts[key(channel, id)] = n }
     fun count(channel: Long, id: Long): Int = counts[key(channel, id)] ?: 0
     fun setLinked(channel: Long, group: Long) { if (group > 0) linked[channel] = group }
+    fun clearLinked(channel: Long) { linked.remove(channel) }
     fun linkedOf(channel: Long): Long = linked[channel] ?: 0L
 
     /** Stock reads post.replies to draw the "Leave a comment" button. */

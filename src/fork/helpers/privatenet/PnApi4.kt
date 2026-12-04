@@ -516,6 +516,31 @@ object PnApi4 {
                 }
                 return true
             }
+            is TLRPC.TL_channels_getGroupsForDiscussion -> {
+                val out = TLRPC.TL_messages_chats()
+                for (c in PnStore.myChannels()) {
+                    if (c.kind == "group" && c.role == "owner" && c.linked == 0L) out.chats.add(PnBridge.makeChannel(c.id, c.title, c.username))
+                }
+                PnApi.reply(onComplete, ts, out, null)
+                return true
+            }
+            is TLRPC.TL_channels_setDiscussionGroup -> {
+                val sid = PnApi.channelServerId(req.broadcast) ?: return false
+                val gid = (req.group as? TLRPC.TL_inputChannel)?.channel_id?.minus(PnBridge.CHANNEL_ID_BASE)?.takeIf { it > 0 }
+                val op = if (gid != null) "comment.link" else "comment.unlink"
+                val params = if (gid != null) mapOf("channel" to sid, "group" to gid) else mapOf("channel" to sid)
+                PnClient.requestWhenReady(op, params) { res ->
+                    if (PnClient.ok(res)) {
+                        res.getAsJsonObject("channel")?.let { PnStore.saveChannel(PnClient.parseChannel(it).copy(role = PnStore.getChannel(sid)?.role)) }
+                        res.getAsJsonObject("group")?.let { PnStore.saveChannel(PnClient.parseChannel(it).copy(role = PnStore.getChannel(it.get("id").asLong)?.role)) }
+                        if (gid == null) PnComments.clearLinked(sid)
+                        PnCache.channelChanged(sid)
+                        PnBridge.onChannelChanged(sid)
+                        PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                    } else PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError(PnClient.errorCode(res))))
+                }
+                return true
+            }
             is TLRPC.TL_channels_toggleSignatures -> {
                 val sid = PnApi.channelServerId(req.channel) ?: return false
                 PnClient.requestWhenReady("channel.settings", mapOf("channel" to sid, "signatures" to req.signatures_enabled)) { res ->
