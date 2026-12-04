@@ -259,6 +259,44 @@ object PnMedia {
         }
     }
 
+    /** Upload a file in 20 MB slices, two at a time, retrying each slice up to 3 times. Returns the parts in order, or null. Blocking. */
+    private fun uploadFileSliced(token: String, file: File, total: Long, name: String, mime: String): List<Pair<String, Int>>? {
+        val n = ((total + MAX_BYTES - 1) / MAX_BYTES).toInt()
+        val out = arrayOfNulls<Pair<String, Int>>(n)
+        val next = java.util.concurrent.atomic.AtomicInteger(0)
+        val failed = java.util.concurrent.atomic.AtomicBoolean(false)
+        val workers = (0 until minOf(2, n)).map {
+            Thread {
+                try {
+                    val buf = ByteArray(MAX_BYTES.toInt())
+                    RandomAccessFile(file, "r").use { raf ->
+                        while (!failed.get()) {
+                            val i = next.getAndIncrement()
+                            if (i >= n) break
+                            val off = i * MAX_BYTES
+                            val len = minOf(MAX_BYTES, total - off).toInt()
+                            raf.seek(off)
+                            raf.readFully(buf, 0, len)
+                            var res: Pair<String, Int>? = null
+                            for (attempt in 0 until 3) {
+                                res = putSlice(token, buf, 0, len, name, mime)
+                                if (res != null) break
+                                try { Thread.sleep(800L * (attempt + 1)) } catch (_: InterruptedException) {}
+                            }
+                            if (res == null) { failed.set(true); break }
+                            out[i] = res
+                        }
+                    }
+                } catch (_: Throwable) {
+                    failed.set(true)
+                }
+            }.also { it.start() }
+        }
+        workers.forEach { it.join() }
+        if (failed.get() || out.any { it == null }) return null
+        return out.map { it!! }
+    }
+
     /** Tie uploaded slices into one media record; returns the descriptor, or null. Blocking. */
     private fun commitSlices(token: String, ex: Extract, w: Int, h: Int, parts: List<Pair<String, Int>>, thumbId: String? = null): JsonObject? {
         return try {
@@ -321,21 +359,40 @@ object PnMedia {
             Thread {
                 val tmp = partFile(mediaId)
                 try {
-                    val c = URL(baseUrl() + "/media/" + mediaId).openConnection() as HttpURLConnection
-                    c.connectTimeout = 30000
-                    c.readTimeout = 120000
-                    c.setRequestProperty("Authorization", "Bearer $token")
-                    if (c.responseCode !in 200..299) throw java.io.IOException("http " + c.responseCode)
-                    c.inputStream.use { ins ->
-                        java.io.FileOutputStream(tmp).use { out ->
-                            val buf = ByteArray(64 * 1024)
-                            while (true) {
-                                val n = ins.read(buf)
-                                if (n < 0) break
-                                out.write(buf, 0, n)
-                                d.got += n
-                                synchronized(d.lock) { d.lock.notifyAll() }
+                    var expected = -1L
+                    var attempt = 0
+                    while (true) {
+                        try {
+                            val resume = d.got
+                            val c = URL(baseUrl() + "/media/" + mediaId).openConnection() as HttpURLConnection
+                            c.connectTimeout = 30000
+                            c.readTimeout = 120000
+                            c.setRequestProperty("Authorization", "Bearer $token")
+                            if (resume > 0) c.setRequestProperty("Range", "bytes=$resume-")
+                            val code = c.responseCode
+                            if (code !in 200..299) throw java.io.IOException("http $code")
+                            val skip = if (resume > 0 && code != 206) resume else 0L
+                            if (expected < 0) expected = (if (skip > 0) 0L else resume) + c.contentLengthLong.let { if (it < 0) 0L else it }
+                            c.inputStream.use { ins ->
+                                var sk = skip
+                                while (sk > 0) { val k = ins.skip(sk); if (k <= 0) throw java.io.IOException("skip"); sk -= k }
+                                java.io.FileOutputStream(tmp, resume > 0).use { out ->
+                                    val buf = ByteArray(64 * 1024)
+                                    while (true) {
+                                        val n = ins.read(buf)
+                                        if (n < 0) break
+                                        out.write(buf, 0, n)
+                                        d.got += n
+                                        synchronized(d.lock) { d.lock.notifyAll() }
+                                    }
+                                }
                             }
+                            if (expected > 0 && d.got < expected) throw java.io.IOException("short")
+                            break
+                        } catch (e: Throwable) {
+                            attempt++
+                            if (attempt > 6 || (d.got > 0 && !tmp.exists())) throw e
+                            try { Thread.sleep(700L * attempt) } catch (_: InterruptedException) { }
                         }
                     }
                     if (tmp.length() <= 0 || !tmp.renameTo(f)) throw java.io.IOException("empty")
@@ -505,22 +562,10 @@ object PnMedia {
                     thumbId = put(token, tRaw, Extract(ex.thumb, true, "image/jpeg", "thumb.jpg"), tw, th)?.get("id")?.asString
                 }
             }
-            val parts = ArrayList<Pair<String, Int>>()
-            val buf = ByteArray(MAX_BYTES.toInt())
-            RandomAccessFile(file, "r").use { raf ->
-                var off = 0L
-                while (off < total) {
-                    val n = minOf(MAX_BYTES, total - off).toInt()
-                    raf.seek(off)
-                    raf.readFully(buf, 0, n)
-                    val slice = putSlice(token, buf, 0, n, ex.name, ex.mime)
-                    if (slice == null) {
-                        err[0] = "MEDIA_EMPTY"
-                        return null
-                    }
-                    parts.add(slice)
-                    off += n
-                }
+            val parts = uploadFileSliced(token, file, total, ex.name, ex.mime)
+            if (parts == null) {
+                err[0] = "MEDIA_EMPTY"
+                return null
             }
             val desc = commitSlices(token, ex, w, h, parts, thumbId)
             val mediaId = desc?.get("id")?.asString
@@ -553,19 +598,8 @@ object PnMedia {
             if (total <= MAX_BYTES) {
                 desc = put(token, file.readBytes(), ex, w, h, thumbId)
             } else {
-                val parts = ArrayList<Pair<String, Int>>()
-                val buf = ByteArray(MAX_BYTES.toInt())
-                RandomAccessFile(file, "r").use { raf ->
-                    var off = 0L
-                    while (off < total) {
-                        val n = minOf(MAX_BYTES, total - off).toInt()
-                        raf.seek(off); raf.readFully(buf, 0, n)
-                        val slice = putSlice(token, buf, 0, n, name, mime)
-                        if (slice == null) { err[0] = "UPLOAD_FAILED"; return null }
-                        parts.add(slice)
-                        off += n
-                    }
-                }
+                val parts = uploadFileSliced(token, file, total, name, mime)
+                if (parts == null) { err[0] = "UPLOAD_FAILED"; return null }
                 desc = commitSlices(token, ex, w, h, parts, thumbId)
             }
             val id = desc?.get("id")?.asString
