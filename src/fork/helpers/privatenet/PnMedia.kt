@@ -219,6 +219,15 @@ object PnMedia {
         return st?.readBytes()?.toString(Charsets.UTF_8) ?: ""
     }
 
+    @Volatile internal var lastFail: String = ""
+
+    /** Remembers why an upload failed, logs it and appends it to cache/pn_upload.log. */
+    internal fun noteFail(msg: String) {
+        lastFail = msg
+        try { android.util.Log.e("PnUpload", msg) } catch (_: Throwable) {}
+        try { java.io.File(org.telegram.messenger.ApplicationLoader.applicationContext.cacheDir, "pn_upload.log").appendText(java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date()) + " " + msg + "\n") } catch (_: Throwable) {}
+    }
+
     /** Upload bytes; returns the server's media descriptor object, or null on failure. Blocking. */
     private fun put(token: String, data: ByteArray, ex: Extract, w: Int, h: Int, thumbId: String? = null): JsonObject? {
         return try {
@@ -236,10 +245,11 @@ object PnMedia {
             c.setFixedLengthStreamingMode(data.size)
             c.setRequestProperty("Authorization", "Bearer $token")
             c.outputStream.use { it.write(data) }
-            val j = JsonParser.parseString(readAll(c)).asJsonObject
-            if (j.get("ok")?.asBoolean == true) j.getAsJsonObject("media") else null
-        } catch (_: Throwable) {
-            null
+            val body = readAll(c)
+            val j = JsonParser.parseString(body).asJsonObject
+            if (j.get("ok")?.asBoolean == true) j.getAsJsonObject("media") else { noteFail("PUT /media http=" + c.responseCode + " " + ex.mime + " " + data.size + "B: " + body.take(160)); null }
+        } catch (e: Throwable) {
+            noteFail("PUT /media " + ex.mime + " " + data.size + "B: " + e.javaClass.simpleName + " " + (e.message ?: "").take(120)); null
         }
     }
 
@@ -262,10 +272,11 @@ object PnMedia {
             c.setFixedLengthStreamingMode(len)
             c.setRequestProperty("Authorization", "Bearer $token")
             c.outputStream.use { it.write(data, off, len) }
-            val j = JsonParser.parseString(readAll(c)).asJsonObject
-            if (j.get("ok")?.asBoolean == true) j.get("file_id").asString to len else null
-        } catch (_: Throwable) {
-            null
+            val body = readAll(c)
+            val j = JsonParser.parseString(body).asJsonObject
+            if (j.get("ok")?.asBoolean == true) j.get("file_id").asString to len else { noteFail("PUT slice http=" + c.responseCode + " " + len + "B: " + body.take(160)); null }
+        } catch (e: Throwable) {
+            noteFail("PUT slice " + len + "B: " + e.javaClass.simpleName + " " + (e.message ?: "").take(120)); null
         }
     }
 
@@ -613,10 +624,11 @@ object PnMedia {
                 desc = commitSlices(token, ex, w, h, parts, thumbId)
             }
             val id = desc?.get("id")?.asString
-            if (id == null) err[0] = "UPLOAD_FAILED"
+            if (id == null) err[0] = "UPLOAD_FAILED: " + lastFail
             return id
-        } catch (_: Throwable) {
-            err[0] = "UPLOAD_FAILED"
+        } catch (e: Throwable) {
+            noteFail("uploadLocalFile " + e.javaClass.simpleName + " " + (e.message ?: "").take(120))
+            err[0] = "UPLOAD_FAILED: " + lastFail
             return null
         }
     }

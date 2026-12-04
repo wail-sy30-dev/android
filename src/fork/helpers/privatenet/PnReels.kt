@@ -920,7 +920,7 @@ object PnReels {
                         } else toast(t("Could not post the reel", "تعذر نشر الريل") + " " + PnClient.errorCode(res))
                     }
                     src.delete(); out.delete()
-                } catch (e: Throwable) { fail(t("Could not post the reel", "تعذر نشر الريل")) }
+                } catch (e: Throwable) { PnMedia.noteFail("reel post " + e.javaClass.simpleName + " " + (e.message ?: "").take(120)); fail(t("Could not post the reel", "تعذر نشر الريل") + " (" + e.javaClass.simpleName + ")") }
             }.start()
         }
 
