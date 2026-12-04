@@ -399,6 +399,7 @@ class PnSession(var slot: Int) {
                     val m = PnClient.parseMessage(it.asJsonObject)
                     PnStore.saveMessage(m)
                     if (ch != null) PnLive.replace("channel", ch, m.id) else PnLive.replace("user", obj.get("peer").asLong, m.id)
+                    if (obj.get("event")?.asString == "msg.reactions") { if (ch != null) PnLive.reactions("channel", ch, m.id) else PnLive.reactions("user", obj.get("peer").asLong, m.id) }
                 }
             }
         }

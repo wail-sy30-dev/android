@@ -18,6 +18,22 @@ object PnLive {
     private fun dialogId(peerType: String, peerId: Long): Long =
         if (peerType == "channel") -PnBridge.channelChatId(peerId) else PnBridge.userPeerId(peerId)
 
+    /** Only the reactions changed: use the stock live path (didUpdateReactions) so the open chat animates the new counts at once. */
+    fun reactions(peerType: String, peerId: Long, id: Long) {
+        val s = slot()
+        if (s < 0) return
+        val m = PnStore.getMessage(peerType, peerId, id) ?: return
+        val msg = PnBridge.makeMessage(m, peerType, peerId, false)
+        val r = msg.reactions as? TLRPC.TL_messageReactions ?: TLRPC.TL_messageReactions()
+        AndroidUtilities.runOnUIThread {
+            try {
+                NotificationCenter.getInstance(s).postNotificationName(NotificationCenter.didUpdateReactions, dialogId(peerType, peerId), msg.id, r)
+                NotificationCenter.getInstance(s).postNotificationName(NotificationCenter.dialogsNeedReload)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     /** A stored message changed (text, reactions, pin, read state): replace it in the open chat. */
     fun replace(peerType: String, peerId: Long, id: Long) {
         val s = slot()

@@ -442,6 +442,7 @@ object PnBridge {
                     }
                     continue
                 }
+                if (!PnReactions.visible(o.get("emoji").asString)) continue // no catalogue entry would draw a blank slot
                 val rc = TLRPC.TL_reactionCount()
                 val re = TLRPC.TL_reactionEmoji()
                 re.emoticon = o.get("emoji").asString
@@ -460,7 +461,7 @@ object PnBridge {
                 }
             }
             if (who && r.recent_reactions.isNotEmpty()) { r.flags = r.flags or 2 or 4; r.can_see_list = true }
-            r
+            if (r.results.isEmpty()) null else r
         } catch (_: Throwable) {
             null
         }

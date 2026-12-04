@@ -60,6 +60,9 @@ object PnReactions {
         "\uD83E\uDD2C",
     )
 
+    /** Reactions on messages are shown only when the picker's catalogue has them; otherwise stock draws an empty slot. */
+    fun visible(e: String): Boolean = !blocked(e) && (resolved.isEmpty() || resolved.any { key(it) == key(e) })
+
     private fun key(s: String) = s.replace("\uFE0F", "")
 
     /** Emoji the user removed from the reaction set (base code points; skin tones and gender variants match too). */
