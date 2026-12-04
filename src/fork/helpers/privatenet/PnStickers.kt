@@ -103,6 +103,29 @@ object PnStickers {
         else -> null
     }
 
+    /** Copy a Telegram pack into our network (server does it in steps), then hand back the finished pack. */
+    fun importFrom(link: String, done: (JsonObject?) -> Unit) {
+        PnClient.requestWhenReady("sticker.import", mapOf("link" to link)) { res ->
+            if (!PnClient.ok(res)) { done(null); return@requestWhenReady }
+            val pack = res.getAsJsonObject("pack")
+            val id = pack.get("id").asLong
+            val fin = {
+                PnClient.requestWhenReady("sticker.pack", mapOf("pack" to id.toString())) { r2 ->
+                    done(if (PnClient.ok(r2)) r2.getAsJsonObject("pack") else null)
+                }
+            }
+            if (res.get("done")?.asBoolean == true) { fin(); return@requestWhenReady }
+            stepLoop(id, 0, fin)
+        }
+    }
+
+    private fun stepLoop(id: Long, n: Int, fin: () -> Unit) {
+        if (n > 30) { fin(); return }
+        PnClient.requestWhenReady("sticker.import_step", mapOf("pack" to id.toString())) { r ->
+            if (!PnClient.ok(r) || r.get("done")?.asBoolean == true) fin() else stepLoop(id, n + 1, fin)
+        }
+    }
+
     private fun ok(onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) = PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
 
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
@@ -128,18 +151,26 @@ object PnStickers {
             }
             is TLRPC.TL_messages_getStickerSet -> {
                 val k = idOf(req.stickerset) ?: return false
-                PnClient.requestWhenReady("sticker.pack", mapOf(k.first to k.second)) { res ->
-                    val p = if (PnClient.ok(res)) res.getAsJsonObject("pack") else null
+                val answer = { p: JsonObject? ->
                     if (p == null) {
                         PnApi.reply(onComplete, ts, null, PnApi.error("STICKERSET_INVALID"))
+                    } else {
+                        val docs = stickerList(p)
+                        val r = TLRPC.TL_messages_stickerSet()
+                        r.set = setOf(p, thumbIdOf(p))
+                        r.packs = packsFor(docs)
+                        docs.forEach { r.documents.add(it.first) }
+                        PnApi.reply(onComplete, ts, r, null)
+                    }
+                }
+                PnClient.requestWhenReady("sticker.pack", mapOf(k.first to k.second)) { res ->
+                    val p = if (PnClient.ok(res)) res.getAsJsonObject("pack") else null
+                    if (p != null || k.first != "short") {
+                        answer(p)
                         return@requestWhenReady
                     }
-                    val docs = stickerList(p)
-                    val r = TLRPC.TL_messages_stickerSet()
-                    r.set = setOf(p, thumbIdOf(p))
-                    r.packs = packsFor(docs)
-                    docs.forEach { r.documents.add(it.first) }
-                    PnApi.reply(onComplete, ts, r, null)
+                    // not one of ours: treat the name as a Telegram pack and import it into our network
+                    importFrom(k.second) { pk -> answer(pk) }
                 }
                 return true
             }
