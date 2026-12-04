@@ -67,11 +67,15 @@ object PnApi3 {
                 val peer = PnApi.resolve((req.peer as? TLRPC.TL_inputDialogPeer)?.peer) ?: return false
                 val p = peerParams(peer)
                 p["pinned"] = req.pinned
+                // Save the pin locally first: stock re-asks getPinnedDialogs right after and unpins whatever is missing there.
+                val before = PnStore.dsettings(peer.type, peer.id).pinRank
+                PnStore.saveDsettings(peer.type, peer.id, pinned = req.pinned)
                 PnClient.requestWhenReady("dialog.settings", p) { res ->
-                    ack(res, onComplete, ts, {
-                        PnStore.saveDsettings(peer.type, peer.id, pinned = req.pinned)
-                        PnBridge.sync()
-                    })
+                    if (PnClient.ok(res)) {
+                        val rk = res.getAsJsonObject("settings")?.get("pinned")?.asInt
+                        if (rk != null) PnStore.saveDsettings(peer.type, peer.id, pinRank = rk)
+                    } else PnStore.saveDsettings(peer.type, peer.id, pinRank = before)
+                    ack(res, onComplete, ts, { PnBridge.sync() })
                 }
                 return true
             }
