@@ -92,9 +92,6 @@ object PnApi3 {
                 }
                 return true
             }
-            is TLRPC.TL_messages_markDialogUnread -> {
-                val peer = PnApi.resolve((req.peer as? TLRPC.TL_inputDialogPeer)?.peer) ?: return false
-                val p = peerParams(peer)
             is TLRPC.TL_messages_reorderPinnedDialogs -> {
                 val items = ArrayList<Map<String, Any?>>()
                 val peers = ArrayList<PnApi.Peer>()
