@@ -196,6 +196,7 @@ object PnReels {
         private var adapter: PageAdapter? = null
         private var empty: TextView? = null
         private val avatarCache = HashMap<Long, Bitmap?>()
+        private var tabBar: View? = null
         private var tabAll: TextView? = null
         private var tabFriends: TextView? = null
         private var player: MediaPlayer? = null
@@ -309,6 +310,8 @@ object PnReels {
             fr.setOnClickListener { setScope("friends") }
             tabAll = all; tabFriends = fr
             tabs.addView(all)
+            tabs.visibility = View.GONE
+            tabBar = tabs
             top.addView(tabs, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             val plus = ImageView(context)
             plus.setImageResource(R.drawable.pn_ic_plus)
@@ -407,6 +410,7 @@ object PnReels {
             reels.clear(); seen.clear(); exhausted = false; current = -1
             adapter?.notifyDataSetChanged()
             val special = s == "mine" || s == "saved"
+            tabBar?.visibility = if (special) View.VISIBLE else View.GONE
             tabAll?.text = scopeName(s)
             tabAll?.setTypeface(null, if (s == "all" || special) Typeface.BOLD else Typeface.NORMAL)
             tabAll?.setTextColor(if (s == "all" || special) Color.WHITE else 0x99FFFFFF.toInt())
@@ -1035,7 +1039,7 @@ object PnReels {
                 col.orientation = LinearLayout.VERTICAL
                 col.gravity = Gravity.CENTER_HORIZONTAL
                 for (v in listOf(like, comment, share, save, more)) col.addView(v, LinearLayout.LayoutParams(dp(60), -2))
-                addView(col, LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM))
+                addView(col, LayoutParams(-2, -2, Gravity.START or Gravity.BOTTOM))
                 info.orientation = LinearLayout.VERTICAL
                 val row = LinearLayout(c)
                 row.orientation = LinearLayout.HORIZONTAL
@@ -1073,8 +1077,8 @@ object PnReels {
 
             private fun layoutInsets() {
                 val inset = bottomInset()
-                (col.layoutParams as LayoutParams).also { it.bottomMargin = inset + dp(16); it.marginEnd = dp(4) }
-                (info.layoutParams as LayoutParams).also { it.bottomMargin = inset + dp(18); it.marginStart = dp(14); it.marginEnd = dp(76) }
+                (col.layoutParams as LayoutParams).also { it.bottomMargin = inset + dp(120); it.marginStart = dp(4) }
+                (info.layoutParams as LayoutParams).also { it.bottomMargin = inset + dp(18); it.marginStart = dp(14); it.marginEnd = dp(14) }
                 (bar.layoutParams as LayoutParams).also { it.bottomMargin = inset }
                 (scrim.layoutParams as LayoutParams).also { it.bottomMargin = 0 }
             }
