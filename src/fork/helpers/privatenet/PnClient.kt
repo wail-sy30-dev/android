@@ -23,6 +23,7 @@ object PnClient {
         val id: Long, val title: String, val username: String, val role: String?,
         val about: String = "", val kind: String = "channel", val members: Int = 0, val photo: Long = 0,
         val defaultBanned: Int = 0, val slowSeconds: Int = 0, val welcome: String = "", val verified: Boolean = false, val cflags: Int = 0,
+        val linked: Long = 0,
     )
 
     interface Events {
@@ -89,7 +90,10 @@ object PnClient {
             welcome = o.get("welcome")?.takeIf { !it.isJsonNull }?.asString ?: "",
             verified = o.get("verified")?.takeIf { !it.isJsonNull }?.let { it.asInt != 0 } ?: false,
             cflags = o.get("cflags")?.takeIf { !it.isJsonNull }?.asInt ?: 0,
-        )
+            linked = o.get("linked_id")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
+        ).also { c ->
+            if (c.linked > 0 && c.kind != "group") PnComments.setLinked(c.id, c.linked)
+        }
     }
 
     fun parseUser(o: JsonObject?): PnUser? {
@@ -111,6 +115,8 @@ object PnClient {
             val v = o.get("views")?.takeIf { !it.isJsonNull }?.asInt ?: 0
             val ch = o.get("channel_id")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
             if (v > 0 && ch > 0) PnViews.put(ch, o.get("id").asLong, v)
+            val cm = o.get("comments")?.takeIf { !it.isJsonNull }?.asInt
+            if (cm != null && ch > 0) PnComments.put(ch, o.get("id").asLong, cm)
         } catch (_: Throwable) {
         }
         return parseMessageRaw(o)

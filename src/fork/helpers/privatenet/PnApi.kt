@@ -202,9 +202,15 @@ object PnApi {
             full.exported_invite = PnApi3.inviteFor(code)
             full.flags = full.flags or 8388608
         }
+        val lk = PnComments.linkedOf(sid)
+        if (lk > 0 && PnStore.getChannel(sid)?.kind != "group") {
+            full.linked_chat_id = PnBridge.channelChatId(lk)
+            full.flags = full.flags or 16384
+        }
         val r = TLRPC.TL_messages_chatFull()
         r.full_chat = full
         r.chats.add(chat)
+        if (lk > 0 && PnStore.getChannel(sid)?.kind != "group") r.chats.add(PnBridge.makeChannel(lk, PnStore.channelTitle(lk).ifEmpty { PnStore.channelTitle(sid) + " \uD83D\uDCAC" }, ""))
         return r
     }
 
@@ -212,6 +218,7 @@ object PnApi {
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         val slot = PnVirtualAccount.virtualSlot()
         if (PnReactions.handle(req, onComplete, ts)) return true
+        if (PnComments.handle(req, onComplete, ts)) return true
         if (PnContacts.handle(req, onComplete, ts)) return true
         if (PnApi4.handle(req, onComplete, ts)) return true
         if (PnStars.handle(req, onComplete, ts)) return true

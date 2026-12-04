@@ -326,6 +326,12 @@ object PnBridge {
             msg.flags = msg.flags or 32768
         }
         if (m.pinned) msg.pinned = true
+        if (peerType == "channel" && m.svc.isEmpty() && PnStore.getChannel(peerId)?.kind != "group") {
+            PnComments.replies(peerId, m.id)?.let {
+                msg.replies = it
+                msg.flags = msg.flags or 8388608
+            }
+        }
         applyStoredEntities(msg, m.ents)
         addEntities(msg)
         reactionsOf(m.reactions, peerType == "channel" && PnStore.getChannel(peerId)?.kind == "group")?.let { msg.reactions = it; msg.flags = msg.flags or 1048576 }

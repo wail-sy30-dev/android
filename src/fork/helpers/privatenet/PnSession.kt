@@ -327,6 +327,12 @@ class PnSession(var slot: Int) {
                     }
                 } catch (_: Throwable) {}
             }
+            "comment.count" -> {
+                val cid = obj.getAsJsonObject("channel").get("id").asLong
+                val pid = obj.get("post_id").asLong
+                PnComments.put(cid, pid, obj.get("count").asInt)
+                PnLive.replace("channel", cid, pid)
+            }
             "channel.msg.edited" -> {
                 val m = PnClient.parseMessage(obj.getAsJsonObject("message"))
                 PnStore.saveMessage(m)
