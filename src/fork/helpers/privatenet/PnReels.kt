@@ -160,6 +160,7 @@ object PnReels {
     @JvmStatic
     fun onNotify(slot: Int, o: JsonObject) {
         try {
+            PnNotifCache.onPush(o)
             remember(o)
             val msg = describe(activityLog().first())
             val f = active

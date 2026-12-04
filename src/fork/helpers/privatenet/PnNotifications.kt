@@ -17,6 +17,30 @@ import org.telegram.messenger.AndroidUtilities
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 
+/**
+ * In-memory copy of the notifications list. Fetched once, then kept current by the server's "reel.notify" push, so opening
+ * the tab never re-requests the list. It is only re-fetched after a reconnect (stale) or on first use.
+ */
+object PnNotifCache {
+    @Volatile var list: com.google.gson.JsonArray? = null
+    @Volatile var stale = true
+    @Volatile var listener: Runnable? = null
+
+    @JvmStatic
+    fun onPush(o: JsonObject) {
+        val l = list ?: return
+        val n = JsonObject()
+        n.add("kind", o.get("kind")); n.add("reel_id", o.get("reel_id")); n.add("from", o.get("from"))
+        if (o.has("text")) n.add("text", o.get("text"))
+        n.addProperty("ts", System.currentTimeMillis())
+        val out = com.google.gson.JsonArray()
+        out.add(n)
+        l.forEach { if (out.size() < 100) out.add(it) }
+        list = out
+        listener?.let { AndroidUtilities.runOnUIThread(it) }
+    }
+}
+
 /** Likes, comments and new followers on my reels, as a Telegram-style list. Data: server reel.notifications. */
 class PnNotifications(private val inTab: Boolean) : BaseFragment() {
     private lateinit var sess: PnSession
@@ -61,21 +85,35 @@ class PnNotifications(private val inTab: Boolean) : BaseFragment() {
         return root
     }
 
-    override fun onResume() { super.onResume(); load() }
+    override fun onResume() {
+        super.onResume()
+        PnNotifCache.listener = Runnable { render(PnNotifCache.list) }
+        load()
+    }
+
+    override fun onPause() { super.onPause(); PnNotifCache.listener = null }
+
+    private fun render(arr: com.google.gson.JsonArray?) {
+        val lin = box ?: return
+        lin.removeAllViews()
+        val ctx = lin.context
+        if (arr == null || arr.size() == 0) { empty?.visibility = View.VISIBLE; return }
+        empty?.visibility = View.GONE
+        arr.forEach { lin.addView(row(ctx, it.asJsonObject)) }
+    }
 
     private fun load() {
         if (!::sess.isInitialized) return
+        val cached = PnNotifCache.list
+        if (cached != null && !PnNotifCache.stale) { render(cached); return }
         PnCtx.with(sess) {
             PnClient.requestWhenReady("reel.notifications", mapOf("limit" to 100)) { res ->
                 AndroidUtilities.runOnUIThread {
                     if (!PnClient.ok(res)) return@runOnUIThread
                     val arr = res.getAsJsonArray("notifications")
-                    val lin = box ?: return@runOnUIThread
-                    lin.removeAllViews()
-                    val ctx = lin.context
-                    if (arr == null || arr.size() == 0) { empty?.visibility = View.VISIBLE; return@runOnUIThread }
-                    empty?.visibility = View.GONE
-                    arr.forEach { lin.addView(row(ctx, it.asJsonObject)) }
+                    PnNotifCache.list = arr ?: com.google.gson.JsonArray()
+                    PnNotifCache.stale = false
+                    render(PnNotifCache.list)
                 }
             }
         }

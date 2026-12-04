@@ -12,6 +12,11 @@ object PnProfile {
 
     private val cache = HashMap<Long, Counts>()
     private val loading = HashSet<Long>()
+    private val cacheAt = HashMap<Long, Long>()
+
+    /** Forget fetched counts (a follow push arrived or the connection was re-established). */
+    @JvmStatic
+    fun invalidate() { cacheAt.clear() }
 
     /** Server user id for a profile user id, or 0 when the profile is not a server account. */
     @JvmStatic
@@ -40,7 +45,11 @@ object PnProfile {
     @JvmStatic
     fun refresh(userId: Long, onDone: Runnable) {
         val sid = serverId(userId)
-        if (sid <= 0 || !loading.add(sid)) return
+        if (sid <= 0) return
+        // counts are kept current by pushes (follow) and invalidated on reconnect: no re-request within a minute
+        val at = cacheAt[sid]
+        if (at != null && cache[sid] != null && System.currentTimeMillis() - at < 60000) return
+        if (!loading.add(sid)) return
         try {
             PnVirtualAccount.ensureCtx()
             val sess = PnCtx.cur
@@ -52,6 +61,7 @@ object PnProfile {
                         val c = Counts(res.get("followers")?.asInt ?: 0, res.get("following")?.asInt ?: 0, res.get("reel_count")?.asInt ?: 0)
                         val old = cache[sid]
                         cache[sid] = c
+                        cacheAt[sid] = System.currentTimeMillis()
                         if (old == null || old.followers != c.followers || old.following != c.following || old.reels != c.reels) onDone.run()
                     }
                 }
