@@ -131,7 +131,6 @@ object PnLive {
         }
     }
 
-    fun reactions(peerType: String, peerId: Long, id: Long) = replace(peerType, peerId, id)
 
     /** Every pin of the chat was removed: refresh the local flags and the open banner. */
     fun unpinnedAll(peerType: String, peerId: Long) {
