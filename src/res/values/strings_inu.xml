@@ -2540,5 +2540,6 @@
     <string name="InuPnWrongPin">Wrong password, trying a fresh code</string>
     <string name="PnReelsTab">Reels</string>
     <string name="PnNotifsTab">Notifications</string>
+    <string name="PnExploreTab">Explore</string>
     <string name="PnNotifsEmpty">No notifications yet</string>
 </resources>

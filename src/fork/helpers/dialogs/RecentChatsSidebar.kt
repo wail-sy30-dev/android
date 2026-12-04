@@ -75,6 +75,7 @@ object RecentChatsSidebar {
 
     @JvmStatic
     fun attach(fragment: BaseFragment, excludeDialogId: Long) {
+        try { desu.inugram.helpers.privatenet.PnTopBar.install(fragment) } catch (_: Throwable) {}
         if (!RecentChatsHelper.isEnabled()) return
         val style = InuConfig.RECENT_CHATS_STYLE.value
         if (style != InuConfig.RecentChatsStyleItem.SIDEBAR && style != InuConfig.RecentChatsStyleItem.STRIP) return

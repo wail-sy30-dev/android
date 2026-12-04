@@ -52,7 +52,7 @@ object PnImg {
             PnVirtualAccount.ensureCtx()
             val sess = PnCtx.cur
             PnCtx.with(sess) {
-                PnClient.requestWhenReady("avatar.get", mapOf("user" to uid)) { res ->
+                PnClient.requestWhenReady("avatar.get", if (uid < 0) mapOf("channel" to -uid) else mapOf("user" to uid)) { res ->
                     var bm: Bitmap? = null
                     try {
                         val b64 = if (PnClient.ok(res)) res.str("data") else ""
@@ -103,6 +103,14 @@ class PnAvatarView(c: Context) : View(c) {
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
 
+    /** Channel or group avatar (cached under the negative id). */
+    fun setChannel(chId: Long, name: String, photo: Long) {
+        val o = JsonObject()
+        o.addProperty("id", -chId)
+        o.addProperty("photo", photo)
+        set(o, name)
+    }
+
     init { tp.color = Color.WHITE; tp.textAlign = Paint.Align.CENTER; tp.typeface = AndroidUtilities.bold() }
 
     fun set(user: JsonObject?, name: String) {
@@ -114,7 +122,7 @@ class PnAvatarView(c: Context) : View(c) {
         color = colors[Math.abs((if (id != 0L) id.toString() else name).hashCode()) % colors.size]
         invalidate()
         val hasPhoto = user == null || !user.has("photo") || user.get("photo").let { !it.isJsonNull && it.asLong != 0L }
-        if (id > 0 && hasPhoto) PnImg.avatar(id) { b -> if (uid == id && b != null) { bm = b; invalidate() } }
+        if (id != 0L && hasPhoto) PnImg.avatar(id) { b -> if (uid == id && b != null) { bm = b; invalidate() } }
     }
 
     override fun onDraw(cv: Canvas) {

@@ -294,6 +294,7 @@ class PnSession(var slot: Int) {
                 // someone posted a story: let the stock stories bar reload now instead of on a timer
                 try { org.telegram.messenger.MessagesController.getInstance(slot).getStoriesController().loadStories() } catch (_: Throwable) {}
             }
+            "explore.add", "explore.remove" -> PnExplore.onPush(obj)
             "gift.received" -> PnStars.onGiftReceived(slot, me?.id ?: 0L)
             "channel.msg.new" -> {
                 val ch = obj.getAsJsonObject("channel")
@@ -421,6 +422,7 @@ class PnSession(var slot: Int) {
     fun syncFromServer() {
         setSyncing(true)
         PnNotifCache.stale = true
+        PnExplore.markStale()
         PnProfile.invalidate()
         try { PnContacts.refresh() } catch (_: Throwable) {}
         var left = 3
