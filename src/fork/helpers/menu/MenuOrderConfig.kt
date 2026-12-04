@@ -268,13 +268,14 @@ class MainTabsMenuConfig(key: String) : MenuOrderConfig<MainTabsMenuConfig.Item>
         SAVED("saved", 7, R.string.SavedMessages, R.drawable.msg_saved),
         ARCHIVE("archive", 8, R.string.ArchivedChats, R.drawable.msg_archive),
         PLUGINS("plugins", 9, R.string.InuPlugins, R.drawable.entiny_plugins),
-        REELS("reels", 10, R.string.PnReelsTab, R.drawable.pn_ic_reels);
+        REELS("reels", 10, R.string.PnReelsTab, R.drawable.pn_ic_reels),
+        NOTIFICATIONS("pn_notifications", 11, R.string.PnNotifsTab, R.drawable.pn_ic_bell);
 
         override val isFeatureOn: Boolean
             get() = when (this) {
                 FEED -> FeedHelper.isEnabled()
                 PLUGINS -> !BuildConfig.INU_PLUGINLESS
-                REELS -> desu.inugram.helpers.privatenet.PnVirtualAccount.hasSession()
+                REELS, NOTIFICATIONS -> desu.inugram.helpers.privatenet.PnVirtualAccount.hasSession()
                 else -> true
             }
 
@@ -293,6 +294,17 @@ class MainTabsMenuConfig(key: String) : MenuOrderConfig<MainTabsMenuConfig.Item>
     override fun itemByKey(key: String): Item? = Item.forKey(key)
 
     override fun read(prefs: SharedPreferences): List<MenuOrderEntry<Item>> {
+        if (!prefs.getBoolean("pn_bar_v22", false)) {
+            // One-time bar layout: Chats, Reels, Notifications, Settings, Profile. Contacts and the rest stay off.
+            val on = listOf(Item.CHATS, Item.REELS, Item.NOTIFICATIONS, Item.SETTINGS, Item.PROFILE)
+            val list = on.map { MenuOrderEntry(it, true) } + Item.entries.filter { it !in on }.map { MenuOrderEntry(it, false) }
+            try {
+                val arr = JSONArray()
+                for (e in list) arr.put(JSONObject().apply { put("k", e.item.key); put("e", e.enabled) })
+                prefs.edit().putString(this.key, arr.toString()).putBoolean("pn_bar_v22", true).apply()
+            } catch (_: Throwable) {}
+            return list
+        }
         val entries = super.read(prefs)
         val saved = prefs.getString(this.key, "") ?: ""
         if (saved.isEmpty() || saved.contains("\"chats\"")) return entries

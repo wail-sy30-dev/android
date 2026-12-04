@@ -61,7 +61,7 @@ index 0000000..0000000 100644
      @Override
      public float measureTextWidth() {
          if (textView.getVisibility() != VISIBLE) {
-@@ -656,6 +665,11 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
+@@ -656,6 +665,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
          INU_CAMERA(TabAnimationType.STATIC, R.drawable.outline_attach_camera_24),
          INU_FEED(TabAnimationType.STATIC, R.drawable.msg_channel),
          INU_SEARCH(TabAnimationType.STATIC, R.drawable.msg_search),
@@ -70,6 +70,7 @@ index 0000000..0000000 100644
 +        INU_ARCHIVE(TabAnimationType.STATIC, R.drawable.msg_archive),
 +        INU_PLUGINS(TabAnimationType.STATIC, R.drawable.entiny_plugins),
 +        INU_REELS(TabAnimationType.STATIC, R.drawable.pn_ic_reels),
++        INU_NOTIFS(TabAnimationType.STATIC, R.drawable.pn_ic_bell),
          ARTICLE(R.raw.tab_article, R.raw.tab_article_reverse),
          GRAM(R.raw.gram, R.raw.gram_reverse),
  
@@ -94,12 +95,13 @@ index 0000000..0000000 100644
  import android.content.res.Configuration;
  import android.graphics.Canvas;
  import android.graphics.Paint;
-@@ -109,6 +110,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+@@ -109,6 +110,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
      private static final int INDEX_PROFILE = 4;
      private static final int inu_INDEX_FEED = 5;
      private static final int INDEX_SEARCH = 6;
 +    private static final int inu_INDEX_PLUGINS = desu.inugram.helpers.menu.MainTabsMenuConfig.Item.PLUGINS.getIndex();
 +    private static final int pn_INDEX_REELS = desu.inugram.helpers.menu.MainTabsMenuConfig.Item.REELS.getIndex();
++    private static final int pn_INDEX_NOTIFS = desu.inugram.helpers.menu.MainTabsMenuConfig.Item.NOTIFICATIONS.getIndex();
  
      private static int indexToPosition(int index) {
          return MainTabsHelper.indexToPosition(index);
@@ -186,7 +188,7 @@ index 0000000..0000000 100644
      }
  
      public boolean openContactsSelector(View anchor) {
-@@ -961,6 +951,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
+@@ -961,6 +951,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
              return dialogsActivity;
          } else if (index == inu_INDEX_FEED) {
              return prepareTabFragment(new desu.inugram.ui.feed.FeedActivity(desu.inugram.helpers.feed.FeedScope.Global.INSTANCE, true));
@@ -194,6 +196,8 @@ index 0000000..0000000 100644
 +            return prepareTabFragment(MainTabsHelper.createPluginsTab());
 +        } else if (index == pn_INDEX_REELS) {
 +            return prepareTabFragment(desu.inugram.helpers.privatenet.PnReels.createTab());
++        } else if (index == pn_INDEX_NOTIFS) {
++            return prepareTabFragment(desu.inugram.helpers.privatenet.PnReels.createNotificationsTab());
          } else if (index == INDEX_PROFILE) {
              Bundle args = new Bundle();
              args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());

@@ -68,6 +68,11 @@ object PnReels {
         return ReelsFragment(0, true)
     }
 
+    fun createNotificationsTab(): BaseFragment {
+        PnVirtualAccount.ensureCtx()
+        return PnNotifications(true)
+    }
+
     fun open(from: BaseFragment, startId: Int = 0) {
         PnVirtualAccount.ensureCtx()
         from.presentFragment(ReelsFragment(startId, false))
