@@ -775,6 +775,11 @@ object PnMedia {
     }
 
     /** Upload one file to the store, sliced into 20 MB parts when it is over the single-request limit; returns the media id, or null with err[0] set. Blocking. */
+    fun uploadStoryMedia(token: String, m: TLRPC.InputMedia?, err: Array<String>): String? {
+        val ex = extract(m) ?: run { err[0] = "MEDIA_INVALID"; return null }
+        return uploadOne(token, ex, err)
+    }
+
     private fun uploadOne(token: String, ex: Extract, err: Array<String>): String? {
         if (ex.refMediaId != null) return ex.refMediaId // reference to media already on the server: nothing to upload
         val spilled = PnAvatar.peekPartsFile(ex.file)
