@@ -93,6 +93,7 @@ class InuSettingsActivity : SettingsPageActivity() {
         if (desu.inugram.helpers.privatenet.PnVirtualAccount.anySignedIn()) {
             items.add(mkSubPageButton(BUTTON_PN_STK_IMPORT, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnStickerUi.importTitle()))
             items.add(mkSubPageButton(BUTTON_PN_STK_CREATE, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnStickerUi.createTitle()))
+            items.add(mkSubPageButton(BUTTON_PN_REELS, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnReels.title()))
             items.add(UItem.asShadow(null))
         }
 
@@ -147,6 +148,7 @@ class InuSettingsActivity : SettingsPageActivity() {
             BUTTON_PRIVATENET -> presentFragment(PnLoginActivity())
             BUTTON_PN_STK_IMPORT -> { desu.inugram.helpers.privatenet.PnVirtualAccount.ensureCtx(); desu.inugram.helpers.privatenet.PnStickerUi.showImport(ctx) }
             BUTTON_PN_STK_CREATE -> { desu.inugram.helpers.privatenet.PnVirtualAccount.ensureCtx(); desu.inugram.helpers.privatenet.PnStickerUi.showCreate(ctx) { i -> startActivityForResult(i, desu.inugram.helpers.privatenet.PnStickerUi.REQ_PICK) } }
+            BUTTON_PN_REELS -> desu.inugram.helpers.privatenet.PnReels.open(this)
             BUTTON_PN_MIGRATE -> desu.inugram.helpers.privatenet.PnMigrate.showDialog(ctx)
             CAT_ABOUT -> presentFragment(AdditionalSettingsActivity())
             // #if PLUGINS
@@ -182,6 +184,7 @@ class InuSettingsActivity : SettingsPageActivity() {
         private val BUTTON_PN_MIGRATE = InuUtils.generateId()
         private val BUTTON_PN_STK_IMPORT = InuUtils.generateId()
         private val BUTTON_PN_STK_CREATE = InuUtils.generateId()
+        private val BUTTON_PN_REELS = InuUtils.generateId()
 
         @JvmField
         val PAGE = SearchRegistry.Page(
