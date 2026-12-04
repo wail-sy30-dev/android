@@ -49,6 +49,15 @@ object PnStickers {
         val fn = TLRPC.TL_documentAttributeFilename()
         fn.file_name = if (mime == "application/x-tgsticker") "sticker.tgs" else if (mime == "video/webm") "sticker.webm" else "sticker.webp"
         doc.attributes.add(fn)
+        if (doc.thumbs.isEmpty()) {
+            val t = TLRPC.TL_photoSize()
+            t.type = "m"
+            t.w = w.coerceAtLeast(1)
+            t.h = h.coerceAtLeast(1)
+            t.size = 0
+            t.location = TLRPC.TL_fileLocationToBeDeprecated().also { it.volume_id = id; it.local_id = 1 }
+            doc.thumbs.add(t)
+        }
         return doc
     }
 

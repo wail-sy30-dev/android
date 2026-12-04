@@ -176,6 +176,16 @@ object PnMedia {
             set.access_hash = set.id
             st.stickerset = set
             doc.attributes.add(st)
+            // Stock only treats an animated (tgs) sticker as a sticker when its document has a thumb; without one it shows a file.
+            if (doc.thumbs.isEmpty()) {
+                val t = TLRPC.TL_photoSize()
+                t.type = "m"
+                t.w = sz.w.coerceAtLeast(1)
+                t.h = sz.h.coerceAtLeast(1)
+                t.size = 0
+                t.location = loc(id, 1)
+                doc.thumbs.add(t)
+            }
         }
         val fn = TLRPC.TL_documentAttributeFilename()
         fn.file_name = name
