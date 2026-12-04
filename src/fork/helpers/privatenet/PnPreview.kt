@@ -44,7 +44,7 @@ object PnPreview {
         w.hash = 0
         w.type = "article"
         w.flags = w.flags or 1
-        p.get("site_name")?.asString?.takeIf { it.isNotEmpty() }?.let { w.site_name = it; w.flags = w.flags or 2 }
+        p.get("site_name")?.asString?.takeIf { it.isNotEmpty() }?.let { w.site_name = if (it == "Reels") PnReels.t("Reels", "ريلز") else it; w.flags = w.flags or 2 }
         p.get("title")?.asString?.takeIf { it.isNotEmpty() }?.let { w.title = it; w.flags = w.flags or 4 }
         p.get("description")?.asString?.takeIf { it.isNotEmpty() }?.let { w.description = it; w.flags = w.flags or 8 }
         // reel cards carry the poster frame as a media id: build the stock photo so the card shows the image on top
