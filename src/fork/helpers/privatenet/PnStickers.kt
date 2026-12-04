@@ -1,0 +1,212 @@
+package desu.inugram.helpers.privatenet
+
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import java.util.concurrent.ConcurrentHashMap
+import org.telegram.tgnet.RequestDelegate
+import org.telegram.tgnet.RequestDelegateTimestamp
+import org.telegram.tgnet.TLObject
+import org.telegram.tgnet.TLRPC
+
+/** Sticker packs from our own server: installed packs, pack contents, recents, favourites, install and uninstall. */
+object PnStickers {
+    private const val DC = 2
+    private val shorts = ConcurrentHashMap<Long, String>()
+
+    fun docOf(s: JsonObject, packId: Long): TLRPC.TL_document? {
+        val mid = s.get("media_id")?.asString ?: return null
+        if (mid.length != 32) return null
+        val (id, hash) = try { PnMedia.idsOf(mid) } catch (_: Throwable) { return null }
+        val mime = s.get("mime")?.asString ?: "image/webp"
+        val doc = TLRPC.TL_document()
+        doc.id = id
+        doc.access_hash = hash
+        doc.file_reference = ByteArray(0)
+        doc.date = (System.currentTimeMillis() / 1000).toInt()
+        doc.mime_type = mime
+        doc.size = s.get("size")?.asLong ?: 0L
+        doc.dc_id = DC
+        val w = s.get("w")?.asInt ?: 512
+        val h = s.get("h")?.asInt ?: 512
+        val sz = TLRPC.TL_documentAttributeImageSize()
+        sz.w = w
+        sz.h = h
+        doc.attributes.add(sz)
+        val st = TLRPC.TL_documentAttributeSticker()
+        st.alt = s.get("emoji")?.asString ?: ""
+        val set = TLRPC.TL_inputStickerSetID()
+        set.id = packId
+        set.access_hash = packId
+        st.stickerset = set
+        doc.attributes.add(st)
+        if (mime == "video/webm") {
+            val v = TLRPC.TL_documentAttributeVideo()
+            v.w = w
+            v.h = h
+            v.duration = 3.0
+            doc.attributes.add(v)
+        }
+        val fn = TLRPC.TL_documentAttributeFilename()
+        fn.file_name = if (mime == "application/x-tgsticker") "sticker.tgs" else if (mime == "video/webm") "sticker.webm" else "sticker.webp"
+        doc.attributes.add(fn)
+        return doc
+    }
+
+    private fun setOf(p: JsonObject, thumb: Long?): TLRPC.TL_stickerSet {
+        val id = p.get("id").asLong
+        val s = TLRPC.TL_stickerSet()
+        s.id = id
+        s.access_hash = id
+        s.title = p.get("title")?.asString ?: ""
+        s.short_name = p.get("short")?.asString ?: ""
+        s.count = p.get("count")?.asInt ?: 0
+        s.hash = p.get("ver")?.asInt ?: 1
+        s.emojis = p.get("emoji")?.asBoolean ?: false
+        s.official = p.get("official")?.asBoolean ?: false
+        s.installed_date = ((p.get("ts")?.asLong ?: 0L) / 1000).toInt().coerceAtLeast(1)
+        s.flags = s.flags or 1
+        if (thumb != null) {
+            s.thumb_document_id = thumb
+            s.flags = s.flags or 256
+        }
+        shorts[id] = s.short_name
+        return s
+    }
+
+    private fun thumbIdOf(p: JsonObject): Long? {
+        val t = p.getAsJsonObject("thumb") ?: return null
+        val mid = t.get("media_id")?.asString ?: return null
+        return try { PnMedia.idsOf(mid).first } catch (_: Throwable) { null }
+    }
+
+    private fun packsFor(docs: List<Pair<TLRPC.TL_document, String>>): ArrayList<TLRPC.TL_stickerPack> {
+        val by = LinkedHashMap<String, TLRPC.TL_stickerPack>()
+        for ((d, e) in docs) {
+            if (e.isEmpty()) continue
+            by.getOrPut(e) { TLRPC.TL_stickerPack().also { it.emoticon = e } }.documents.add(d.id)
+        }
+        return ArrayList(by.values)
+    }
+
+    private fun stickerList(res: JsonObject, key: String = "stickers"): List<Pair<TLRPC.TL_document, String>> {
+        val out = ArrayList<Pair<TLRPC.TL_document, String>>()
+        res.getAsJsonArray(key)?.forEach {
+            val o = it.asJsonObject
+            docOf(o, o.get("pack")?.asLong ?: 0L)?.let { d -> out.add(d to (o.get("emoji")?.asString ?: "")) }
+        }
+        return out
+    }
+
+    private fun idOf(set: TLRPC.InputStickerSet?): Pair<String, String>? = when (set) {
+        is TLRPC.TL_inputStickerSetID -> "pack" to set.id.toString()
+        is TLRPC.TL_inputStickerSetShortName -> "short" to (set.short_name ?: "")
+        else -> null
+    }
+
+    private fun ok(onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) = PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+
+    fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
+        when (req) {
+            is TLRPC.TL_messages_getAllStickers -> {
+                PnClient.requestWhenReady("sticker.my_packs", emptyMap()) { res ->
+                    val all = TLRPC.TL_messages_allStickers()
+                    var h = 0L
+                    res.getAsJsonArray("packs")?.forEach {
+                        val p = it.asJsonObject
+                        if (p.get("emoji")?.asBoolean == true) return@forEach
+                        all.sets.add(setOf(p, thumbIdOf(p)))
+                        h = h * 31 + (p.get("ver")?.asLong ?: 1L) + p.get("id").asLong
+                    }
+                    all.hash2 = if (all.sets.isEmpty()) 0L else h
+                    PnApi.reply(onComplete, ts, all, null)
+                }
+                return true
+            }
+            is TLRPC.TL_messages_getMaskStickers -> {
+                PnApi.reply(onComplete, ts, TLRPC.TL_messages_allStickers(), null)
+                return true
+            }
+            is TLRPC.TL_messages_getStickerSet -> {
+                val k = idOf(req.stickerset) ?: return false
+                PnClient.requestWhenReady("sticker.pack", mapOf(k.first to k.second)) { res ->
+                    val p = if (PnClient.ok(res)) res.getAsJsonObject("pack") else null
+                    if (p == null) {
+                        PnApi.reply(onComplete, ts, null, PnApi.error("STICKERSET_INVALID"))
+                        return@requestWhenReady
+                    }
+                    val docs = stickerList(p)
+                    val r = TLRPC.TL_messages_stickerSet()
+                    r.set = setOf(p, thumbIdOf(p))
+                    r.packs = packsFor(docs)
+                    docs.forEach { r.documents.add(it.first) }
+                    PnApi.reply(onComplete, ts, r, null)
+                }
+                return true
+            }
+            is TLRPC.TL_messages_installStickerSet -> {
+                val k = idOf(req.stickerset) ?: return false
+                PnClient.requestWhenReady("sticker.install", mapOf(k.first to k.second)) { res ->
+                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, TLRPC.TL_messages_stickerSetInstallResultSuccess(), null)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error("STICKERSET_INVALID"))
+                }
+                return true
+            }
+            is TLRPC.TL_messages_uninstallStickerSet -> {
+                val k = idOf(req.stickerset) ?: return false
+                PnClient.requestWhenReady("sticker.install", mapOf(k.first to k.second, "off" to true)) { _ -> ok(onComplete, ts) }
+                return true
+            }
+            is TLRPC.TL_messages_reorderStickerSets -> {
+                val ids = req.order.map { it as Long }
+                PnClient.requestWhenReady("sticker.reorder", mapOf("packs" to ids)) { _ -> ok(onComplete, ts) }
+                return true
+            }
+            is TLRPC.TL_messages_getRecentStickers -> {
+                PnClient.requestWhenReady("sticker.recent", emptyMap()) { res ->
+                    val r = TLRPC.TL_messages_recentStickers()
+                    val docs = stickerList(res)
+                    r.packs = packsFor(docs)
+                    docs.forEach { r.stickers.add(it.first); r.dates.add((System.currentTimeMillis() / 1000).toInt()) }
+                    r.hash = if (docs.isEmpty()) 0L else docs.fold(7L) { a, d -> a * 31 + d.first.id }
+                    PnApi.reply(onComplete, ts, r, null)
+                }
+                return true
+            }
+            is TLRPC.TL_messages_saveRecentSticker -> {
+                ok(onComplete, ts)
+                return true
+            }
+            is TLRPC.TL_messages_getFavedStickers -> {
+                PnClient.requestWhenReady("sticker.faved", emptyMap()) { res ->
+                    val r = TLRPC.TL_messages_favedStickers()
+                    val docs = stickerList(res)
+                    r.packs = packsFor(docs)
+                    docs.forEach { r.stickers.add(it.first) }
+                    r.hash = if (docs.isEmpty()) 0L else docs.fold(11L) { a, d -> a * 31 + d.first.id }
+                    PnApi.reply(onComplete, ts, r, null)
+                }
+                return true
+            }
+            is TLRPC.TL_messages_faveSticker -> {
+                val d = (req.id as? TLRPC.TL_inputDocument) ?: return false
+                val mid = PnMedia.mediaIdOf(d.id, d.access_hash)
+                PnClient.requestWhenReady("sticker.fave_media", mapOf("media_id" to mid, "off" to req.unfave)) { _ -> ok(onComplete, ts) }
+                return true
+            }
+            is TLRPC.TL_messages_getStickers -> {
+                PnClient.requestWhenReady("sticker.by_emoji", mapOf("emoji" to (req.emoticon ?: ""))) { res ->
+                    val r = TLRPC.TL_messages_stickers()
+                    stickerList(res).forEach { r.stickers.add(it.first) }
+                    r.hash = if (r.stickers.isEmpty()) 0L else r.stickers.fold(13L) { a, d -> a * 31 + d.id }
+                    PnApi.reply(onComplete, ts, r, null)
+                }
+                return true
+            }
+            is TLRPC.TL_messages_getArchivedStickers -> {
+                PnApi.reply(onComplete, ts, TLRPC.TL_messages_archivedStickers(), null)
+                return true
+            }
+        }
+        return false
+    }
+}

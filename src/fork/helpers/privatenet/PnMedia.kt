@@ -163,6 +163,20 @@ object PnMedia {
                 }
             }
         }
+        if (kind == "sticker") {
+            val sk = o.getAsJsonObject("sticker")
+            val sz = TLRPC.TL_documentAttributeImageSize()
+            sz.w = o.get("w")?.asInt ?: 512
+            sz.h = o.get("h")?.asInt ?: 512
+            doc.attributes.add(sz)
+            val st = TLRPC.TL_documentAttributeSticker()
+            st.alt = sk?.get("emoji")?.asString ?: ""
+            val set = TLRPC.TL_inputStickerSetID()
+            set.id = sk?.get("pack")?.asLong ?: 0L
+            set.access_hash = set.id
+            st.stickerset = set
+            doc.attributes.add(st)
+        }
         val fn = TLRPC.TL_documentAttributeFilename()
         fn.file_name = name
         doc.attributes.add(fn)

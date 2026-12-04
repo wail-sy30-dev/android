@@ -219,6 +219,7 @@ object PnApi {
         val slot = PnVirtualAccount.virtualSlot()
         if (PnReactions.handle(req, onComplete, ts)) return true
         if (PnComments.handle(req, onComplete, ts)) return true
+        if (PnStickers.handle(req, onComplete, ts)) return true
         if (PnContacts.handle(req, onComplete, ts)) return true
         if (PnApi4.handle(req, onComplete, ts)) return true
         if (PnStars.handle(req, onComplete, ts)) return true
