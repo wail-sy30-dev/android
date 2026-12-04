@@ -6,7 +6,6 @@ import org.telegram.tgnet.RequestDelegateTimestamp
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.tl.TL_account
-import org.telegram.tgnet.tl.TL_messages
 
 /** Third batch: per-chat settings (pin, mute, slow mode, disappearing timer, default rights). */
 object PnApi3 {
@@ -74,14 +73,14 @@ object PnApi3 {
                 }
                 val hit = PnPreview.cached(u)
                 if (hit != null) {
-                    val r = TL_messages.webPagePreview()
+                    val r = TLRPC.TL_messages_webPagePreview()
                     r.media = PnPreview.media(u, hit)
                     PnApi.reply(onComplete, ts, r, null)
                     return true
                 }
                 PnClient.requestWhenReady("web.preview", mapOf("url" to u)) { res ->
                     val p = if (PnClient.ok(res)) res.getAsJsonObject("preview") else null
-                    val r = TL_messages.webPagePreview()
+                    val r = TLRPC.TL_messages_webPagePreview()
                     if (p != null) {
                         PnPreview.put(u, p)
                         r.media = PnPreview.media(u, p)
