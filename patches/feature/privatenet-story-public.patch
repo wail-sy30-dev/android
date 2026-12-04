@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 22:50:00 +0300
+Subject: privatenet: story audience is always public
+
+---
+ 1 file changed, 12 insertions(+), 3 deletions(-)
+
+
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/StoryPrivacyBottomSheet.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/StoryPrivacyBottomSheet.java
+@@ -342,7 +342,7 @@ public class StoryPrivacyBottomSheet extends BottomSheet implements Notification
+                         updateCheckboxes(true);
+                         return;
+                     } else if (item.type == TYPE_EVERYONE) {
+-                        if (selectedType == TYPE_EVERYONE) {
++                        if (selectedType == TYPE_EVERYONE && !desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
+                             activePage = PAGE_TYPE_EXCLUDE_EVERYONE;
+                             viewPager.scrollToPosition(1);
+                         }
+@@ -1143,6 +1143,7 @@ public class StoryPrivacyBottomSheet extends BottomSheet implements Notification
+                             }
+                         }
+                     }
++                    if (!desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
+                     items.add(item = ItemInner.asType(TYPE_CONTACTS, selectedType == TYPE_CONTACTS, excludedContacts.size()));
+                     pad.subtractHeight += dp(56);
+                     if (excludedContacts.size() == 1) {
+@@ -1181,6 +1182,10 @@ public class StoryPrivacyBottomSheet extends BottomSheet implements Notification
+                         resourcesProvider
+                     )));
+                     pad.subtractHeight += dp(80);
++                    } else {
++                        items.add(ItemInner.asShadow(null));
++                        pad.subtractHeight += dp(12);
++                    }
+                 }
+ 
+                 if (!isEdit) {
+@@ -2672,7 +2677,7 @@ public class StoryPrivacyBottomSheet extends BottomSheet implements Notification
+         if (privacy == null) {
+             return this;
+         }
+-        selectedType = privacy.type;
++        selectedType = desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) ? TYPE_EVERYONE : privacy.type;
+         if (selectedType == TYPE_CONTACTS) {
+             excludedContacts.clear();
+             excludedContacts.addAll(privacy.selectedUserIds);
+@@ -4305,7 +4310,7 @@ public class StoryPrivacyBottomSheet extends BottomSheet implements Notification
+                         return LocaleController.formatPluralString("StoryPrivacyEveryoneExclude", usersCount);
+                     }
+                 }
+-                return getString(R.string.StoryPrivacyEveryone);
++                return desu.inugram.helpers.privatenet.PnStoryLabel.everyone(getString(R.string.StoryPrivacyEveryone));
+             } else if (type == TYPE_CLOSE_FRIENDS) {
+                 return getString(R.string.StoryPrivacyCloseFriends);
+             } else if (type == TYPE_SELECTED_CONTACTS && rule1 instanceof TLRPC.TL_inputPrivacyValueAllowUsers) {

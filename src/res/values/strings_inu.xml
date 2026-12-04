@@ -2541,5 +2541,6 @@
     <string name="PnReelsTab">Reels</string>
     <string name="PnNotifsTab">Notifications</string>
     <string name="PnExploreTab">Explore</string>
+    <string name="PnPublic">Public</string>
     <string name="PnNotifsEmpty">No notifications yet</string>
 </resources>

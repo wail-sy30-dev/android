@@ -2505,5 +2505,6 @@
     <string name="PnReelsTab">ريلز</string>
     <string name="PnNotifsTab">الإشعارات</string>
     <string name="PnExploreTab">استكشاف</string>
+    <string name="PnPublic">عام</string>
     <string name="PnNotifsEmpty">لا توجد إشعارات بعد</string>
 </resources>
