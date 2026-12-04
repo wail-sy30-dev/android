@@ -65,7 +65,7 @@ object PnReactions {
     /** Emoji the user removed from the reaction set (base code points; skin tones and gender variants match too). */
     private val BLOCKED_CP = setOf(
         0x1F34C, 0x1F37E, 0x1F48B, 0x1F4A9, 0x1F921, 0x1F47B, 0x1F54A, 0x1F595, 0x1F384, 0x2603, 0x26C4,
-        0x1F485, 0x1F5FF, 0x1F47E, 0x1F937,
+        0x1F485, 0x1F5FF, 0x1F47E, 0x1F937, 0x1F383, 0x1F984, 0x1F608,
     )
 
     private fun blocked(s: String?): Boolean {
