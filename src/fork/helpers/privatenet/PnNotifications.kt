@@ -144,7 +144,7 @@ class PnNotifications(private val inTab: Boolean) : BaseFragment() {
         val cached = PnNotifCache.list
         if (cached != null && !PnNotifCache.stale) { render(cached); return }
         PnCtx.with(sess) {
-            PnClient.requestWhenReady("reel.notifications", mapOf("limit" to 40)) { res ->
+            PnClient.requestWhenReady("reel.notifications", mapOf("limit" to 20)) { res ->
                 AndroidUtilities.runOnUIThread {
                     if (!PnClient.ok(res)) return@runOnUIThread
                     val arr = res.getAsJsonArray("notifications")
@@ -163,7 +163,7 @@ class PnNotifications(private val inTab: Boolean) : BaseFragment() {
         val oldest = cur[cur.size() - 1].asJsonObject.get("ts")?.asLong ?: return
         PnNotifCache.loadingMore = true
         PnCtx.with(sess) {
-            PnClient.requestWhenReady("reel.notifications", mapOf("limit" to 40, "before" to oldest)) { res ->
+            PnClient.requestWhenReady("reel.notifications", mapOf("limit" to 20, "before" to oldest)) { res ->
                 AndroidUtilities.runOnUIThread {
                     PnNotifCache.loadingMore = false
                     if (!PnClient.ok(res)) return@runOnUIThread
