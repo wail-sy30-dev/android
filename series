@@ -736,6 +736,7 @@ feature/privatenet-virtual-account.patch
 feature/privatenet-hide-rows.patch
 feature/privatenet-greeting.patch
 feature/privatenet-settings-rows.patch
+feature/privatenet-profile-rows.patch
 feature/privatenet-no-forward.patch
 feature/privatenet-readonly-overlay.patch
 feature/privatenet-login-country.patch

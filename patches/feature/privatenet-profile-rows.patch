@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 16:10:00 +0300
+Subject: privatenet: followers, following and Reels rows on server profiles
+
+---
+ 1 file changed
+
+
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+@@ -626,6 +626,9 @@
+     private int setAvatarRow;
+     private int setAvatarSectionRow;
+     private int channelRow;
++    private int pnFollowersRow;
++    private int pnFollowingRow;
++    private int pnReelsRow;
+     private int channelDividerRow;
+     private int numberSectionRow;
+     private int numberRow;
+@@ -4528,6 +4531,12 @@
+                 presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
+             } else if (position == filtersRow) {
+                 presentFragment(new FiltersSetupActivity());
++            } else if (position == pnReelsRow) {
++                desu.inugram.helpers.privatenet.PnProfile.openReels(this, userId);
++            } else if (position == pnFollowersRow) {
++                desu.inugram.helpers.privatenet.PnProfile.openList(this, userId, true);
++            } else if (position == pnFollowingRow) {
++                desu.inugram.helpers.privatenet.PnProfile.openList(this, userId, false);
+             } else if (position == stickersRow) {
+                 presentFragment(new StickersActivity(MediaDataController.TYPE_IMAGE, null));
+             } else if (position == liteModeRow) {
+@@ -10847,6 +10856,9 @@
+         setUsernameRow = -1;
+         bioRow = -1;
+         channelRow = -1;
++        pnFollowersRow = -1;
++        pnFollowingRow = -1;
++        pnReelsRow = -1;
+         channelDividerRow = -1;
+         phoneSuggestionSectionRow = -1;
+         phoneSuggestionRow = -1;
+@@ -11096,6 +11108,12 @@
+                         channelDividerRow = rowCount++;
+                     }
+                 }
++                if (desu.inugram.helpers.privatenet.PnProfile.isOn(currentAccount, userId)) {
++                    pnReelsRow = rowCount++;
++                    pnFollowersRow = rowCount++;
++                    pnFollowingRow = rowCount++;
++                    desu.inugram.helpers.privatenet.PnProfile.refresh(userId, () -> { if (listAdapter != null) listAdapter.notifyDataSetChanged(); });
++                }
+                 infoStartRow = rowCount;
+                 if (!isBot && (hasPhone || !hasInfo)) {
+                     phoneRow = rowCount++;
+@@ -14049,6 +14067,12 @@
+                         textCell.setTextAndIcon(LocaleController.getString(R.string.ChatSettings), R.drawable.msg2_discussion, true);
+                     } else if (position == filtersRow) {
+                         textCell.setTextAndIcon(LocaleController.getString(R.string.Filters), R.drawable.msg2_folder, true);
++                    } else if (position == pnReelsRow) {
++                        textCell.setTextAndValueAndIcon(desu.inugram.helpers.privatenet.PnProfile.reelsText(userId), desu.inugram.helpers.privatenet.PnProfile.reelsValue(userId), R.drawable.pn_ic_reels, true);
++                    } else if (position == pnFollowersRow) {
++                        textCell.setTextAndValueAndIcon(desu.inugram.helpers.privatenet.PnProfile.followersText(userId), desu.inugram.helpers.privatenet.PnProfile.followersValue(userId), R.drawable.msg_contacts, true);
++                    } else if (position == pnFollowingRow) {
++                        textCell.setTextAndValueAndIcon(desu.inugram.helpers.privatenet.PnProfile.followingText(userId), desu.inugram.helpers.privatenet.PnProfile.followingValue(userId), R.drawable.msg_contacts, false);
+                     } else if (position == stickersRow) {
+                         textCell.setTextAndIcon(LocaleController.getString(R.string.StickersName), R.drawable.msg2_sticker, true);
+                     } else if (position == liteModeRow) {
+@@ -14522,7 +14546,8 @@
+                         position == clearLogsRow || position == switchBackendRow || position == setAvatarRow ||
+                         position == addToGroupButtonRow || position == premiumRow || position == premiumGiftingRow ||
+                         position == businessRow || position == liteModeRow || position == birthdayRow || position == channelRow ||
+-                        position == starsRow || position == tonRow || position == linkedCommunityRow;
++                        position == starsRow || position == tonRow || position == linkedCommunityRow ||
++                        position == pnFollowersRow || position == pnFollowingRow || position == pnReelsRow;
+             }
+             if (holder.itemView instanceof UserCell) {
+                 UserCell userCell = (UserCell) holder.itemView;
+@@ -14568,7 +14593,8 @@
+                     position == clearLogsRow || position == switchBackendRow || position == setAvatarRow || position == addToGroupButtonRow || position == inviteToBotRow ||
+                     position == addToContactsRow || position == liteModeRow || position == premiumGiftingRow || position == businessRow ||
+                     position == botStarsBalanceRow || position == botTonBalanceRow || position == channelBalanceRow || position == botPermissionLocation ||
+-                    position == botPermissionBiometry || position == botPermissionEmojiStatus || position == tonRow
++                    position == botPermissionBiometry || position == botPermissionEmojiStatus || position == tonRow ||
++                    position == pnFollowersRow || position == pnFollowingRow || position == pnReelsRow
+             ) {
+                 return VIEW_TYPE_TEXT;
+             } else if (position == notificationsDividerRow) {

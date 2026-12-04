@@ -73,6 +73,12 @@ object PnReels {
         return PnNotifications(true)
     }
 
+    /** All reels of one account (server user id), as a pager. */
+    fun openUser(from: BaseFragment, serverUserId: Long) {
+        PnVirtualAccount.ensureCtx()
+        from.presentFragment(ReelsFragment(0, false, serverUserId))
+    }
+
     fun open(from: BaseFragment, startId: Int = 0) {
         PnVirtualAccount.ensureCtx()
         from.presentFragment(ReelsFragment(startId, false))
@@ -188,12 +194,12 @@ object PnReels {
         val caption: String get() = o.get("caption")?.takeIf { !it.isJsonNull }?.asString ?: ""
     }
 
-    class ReelsFragment(private val startId: Int = 0, private val inTab: Boolean = false) : BaseFragment() {
+    class ReelsFragment(private val startId: Int = 0, private val inTab: Boolean = false, private val userId: Long = 0L) : BaseFragment() {
         private lateinit var sess: PnSession
         private val ui = Handler(Looper.getMainLooper())
         private val reels = ArrayList<Reel>()
         private val seen = HashSet<Int>()
-        private var scope = "all"
+        private var scope = if (userId > 0) "user" else "all"
         private var loading = false
         private var exhausted = false
         private var current = -1
@@ -449,7 +455,7 @@ object PnReels {
                             val r = Reel(it.asJsonObject)
                             if (seen.add(r.id)) { reels.add(r); added++ }
                         }
-                        if (added == 0 || sc == "mine" || sc == "saved") exhausted = true
+                        if (added == 0 || sc == "mine" || sc == "saved" || sc == "user") exhausted = true
                         if (reels.isEmpty()) showEmpty(emptyText(sc)) else empty?.visibility = View.GONE
                         val from = reels.size - added
                         adapter?.notifyItemRangeInserted(from, added)
@@ -459,6 +465,7 @@ object PnReels {
             }
             when (sc) {
                 "mine" -> call("reel.user", emptyMap(), cb)
+                "user" -> call("reel.user", mapOf("user_id" to userId), cb)
                 "saved" -> call("reel.saved", emptyMap(), cb)
                 else -> call("reel.feed", mapOf("exclude" to seen.toList().takeLast(250), "scope" to sc, "limit" to 10), cb)
             }
