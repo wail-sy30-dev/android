@@ -90,6 +90,12 @@ class InuSettingsActivity : SettingsPageActivity() {
             items.add(UItem.asShadow(null))
         }
 
+        if (desu.inugram.helpers.privatenet.PnClient.isSignedIn) {
+            items.add(mkSubPageButton(BUTTON_PN_STK_IMPORT, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnStickerUi.importTitle()))
+            items.add(mkSubPageButton(BUTTON_PN_STK_CREATE, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnStickerUi.createTitle()))
+            items.add(UItem.asShadow(null))
+        }
+
         // "What's New" row removed (not shown in AboOthmanGram)
 
         items.add(mkSubPageButton(CAT_APPEARANCE, R.drawable.entiny_appearance, LocaleController.getString(R.string.InuCategoryAppearance)))
@@ -139,12 +145,19 @@ class InuSettingsActivity : SettingsPageActivity() {
             BUTTON_WHATS_NEW -> presentFragment(WhatsNewActivity())
             BUTTON_ACCT_BACKUP -> presentFragment(AccountBackupActivity())
             BUTTON_PRIVATENET -> presentFragment(PnLoginActivity())
+            BUTTON_PN_STK_IMPORT -> desu.inugram.helpers.privatenet.PnStickerUi.showImport(ctx)
+            BUTTON_PN_STK_CREATE -> desu.inugram.helpers.privatenet.PnStickerUi.showCreate(ctx) { i -> startActivityForResult(i, desu.inugram.helpers.privatenet.PnStickerUi.REQ_PICK) }
             BUTTON_PN_MIGRATE -> desu.inugram.helpers.privatenet.PnMigrate.showDialog(ctx)
             CAT_ABOUT -> presentFragment(AdditionalSettingsActivity())
             // #if PLUGINS
             BUTTON_PLUGINS -> presentFragment(PluginsActivity())
             // #endif
         }
+    }
+
+    override fun onActivityResultFragment(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        val c = parentActivity ?: context ?: return
+        desu.inugram.helpers.privatenet.PnStickerUi.onPicked(c, requestCode, resultCode, data)
     }
 
     companion object {
@@ -167,6 +180,8 @@ class InuSettingsActivity : SettingsPageActivity() {
         private val BUTTON_ACCT_BACKUP = InuUtils.generateId()
         private val BUTTON_PRIVATENET = InuUtils.generateId()
         private val BUTTON_PN_MIGRATE = InuUtils.generateId()
+        private val BUTTON_PN_STK_IMPORT = InuUtils.generateId()
+        private val BUTTON_PN_STK_CREATE = InuUtils.generateId()
 
         @JvmField
         val PAGE = SearchRegistry.Page(

@@ -233,6 +233,14 @@ object PnMedia {
         }
     }
 
+    /** Upload a finished sticker image (png/webp); returns the media id or null. Blocking, call off the UI thread. */
+    fun uploadSticker(data: ByteArray, mime: String, w: Int, h: Int): String? {
+        val tok = PnClient.token() ?: return null
+        val ext = if (mime == "image/png") "png" else "webp"
+        val m = put(tok, data, Extract(null, false, mime, "sticker.$ext"), w, h) ?: return null
+        return m.get("id")?.asString
+    }
+
     /** Upload one slice (max 20 MB); returns the store file id and size, or null. Blocking. */
     private fun putSlice(token: String, data: ByteArray, off: Int, len: Int, name: String, mime: String): Pair<String, Int>? {
         return try {
