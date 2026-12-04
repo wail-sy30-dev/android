@@ -3,13 +3,12 @@ From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
 Date: Fri, 4 Dec 2026 16:10:00 +0300
 Subject: privatenet: followers, following and Reels rows on server profiles
 
----
- 1 file changed
 
-
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+index 401bb61..3ec368e 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
-@@ -626,6 +626,9 @@
+@@ -631,6 +631,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
      private int setAvatarRow;
      private int setAvatarSectionRow;
      private int channelRow;
@@ -19,7 +18,7 @@ Subject: privatenet: followers, following and Reels rows on server profiles
      private int channelDividerRow;
      private int numberSectionRow;
      private int numberRow;
-@@ -4528,6 +4531,12 @@
+@@ -4606,6 +4609,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                  presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
              } else if (position == filtersRow) {
                  presentFragment(new FiltersSetupActivity());
@@ -32,7 +31,7 @@ Subject: privatenet: followers, following and Reels rows on server profiles
              } else if (position == stickersRow) {
                  presentFragment(new StickersActivity(MediaDataController.TYPE_IMAGE, null));
              } else if (position == liteModeRow) {
-@@ -11096,6 +11105,15 @@
+@@ -11376,6 +11385,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                          channelDividerRow = rowCount++;
                      }
                  }
@@ -46,9 +45,9 @@ Subject: privatenet: followers, following and Reels rows on server profiles
 +                    desu.inugram.helpers.privatenet.PnProfile.refresh(userId, () -> { if (listAdapter != null) listAdapter.notifyDataSetChanged(); });
 +                }
                  infoStartRow = rowCount;
-                 if (!isBot && (hasPhone || !hasInfo)) {
-                     phoneRow = rowCount++;
-@@ -14049,6 +14067,12 @@
+                 // inu: on our own profile the phone/bio/username rows are reorderable/hideable
+                 // (InuConfig.PROFILE_INFO_ROWS); other profiles keep the stock order below.
+@@ -14440,6 +14458,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                          textCell.setTextAndIcon(LocaleController.getString(R.string.ChatSettings), R.drawable.msg2_discussion, true);
                      } else if (position == filtersRow) {
                          textCell.setTextAndIcon(LocaleController.getString(R.string.Filters), R.drawable.msg2_folder, true);
@@ -61,7 +60,7 @@ Subject: privatenet: followers, following and Reels rows on server profiles
                      } else if (position == stickersRow) {
                          textCell.setTextAndIcon(LocaleController.getString(R.string.StickersName), R.drawable.msg2_sticker, true);
                      } else if (position == liteModeRow) {
-@@ -14522,7 +14546,8 @@
+@@ -14920,7 +14944,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                          position == clearLogsRow || position == switchBackendRow || position == setAvatarRow ||
                          position == addToGroupButtonRow || position == premiumRow || position == premiumGiftingRow ||
                          position == businessRow || position == liteModeRow || position == birthdayRow || position == channelRow ||
@@ -71,7 +70,7 @@ Subject: privatenet: followers, following and Reels rows on server profiles
              }
              if (holder.itemView instanceof UserCell) {
                  UserCell userCell = (UserCell) holder.itemView;
-@@ -14568,7 +14593,8 @@
+@@ -14966,7 +14991,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                      position == clearLogsRow || position == switchBackendRow || position == setAvatarRow || position == addToGroupButtonRow || position == inviteToBotRow ||
                      position == addToContactsRow || position == liteModeRow || position == premiumGiftingRow || position == businessRow ||
                      position == botStarsBalanceRow || position == botTonBalanceRow || position == channelBalanceRow || position == botPermissionLocation ||
