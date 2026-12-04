@@ -667,10 +667,17 @@ object PnReels {
         private fun link(r: Reel) = PnClient.serverUrl.replace("wss://", "https://").replace("ws://", "http://").trimEnd('/') + "/reel/" + r.id
 
         private fun share(r: Reel) {
-            val i = Intent(Intent.ACTION_SEND)
-            i.type = "text/plain"
-            i.putExtra(Intent.EXTRA_TEXT, link(r))
-            (parentActivity ?: return).startActivity(Intent.createChooser(i, t("Share", "مشاركة")))
+            val act = parentActivity ?: return
+            val l = link(r)
+            try {
+                // stock share sheet: his chats and contacts, optional message, send; the chat shows our reel link, which opens in the player
+                showDialog(org.telegram.ui.Components.ShareAlert.createShareAlert(act, null, l, false, l, false))
+            } catch (_: Throwable) {
+                val i = Intent(Intent.ACTION_SEND)
+                i.type = "text/plain"
+                i.putExtra(Intent.EXTRA_TEXT, l)
+                act.startActivity(Intent.createChooser(i, t("Share", "مشاركة")))
+            }
         }
 
         private fun circleInitial(c: Context, name: String, size: Int): TextView {
@@ -1081,9 +1088,9 @@ object PnReels {
                 addView(bgBlur, LayoutParams(-1, -1))
                 addView(posterSharp, LayoutParams(-1, -1))
                 addView(tex, LayoutParams(-1, -1))
-                val sg = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xAA000000.toInt()))
+                val sg = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xCC000000.toInt()))
                 scrim.background = sg
-                addView(scrim, LayoutParams(-1, dp(300), Gravity.BOTTOM))
+                addView(scrim, LayoutParams(-1, dp(340), Gravity.BOTTOM))
                 status.setTextColor(Color.WHITE); status.gravity = Gravity.CENTER; status.visibility = View.GONE
                 addView(status, LayoutParams(-1, -2, Gravity.CENTER))
                 spinner.visibility = View.GONE
@@ -1101,10 +1108,10 @@ object PnReels {
                 row.gravity = Gravity.CENTER_VERTICAL
                 avatar = circleInitial(c, "?", 44)
                 row.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)))
-                name.setTextColor(Color.WHITE); name.setTypeface(null, Typeface.BOLD); name.textSize = 15f; name.maxLines = 1; name.ellipsize = android.text.TextUtils.TruncateAt.END; name.maxWidth = dp(180)
+                name.setTextColor(Color.WHITE); name.setTypeface(null, Typeface.BOLD); name.textSize = 16f; name.maxLines = 1; name.ellipsize = android.text.TextUtils.TruncateAt.END; name.maxWidth = dp(180)
                 name.setShadowLayer(dp(2).toFloat(), 0f, 0f, 0x99000000.toInt())
                 follow.setTextColor(Color.WHITE); follow.textSize = 13f; follow.setTypeface(null, Typeface.BOLD)
-                follow.setPadding(dp(12), dp(5), dp(12), dp(5))
+                follow.setPadding(dp(16), dp(6), dp(16), dp(6))
                 row.addView(name, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(10) })
                 row.addView(follow, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(10) })
                 cap.setTextColor(Color.WHITE); cap.textSize = 14f; cap.maxLines = 2
@@ -1125,6 +1132,8 @@ object PnReels {
                 save.setOnClickListener { reel?.let { toggleSave(it, this) } }
                 more.setOnClickListener { menu(reel) }
                 follow.setOnClickListener { reel?.let { toggleFollow(it) } }
+                val toProfile = View.OnClickListener { reel?.let { r -> if (r.authorId > 0 && !r.bool("mine")) presentFragment(PnReelGridFragment(r.authorId, r.author)) } }
+                avatar.setOnClickListener(toProfile); name.setOnClickListener(toProfile)
                 cap.setOnClickListener { capOpen = !capOpen; cap.maxLines = if (capOpen) 12 else 2 }
                 setOnTouchListener { _, e -> gd.onTouchEvent(e); false }
                 tex.setOnTouchListener { _, e -> gd.onTouchEvent(e); true }
@@ -1289,9 +1298,10 @@ object PnReels {
                 val fo = r.bool("following")
                 follow.text = if (fo) t("Following", "تتابعه") else t("Follow", "متابعة")
                 val g = GradientDrawable()
-                g.cornerRadius = dp(8).toFloat()
+                g.cornerRadius = dp(18).toFloat()
                 g.setStroke(dp(1), 0xCCFFFFFF.toInt())
-                g.setColor(if (fo) 0x00000000 else 0x33FFFFFF)
+                g.setColor(if (fo) 0x33000000 else Color.WHITE)
+                follow.setTextColor(if (fo) Color.WHITE else Color.BLACK)
                 follow.background = g
             }
 

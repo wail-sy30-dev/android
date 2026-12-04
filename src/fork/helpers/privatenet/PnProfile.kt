@@ -72,52 +72,15 @@ object PnProfile {
     @JvmStatic
     fun openReels(from: BaseFragment, userId: Long) {
         val sid = serverId(userId)
-        if (sid > 0) PnReels.openUser(from, sid)
+        if (sid > 0) { PnVirtualAccount.ensureCtx(); from.presentFragment(PnReelGridFragment(sid, reelsText(userId))) }
     }
 
-    /** List of followers or following accounts; tapping a row toggles follow. */
+    /** Followers / following as a proper paged list screen (rows with avatar, name, @username, follow button). */
     @JvmStatic
     fun openList(from: BaseFragment, userId: Long, followers: Boolean) {
         val sid = serverId(userId)
-        val act = from.parentActivity ?: return
         if (sid <= 0) return
         PnVirtualAccount.ensureCtx()
-        val sess = PnCtx.cur
-        PnCtx.with(sess) {
-            PnClient.requestWhenReady(if (followers) "reel.followers" else "reel.following", mapOf("user_id" to sid)) { res ->
-                AndroidUtilities.runOnUIThread {
-                    if (!PnClient.ok(res)) return@runOnUIThread
-                    val arr = res.getAsJsonArray("users")
-                    val title = if (followers) followersText(userId) else followingText(userId)
-                    if (arr == null || arr.size() == 0) {
-                        AlertDialog.Builder(act).setTitle(title).setMessage(t("No accounts yet", "لا توجد حسابات بعد")).setPositiveButton(android.R.string.ok, null).show()
-                        return@runOnUIThread
-                    }
-                    val users = arr.map { it.asJsonObject }
-                    fun label(u: JsonObject): String {
-                        val nm = u.get("name")?.takeIf { !it.isJsonNull }?.asString?.ifEmpty { null } ?: "?"
-                        val un = u.get("username")?.takeIf { !it.isJsonNull }?.asString
-                        val mark = if (u.get("me")?.asBoolean == true) "" else if (u.get("following")?.asBoolean == true) "   \u2713 " + followingText(userId) else ""
-                        return nm + (if (un.isNullOrEmpty()) "" else "  @$un") + mark
-                    }
-                    AlertDialog.Builder(act)
-                        .setTitle(title)
-                        .setItems(users.map { label(it) }.toTypedArray()) { _, i ->
-                            val u = users[i]
-                            val uid = u.get("id").asLong
-                            if (u.get("me")?.asBoolean == true) return@setItems
-                            val on = u.get("following")?.asBoolean != true
-                            PnCtx.with(sess) {
-                                PnClient.requestWhenReady("reel.follow", mapOf("user_id" to uid, "on" to on)) { _ ->
-                                    AndroidUtilities.runOnUIThread {
-                                        android.widget.Toast.makeText(act as Context, if (on) t("Following", "تتابعه الآن") else t("Unfollowed", "ألغيت المتابعة"), android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            }
-                        }
-                        .show()
-                }
-            }
-        }
+        from.presentFragment(PnUserListFragment(sid, followers))
     }
 }
