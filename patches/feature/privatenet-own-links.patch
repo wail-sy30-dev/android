@@ -9,7 +9,7 @@ Subject: privatenet: our t./g. worker links open inside the app like t.me links
 
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java
 +++ b/TMessagesProj/src/main/java/org/telegram/messenger/browser/Browser.java
-@@ -369,7 +369,24 @@
+@@ -369,7 +369,25 @@
          inu_openUrl(context, uri, _allowCustom, tryTelegraph, forceNotInternalForApps, inCaseLoading, browser, allowIntent, allowInAppBrowser, forceRequest, keepWebAuthTokens);
      }
  
@@ -30,6 +30,7 @@ Subject: privatenet: our t./g. worker links open inside the app like t.me links
 +    }
 +
      private static void inu_openUrl(final Context context, Uri uri, boolean _allowCustom, boolean tryTelegraph, boolean forceNotInternalForApps, Progress inCaseLoading, String browser, boolean allowIntent, boolean allowInAppBrowser, boolean forceRequest, boolean keepWebAuthTokens) {
++        if (desu.inugram.helpers.privatenet.PnReels.handleUri(uri)) return;
 +        uri = pn_fixUri(uri);
          if (context == null || uri == null) {
              return;

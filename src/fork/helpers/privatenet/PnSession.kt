@@ -286,6 +286,7 @@ class PnSession(var slot: Int) {
                 PnBridge.onIncoming(m)
             }
             "stars.changed" -> PnStars.onChanged(slot)
+            "reel.notify" -> PnReels.onNotify(slot, obj)
             "gift.received" -> PnStars.onGiftReceived(slot, me?.id ?: 0L)
             "channel.msg.new" -> {
                 val ch = obj.getAsJsonObject("channel")

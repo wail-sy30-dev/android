@@ -1,14 +1,20 @@
 package desu.inugram.helpers.privatenet
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
@@ -19,19 +25,28 @@ import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.animation.OvershootInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import desu.inugram.helpers.dialogs.MainTabsHelper
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.MediaController
-import org.telegram.messenger.video.MediaCodecVideoConvertor
+import org.telegram.messenger.R
 import org.telegram.messenger.VideoEditedInfo
+import org.telegram.messenger.video.MediaCodecVideoConvertor
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.BaseFragment
 import java.io.ByteArrayOutputStream
@@ -44,9 +59,37 @@ object PnReels {
     internal fun t(en: String, a: String) = if (ar()) a else en
     fun title() = t("Reels", "ريلز")
 
-    fun open(from: BaseFragment) {
+    @Volatile
+    internal var active: ReelsFragment? = null
+
+    @JvmStatic
+    fun createTab(): BaseFragment {
         PnVirtualAccount.ensureCtx()
-        from.presentFragment(ReelsFragment())
+        return ReelsFragment(0, true)
+    }
+
+    fun open(from: BaseFragment, startId: Int = 0) {
+        PnVirtualAccount.ensureCtx()
+        from.presentFragment(ReelsFragment(startId, false))
+    }
+
+    /** Our share links (https://t.<account>.workers.dev/reel/N) open the reel inside the app. */
+    @JvmStatic
+    fun handleUri(uri: Uri?): Boolean {
+        try {
+            val h = uri?.host?.lowercase() ?: return false
+            if (!Regex("^[tg]\\.[a-z0-9-]+\\.workers\\.dev$").matches(h)) return false
+            val m = Regex("^/reel/(\\d{1,9})/?$").matchEntire(uri.encodedPath ?: "") ?: return false
+            if (!PnVirtualAccount.hasSession()) return false
+            val id = m.groupValues[1].toInt()
+            AndroidUtilities.runOnUIThread {
+                val f = org.telegram.ui.LaunchActivity.getLastFragment() ?: return@runOnUIThread
+                open(f, id)
+            }
+            return true
+        } catch (_: Throwable) {
+            return false
+        }
     }
 
     internal fun count(n: Int): String = when {
@@ -54,6 +97,78 @@ object PnReels {
         n >= 10_000 -> (n / 1000).toString() + "K"
         n >= 1000 -> String.format("%.1fK", n / 1000.0)
         else -> n.toString()
+    }
+
+    internal fun ago(ts: Long): String {
+        val s = ((System.currentTimeMillis() - ts) / 1000).coerceAtLeast(0)
+        return when {
+            s < 60 -> t("now", "الآن")
+            s < 3600 -> (s / 60).toString() + t("m", "د")
+            s < 86400 -> (s / 3600).toString() + t("h", "س")
+            else -> (s / 86400).toString() + t("d", "ي")
+        }
+    }
+
+    // ---- activity (likes / comments on my reels) ----
+    private fun prefs() = ApplicationLoader.applicationContext.getSharedPreferences("pn_reels", Context.MODE_PRIVATE)
+
+    internal fun activityLog(): List<JsonObject> {
+        return try {
+            val arr = JsonParser.parseString(prefs().getString("act", "[]") ?: "[]").asJsonArray
+            arr.map { it.asJsonObject }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    private fun remember(o: JsonObject) {
+        try {
+            val cur = activityLog().toMutableList()
+            val e = JsonObject()
+            e.addProperty("kind", o.get("kind").asString)
+            e.addProperty("reel_id", o.get("reel_id").asInt)
+            e.addProperty("from", o.getAsJsonObject("from")?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "")
+            e.addProperty("text", o.get("text")?.takeIf { !it.isJsonNull }?.asString ?: "")
+            e.addProperty("ts", System.currentTimeMillis())
+            cur.add(0, e)
+            val arr = JsonArray()
+            for (x in cur.take(40)) arr.add(x)
+            prefs().edit().putString("act", arr.toString()).apply()
+        } catch (_: Throwable) {
+        }
+    }
+
+    internal fun describe(e: JsonObject): String {
+        val from = e.get("from")?.asString ?: ""
+        return if (e.get("kind")?.asString == "like") from + t(" liked your reel", " أعجب بالريل الخاص بك")
+        else from + t(" commented: ", " علّق: ") + (e.get("text")?.asString ?: "")
+    }
+
+    /** A like or comment on one of my reels arrived over the live connection. */
+    @JvmStatic
+    fun onNotify(slot: Int, o: JsonObject) {
+        try {
+            remember(o)
+            val msg = describe(activityLog().first())
+            val f = active
+            if (f != null && f.isOnScreen()) {
+                AndroidUtilities.runOnUIThread { f.pill(msg, false) }
+                return
+            }
+            val rid = o.get("reel_id").asInt
+            val like = o.get("kind").asString == "like"
+            val ctx = ApplicationLoader.applicationContext
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(android.app.NotificationChannel("pn_reels", title(), android.app.NotificationManager.IMPORTANCE_DEFAULT))
+            }
+            val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: return
+            val pi = android.app.PendingIntent.getActivity(ctx, rid, launch, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+            val b = if (android.os.Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(ctx, "pn_reels") else android.app.Notification.Builder(ctx)
+            b.setSmallIcon(R.drawable.notification).setContentTitle(title()).setContentText(msg).setAutoCancel(true).setContentIntent(pi)
+            nm.notify(910000 + rid * 2 + (if (like) 0 else 1), b.build())
+        } catch (_: Throwable) {
+        }
     }
 
     internal class Reel(var o: JsonObject) {
@@ -68,7 +183,7 @@ object PnReels {
         val caption: String get() = o.get("caption")?.takeIf { !it.isJsonNull }?.asString ?: ""
     }
 
-    class ReelsFragment : BaseFragment() {
+    class ReelsFragment(private val startId: Int = 0, private val inTab: Boolean = false) : BaseFragment() {
         private lateinit var sess: PnSession
         private val ui = Handler(Looper.getMainLooper())
         private val reels = ArrayList<Reel>()
@@ -84,11 +199,16 @@ object PnReels {
         private var tabFriends: TextView? = null
         private var player: MediaPlayer? = null
         private var playerPage: Page? = null
+        private var userPaused = false
         private var pendingCaption = ""
         private val files = HashMap<String, File>()
         private val fetching = HashSet<String>()
         private var progressTick: Runnable? = null
         private var busy: TextView? = null
+        private var pillView: LinearLayout? = null
+        private var pillIcon: ImageView? = null
+        private var pillText: TextView? = null
+        private var pillHide: Runnable? = null
 
         override fun createActionBar(context: Context): ActionBar {
             val a = super.createActionBar(context)
@@ -110,6 +230,19 @@ object PnReels {
 
         private fun dp(v: Int) = AndroidUtilities.dp(v.toFloat())
 
+        /** Space the floating bottom bar and the system navigation bar take. */
+        internal fun bottomInset(): Int {
+            var b = try { AndroidUtilities.navigationBarHeight } catch (_: Throwable) { 0 }
+            if (inTab && !MainTabsHelper.isHidden) b += dp(MainTabsHelper.mainTabsHeightWithMargins)
+            return b
+        }
+
+        internal fun isOnScreen(): Boolean {
+            val v = fragmentView ?: return false
+            val r = Rect()
+            return v.isShown && v.width > 0 && v.getGlobalVisibleRect(r) && r.width() > v.width * 0.9f
+        }
+
         override fun createView(context: Context): View {
             PnVirtualAccount.ensureCtx()
             sess = PnCtx.cur
@@ -118,6 +251,7 @@ object PnReels {
             val lm = LinearLayoutManager(context, RecyclerView.VERTICAL, false)
             val list = RecyclerView(context)
             list.layoutManager = lm
+            list.itemAnimator = null
             list.overScrollMode = View.OVER_SCROLL_NEVER
             val snap = PagerSnapHelper()
             snap.attachToRecyclerView(list)
@@ -132,6 +266,17 @@ object PnReels {
                         if (pos != current) activate(pos)
                     }
                 }
+
+                override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                    // the page fades slightly while a swipe is in flight
+                    val h = rv.height.toFloat()
+                    if (h <= 0f) return
+                    for (i in 0 until rv.childCount) {
+                        val c = rv.getChildAt(i)
+                        val off = Math.abs(c.top) / h
+                        c.alpha = (1f - 0.55f * off.coerceIn(0f, 1f))
+                    }
+                }
             })
             rv = list
             root.addView(list, FrameLayout.LayoutParams(-1, -1))
@@ -140,6 +285,7 @@ object PnReels {
             e.setTextColor(Color.WHITE)
             e.textSize = 16f
             e.gravity = Gravity.CENTER
+            e.setPadding(dp(32), 0, dp(32), 0)
             e.visibility = View.GONE
             root.addView(e, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
             empty = e
@@ -147,13 +293,13 @@ object PnReels {
             val top = FrameLayout(context)
             val topPad = AndroidUtilities.statusBarHeight
             top.setPadding(dp(8), topPad + dp(4), dp(8), dp(4))
-            val back = TextView(context)
-            back.text = "\u2190"
-            back.textSize = 26f
-            back.setTextColor(Color.WHITE)
-            back.setPadding(dp(10), 0, dp(10), 0)
-            back.setOnClickListener { finishFragment() }
-            top.addView(back, FrameLayout.LayoutParams(-2, -2, Gravity.START or Gravity.CENTER_VERTICAL))
+            if (!inTab) {
+                val back = ImageView(context)
+                back.setImageResource(R.drawable.pn_ic_back)
+                back.setPadding(dp(10), dp(10), dp(10), dp(10))
+                back.setOnClickListener { finishFragment() }
+                top.addView(back, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.START or Gravity.CENTER_VERTICAL))
+            }
             val tabs = LinearLayout(context)
             tabs.orientation = LinearLayout.HORIZONTAL
             val all = tab(context, title(), true)
@@ -163,26 +309,77 @@ object PnReels {
             tabAll = all; tabFriends = fr
             tabs.addView(all); tabs.addView(fr)
             top.addView(tabs, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-            val plus = TextView(context)
-            plus.text = "+"
-            plus.textSize = 30f
-            plus.setTextColor(Color.WHITE)
-            plus.setPadding(dp(12), 0, dp(12), 0)
+            val plus = ImageView(context)
+            plus.setImageResource(R.drawable.pn_ic_plus)
+            plus.setPadding(dp(8), dp(8), dp(8), dp(8))
             plus.setOnClickListener { pick() }
-            top.addView(plus, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
+            top.addView(plus, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.END or Gravity.CENTER_VERTICAL))
             root.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
             val b = TextView(context)
             b.setTextColor(Color.WHITE)
-            b.setBackgroundColor(0xCC202020.toInt())
+            b.background = round(0xCC202020.toInt(), 22)
             b.setPadding(dp(16), dp(10), dp(16), dp(10))
             b.visibility = View.GONE
-            root.addView(b, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).also { it.bottomMargin = dp(80) })
+            root.addView(b, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).also { it.bottomMargin = bottomInset() + dp(80) })
             busy = b
 
+            // the toast pill (saved, notifications)
+            val pl = LinearLayout(context)
+            pl.orientation = LinearLayout.HORIZONTAL
+            pl.gravity = Gravity.CENTER_VERTICAL
+            pl.background = round(0xEE262626.toInt(), 24)
+            pl.setPadding(dp(14), dp(10), dp(18), dp(10))
+            pl.visibility = View.GONE
+            val pi = ImageView(context)
+            pi.setImageResource(R.drawable.pn_ic_bookmark_filled)
+            pl.addView(pi, LinearLayout.LayoutParams(dp(20), dp(20)))
+            val pt = TextView(context)
+            pt.setTextColor(Color.WHITE)
+            pt.textSize = 14f
+            pl.addView(pt, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(8) })
+            root.addView(pl, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).also { it.bottomMargin = bottomInset() + dp(24) })
+            pillView = pl; pillIcon = pi; pillText = pt
+
             fragmentView = root
-            loadMore()
+            if (!sess.isSignedIn) {
+                showEmpty(t("Reels need an account on the Abu Othman server", "الريلز تحتاج حساباً على خادم أبو عثمان"))
+            } else if (startId > 0) {
+                call("reel.get", mapOf("reel_id" to startId)) { res ->
+                    if (PnClient.ok(res) && res.has("reel")) {
+                        val r = Reel(res.getAsJsonObject("reel"))
+                        if (seen.add(r.id)) { reels.add(0, r); adapter?.notifyItemInserted(0); empty?.visibility = View.GONE; rv?.post { activate(0) } }
+                    } else toast(t("This reel is no longer available", "هذا الريل لم يعد متاحاً"))
+                    loadMore()
+                }
+            } else loadMore()
             return root
+        }
+
+        override fun onBecomeFullyVisible() { super.onBecomeFullyVisible(); active = this }
+        override fun onResume() { super.onResume(); active = this; if (!userPaused) try { if (isOnScreen()) player?.start() } catch (_: Throwable) { } }
+        override fun onPause() { super.onPause(); if (active === this) active = null; try { player?.pause() } catch (_: Throwable) { } }
+
+        private fun round(color: Int, r: Int): GradientDrawable {
+            val g = GradientDrawable()
+            g.setColor(color)
+            g.cornerRadius = dp(r).toFloat()
+            return g
+        }
+
+        internal fun pill(s: String, bookmark: Boolean) {
+            val v = pillView ?: return
+            pillText?.text = s
+            pillIcon?.visibility = if (bookmark) View.VISIBLE else View.GONE
+            pillHide?.let { ui.removeCallbacks(it) }
+            v.animate().cancel()
+            v.visibility = View.VISIBLE
+            v.alpha = 0f
+            v.translationY = dp(14).toFloat()
+            v.animate().alpha(1f).translationY(0f).setDuration(180).start()
+            val h = Runnable { v.animate().alpha(0f).translationY(dp(8).toFloat()).setDuration(220).withEndAction { v.visibility = View.GONE }.start() }
+            pillHide = h
+            ui.postDelayed(h, 1800)
         }
 
         private fun tab(c: Context, s: String, on: Boolean): TextView {
@@ -195,42 +392,64 @@ object PnReels {
             return v
         }
 
+        private fun scopeName(s: String) = when (s) {
+            "mine" -> t("My reels", "ريلزي")
+            "saved" -> t("Saved", "المحفوظة")
+            else -> title()
+        }
+
         private fun setScope(s: String) {
+            if (s == scope && s != "all") return
             if (s == scope) return
             scope = s
             releasePlayer()
             reels.clear(); seen.clear(); exhausted = false; current = -1
             adapter?.notifyDataSetChanged()
-            tabAll?.setTypeface(null, if (s == "all") Typeface.BOLD else Typeface.NORMAL)
-            tabAll?.setTextColor(if (s == "all") Color.WHITE else 0x99FFFFFF.toInt())
+            val special = s == "mine" || s == "saved"
+            tabAll?.text = scopeName(s)
+            tabAll?.setTypeface(null, if (s == "all" || special) Typeface.BOLD else Typeface.NORMAL)
+            tabAll?.setTextColor(if (s == "all" || special) Color.WHITE else 0x99FFFFFF.toInt())
             tabFriends?.setTypeface(null, if (s == "friends") Typeface.BOLD else Typeface.NORMAL)
             tabFriends?.setTextColor(if (s == "friends") Color.WHITE else 0x99FFFFFF.toInt())
+            empty?.visibility = View.GONE
             loadMore()
         }
 
+        private fun emptyText(sc: String) = when (sc) {
+            "friends" -> t("No reels from people you follow yet", "لا توجد ريلز ممن تتابعهم بعد")
+            "mine" -> t("You have not posted any reels yet. Tap + to post one", "لم تنشر أي ريل بعد. اضغط + لنشر ريل")
+            "saved" -> t("Nothing saved yet. Tap the bookmark on a reel to keep it here", "لا توجد عناصر محفوظة. اضغط على علامة الحفظ في أي ريل")
+            else -> t("No reels yet. Tap + to post the first one", "لا توجد ريلز بعد. اضغط + لنشر أول ريل")
+        }
+
         private fun loadMore() {
-            if (loading || exhausted) return
+            if (loading || exhausted || !sess.isSignedIn) return
             loading = true
             val sc = scope
-            call("reel.feed", mapOf("exclude" to seen.toList().takeLast(250), "scope" to sc, "limit" to 10)) { res ->
+            val cb: (JsonObject) -> Unit = { res ->
                 loading = false
-                if (sc != scope) return@call
-                if (!PnClient.ok(res)) {
-                    if (reels.isEmpty()) showEmpty(t("Could not load reels", "تعذر تحميل الريلز"))
-                    return@call
+                if (sc == scope) {
+                    if (!PnClient.ok(res)) {
+                        if (reels.isEmpty()) showEmpty(t("Could not load reels", "تعذر تحميل الريلز"))
+                    } else {
+                        val arr = res.getAsJsonArray("reels")
+                        var added = 0
+                        arr?.forEach {
+                            val r = Reel(it.asJsonObject)
+                            if (seen.add(r.id)) { reels.add(r); added++ }
+                        }
+                        if (added == 0 || sc == "mine" || sc == "saved") exhausted = true
+                        if (reels.isEmpty()) showEmpty(emptyText(sc)) else empty?.visibility = View.GONE
+                        val from = reels.size - added
+                        adapter?.notifyItemRangeInserted(from, added)
+                        if (current < 0 && reels.isNotEmpty()) rv?.post { activate(0) }
+                    }
                 }
-                val arr = res.getAsJsonArray("reels")
-                var added = 0
-                arr?.forEach {
-                    val r = Reel(it.asJsonObject)
-                    if (seen.add(r.id)) { reels.add(r); added++ }
-                }
-                if (added == 0) exhausted = true
-                if (reels.isEmpty()) showEmpty(if (sc == "friends") t("No reels from people you follow yet", "لا توجد ريلز ممن تتابعهم بعد") else t("No reels yet. Tap + to post the first one", "لا توجد ريلز بعد. اضغط + لنشر أول ريل"))
-                else empty?.visibility = View.GONE
-                val from = reels.size - added
-                adapter?.notifyItemRangeInserted(from, added)
-                if (current < 0 && reels.isNotEmpty()) rv?.post { activate(0) }
+            }
+            when (sc) {
+                "mine" -> call("reel.user", emptyMap(), cb)
+                "saved" -> call("reel.saved", emptyMap(), cb)
+                else -> call("reel.feed", mapOf("exclude" to seen.toList().takeLast(250), "scope" to sc, "limit" to 10), cb)
             }
         }
 
@@ -259,6 +478,7 @@ object PnReels {
         private fun activate(pos: Int) {
             if (pos < 0 || pos >= reels.size) return
             current = pos
+            userPaused = false
             releasePlayer()
             val holder = rv?.findViewHolderForAdapterPosition(pos) as? PageHolder
             if (holder != null) startPage(holder.page, reels[pos])
@@ -268,9 +488,10 @@ object PnReels {
 
         private fun startPage(p: Page, r: Reel) {
             playerPage = p
+            p.showLoading(true)
             fetch(r) { f ->
                 if (playerPage !== p || p.reel !== r) return@fetch
-                if (f == null) { p.status.text = t("Could not load the video", "تعذر تحميل الفيديو"); p.status.visibility = View.VISIBLE; return@fetch }
+                if (f == null) { p.showLoading(false); p.status.text = t("Could not load the video", "تعذر تحميل الفيديو"); p.status.visibility = View.VISIBLE; return@fetch }
                 p.status.visibility = View.GONE
                 p.whenSurface { st ->
                     if (playerPage !== p) return@whenSurface
@@ -280,12 +501,17 @@ object PnReels {
                         mp.setSurface(Surface(st))
                         mp.isLooping = true
                         mp.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
-                        mp.setOnPreparedListener { it.start(); startTick() }
-                        mp.setOnErrorListener { _, _, _ -> p.status.text = t("Could not play the video", "تعذر تشغيل الفيديو"); p.status.visibility = View.VISIBLE; true }
+                        mp.setOnPreparedListener {
+                            p.showLoading(false)
+                            if (isOnScreen() && !userPaused) it.start()
+                            startTick()
+                        }
+                        mp.setOnErrorListener { _, _, _ -> p.showLoading(false); p.status.text = t("Could not play the video", "تعذر تشغيل الفيديو"); p.status.visibility = View.VISIBLE; true }
                         mp.prepareAsync()
                         player = mp
                         call("reel.view", mapOf("reel_id" to r.id)) { }
                     } catch (_: Throwable) {
+                        p.showLoading(false)
                         p.status.text = t("Could not play the video", "تعذر تشغيل الفيديو"); p.status.visibility = View.VISIBLE
                     }
                 }
@@ -302,6 +528,9 @@ object PnReels {
                         try {
                             val d = mp.duration
                             if (d > 0) p.setProgress(mp.currentPosition.toFloat() / d)
+                            val on = isOnScreen()
+                            if (!on && mp.isPlaying) mp.pause()
+                            else if (on && !userPaused && !mp.isPlaying) mp.start()
                         } catch (_: Throwable) { }
                         ui.postDelayed(this, 80)
                     }
@@ -316,18 +545,26 @@ object PnReels {
             try { player?.release() } catch (_: Throwable) { }
             player = null
             playerPage?.setProgress(0f)
+            playerPage?.showLoading(false)
             playerPage = null
         }
 
-        override fun onPause() { super.onPause(); try { player?.pause() } catch (_: Throwable) { } }
-        override fun onResume() { super.onResume(); try { player?.start() } catch (_: Throwable) { } }
-        override fun onFragmentDestroy() { super.onFragmentDestroy(); releasePlayer() }
+        override fun onFragmentDestroy() { super.onFragmentDestroy(); releasePlayer(); if (active === this) active = null }
+
+        private fun togglePause(p: Page) {
+            val mp = player
+            if (playerPage !== p || mp == null) return
+            try {
+                if (mp.isPlaying) { mp.pause(); userPaused = true; p.flash(R.drawable.pn_ic_pause) } else { mp.start(); userPaused = false; p.flash(R.drawable.pn_ic_play) }
+            } catch (_: Throwable) { }
+        }
 
         // ---- actions ----
         private fun toggleLike(r: Reel, p: Page) {
             val on = !r.bool("liked")
             r.set("liked", on); r.set("likes", (r.int("likes") + if (on) 1 else -1).coerceAtLeast(0))
             p.bindCounts()
+            if (on) p.popLike()
             call("reel.like", mapOf("reel_id" to r.id, "on" to on)) { res -> if (!PnClient.ok(res)) { r.set("liked", !on); r.set("likes", (r.int("likes") + if (on) -1 else 1).coerceAtLeast(0)); p.bindCounts() } }
         }
 
@@ -335,7 +572,8 @@ object PnReels {
             val on = !r.bool("saved")
             r.set("saved", on)
             p.bindCounts()
-            toast(if (on) t("Saved", "تم الحفظ") else t("Removed from saved items", "تمت الإزالة من العناصر المحفوظة"))
+            p.popSave()
+            pill(if (on) t("Saved", "تم الحفظ") else t("Removed from saved items", "تمت الإزالة من العناصر المحفوظة"), true)
             call("reel.save", mapOf("reel_id" to r.id, "on" to on)) { res -> if (!PnClient.ok(res)) { r.set("saved", !on); p.bindCounts() } }
         }
 
@@ -343,6 +581,7 @@ object PnReels {
             val on = !r.bool("reposted")
             r.set("reposted", on); r.set("reposts", (r.int("reposts") + if (on) 1 else -1).coerceAtLeast(0))
             p.bindCounts()
+            p.popRepost()
             call("reel.repost", mapOf("reel_id" to r.id, "on" to on)) { res -> if (!PnClient.ok(res)) { r.set("reposted", !on); r.set("reposts", (r.int("reposts") + if (on) -1 else 1).coerceAtLeast(0)); p.bindCounts() } }
         }
 
@@ -354,52 +593,176 @@ object PnReels {
             call("reel.follow", mapOf("user_id" to uid, "on" to on)) { }
         }
 
+        private fun link(r: Reel) = PnClient.serverUrl.replace("wss://", "https://").replace("ws://", "http://").trimEnd('/') + "/reel/" + r.id
+
         private fun share(r: Reel) {
             val i = Intent(Intent.ACTION_SEND)
             i.type = "text/plain"
-            i.putExtra(Intent.EXTRA_TEXT, PnClient.serverUrl.replace("wss://", "https://").replace("ws://", "http://").trimEnd('/') + "/reel/" + r.id)
+            i.putExtra(Intent.EXTRA_TEXT, link(r))
             (parentActivity ?: return).startActivity(Intent.createChooser(i, t("Share", "مشاركة")))
+        }
+
+        private fun circleInitial(c: Context, name: String, size: Int): TextView {
+            val tv = TextView(c)
+            val g = GradientDrawable()
+            g.shape = GradientDrawable.OVAL
+            val colors = intArrayOf(0xFFE1306C.toInt(), 0xFF833AB4.toInt(), 0xFFF77737.toInt(), 0xFF405DE6.toInt(), 0xFF2AA198.toInt(), 0xFFC13584.toInt())
+            g.setColor(colors[Math.abs(name.hashCode()) % colors.size])
+            tv.background = g
+            tv.gravity = Gravity.CENTER
+            tv.setTextColor(Color.WHITE)
+            tv.setTypeface(null, Typeface.BOLD)
+            tv.textSize = size * 0.45f
+            tv.text = name.trim().take(1).uppercase()
+            return tv
         }
 
         private fun comments(r: Reel, p: Page) {
             val act = parentActivity ?: return
-            val b = android.app.AlertDialog.Builder(act)
-            val box = LinearLayout(act)
-            box.orientation = LinearLayout.VERTICAL
-            box.setPadding(dp(16), dp(8), dp(16), 0)
-            val listTv = TextView(act)
-            listTv.text = t("Loading...", "جارٍ التحميل...")
-            val sv = android.widget.ScrollView(act)
-            sv.addView(listTv)
-            box.addView(sv, LinearLayout.LayoutParams(-1, dp(260)))
+            val dlg = android.app.Dialog(act, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
+            val root = LinearLayout(act)
+            root.orientation = LinearLayout.VERTICAL
+            val bg = GradientDrawable()
+            bg.setColor(0xFF1C1C1E.toInt())
+            bg.cornerRadii = floatArrayOf(dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), 0f, 0f, 0f, 0f)
+            root.background = bg
+            val handle = View(act)
+            handle.background = round(0x55FFFFFF, 3)
+            root.addView(handle, LinearLayout.LayoutParams(dp(36), dp(4)).also { it.gravity = Gravity.CENTER_HORIZONTAL; it.topMargin = dp(8) })
+            val head = TextView(act)
+            head.text = t("Comments", "التعليقات")
+            head.setTextColor(Color.WHITE)
+            head.setTypeface(null, Typeface.BOLD)
+            head.textSize = 16f
+            head.gravity = Gravity.CENTER
+            head.setPadding(0, dp(12), 0, dp(12))
+            root.addView(head, LinearLayout.LayoutParams(-1, -2))
+            val listBox = LinearLayout(act)
+            listBox.orientation = LinearLayout.VERTICAL
+            listBox.setPadding(dp(16), 0, dp(16), dp(8))
+            val sv = ScrollView(act)
+            sv.addView(listBox)
+            root.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
+            val row = LinearLayout(act)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setPadding(dp(12), dp(6), dp(8), dp(6) + try { AndroidUtilities.navigationBarHeight } catch (_: Throwable) { 0 })
             val input = EditText(act)
             input.hint = t("Add a comment", "أضف تعليقاً")
-            input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            box.addView(input, LinearLayout.LayoutParams(-1, -2))
-            fun load() = call("reel.comments", mapOf("reel_id" to r.id, "limit" to 50)) { res ->
-                if (!PnClient.ok(res)) { listTv.text = t("Could not load comments", "تعذر تحميل التعليقات"); return@call }
-                val sb = StringBuilder()
-                res.getAsJsonArray("comments")?.forEach {
-                    val c = it.asJsonObject
-                    val u = c.getAsJsonObject("user")?.get("name")?.takeIf { x -> !x.isJsonNull }?.asString ?: ""
-                    sb.append(u).append(": ").append(c.get("text")?.asString ?: "").append("\n\n")
+            input.setHintTextColor(0x88FFFFFF.toInt())
+            input.setTextColor(Color.WHITE)
+            input.background = round(0xFF2C2C2E.toInt(), 22)
+            input.setPadding(dp(16), dp(10), dp(16), dp(10))
+            input.maxLines = 4
+            input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            row.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+            val send = ImageView(act)
+            send.setImageResource(R.drawable.pn_ic_send)
+            send.setColorFilter(0xFF3897F0.toInt())
+            send.setPadding(dp(10), dp(10), dp(10), dp(10))
+            row.addView(send, LinearLayout.LayoutParams(dp(46), dp(46)))
+            root.addView(row, LinearLayout.LayoutParams(-1, -2))
+
+            fun addRow(c: JsonObject) {
+                val u = c.getAsJsonObject("user")?.get("name")?.takeIf { x -> !x.isJsonNull }?.asString ?: ""
+                val line = LinearLayout(act)
+                line.orientation = LinearLayout.HORIZONTAL
+                line.setPadding(0, dp(8), 0, dp(8))
+                line.addView(circleInitial(act, u, 34), LinearLayout.LayoutParams(dp(34), dp(34)))
+                val col = LinearLayout(act)
+                col.orientation = LinearLayout.VERTICAL
+                val nm = TextView(act)
+                nm.setTextColor(Color.WHITE); nm.setTypeface(null, Typeface.BOLD); nm.textSize = 13f
+                nm.text = u + "  " + ago(c.get("ts")?.asLong ?: 0L)
+                val tx = TextView(act)
+                tx.setTextColor(Color.WHITE); tx.textSize = 14f
+                tx.text = c.get("text")?.asString ?: ""
+                col.addView(nm); col.addView(tx)
+                line.addView(col, LinearLayout.LayoutParams(0, -2, 1f).also { it.marginStart = dp(10); it.marginEnd = dp(10) })
+                if (c.get("can_delete")?.asBoolean == true) {
+                    line.setOnLongClickListener {
+                        android.app.AlertDialog.Builder(act)
+                            .setMessage(t("Delete this comment?", "حذف هذا التعليق؟"))
+                            .setPositiveButton(t("Delete", "حذف")) { _, _ ->
+                                call("reel.comment_delete", mapOf("comment_id" to c.get("id").asInt)) { res ->
+                                    if (PnClient.ok(res)) { listBox.removeView(line); r.set("comments", (r.int("comments") - 1).coerceAtLeast(0)); p.bindCounts() } else toast(t("Could not delete", "تعذر الحذف"))
+                                }
+                            }.setNegativeButton(android.R.string.cancel, null).show()
+                        true
+                    }
                 }
-                listTv.text = if (sb.isEmpty()) t("No comments yet", "لا توجد تعليقات بعد") else sb.toString()
+                listBox.addView(line, if (c.get("fresh")?.asBoolean == true) 0 else listBox.childCount)
             }
-            load()
-            b.setView(box)
-            b.setPositiveButton(t("Send", "إرسال")) { _, _ ->
+
+            val note = TextView(act)
+            note.setTextColor(0xAAFFFFFF.toInt()); note.gravity = Gravity.CENTER; note.setPadding(0, dp(30), 0, dp(30))
+            note.text = t("Loading...", "جارٍ التحميل...")
+            listBox.addView(note)
+            call("reel.comments", mapOf("reel_id" to r.id, "limit" to 60)) { res ->
+                listBox.removeView(note)
+                if (!PnClient.ok(res)) { note.text = t("Could not load comments", "تعذر تحميل التعليقات"); listBox.addView(note); return@call }
+                val arr = res.getAsJsonArray("comments")
+                if (arr == null || arr.size() == 0) { note.text = t("No comments yet", "لا توجد تعليقات بعد"); listBox.addView(note) }
+                else arr.forEach { addRow(it.asJsonObject) }
+            }
+            send.setOnClickListener {
                 val txt = input.text.toString().trim()
-                if (txt.isNotEmpty()) call("reel.comment", mapOf("reel_id" to r.id, "text" to txt)) { res ->
-                    if (PnClient.ok(res)) { r.set("comments", r.int("comments") + 1); p.bindCounts() } else toast(t("Could not send", "تعذر الإرسال"))
+                if (txt.isEmpty()) return@setOnClickListener
+                input.setText("")
+                call("reel.comment", mapOf("reel_id" to r.id, "text" to txt)) { res ->
+                    if (PnClient.ok(res)) {
+                        listBox.removeView(note)
+                        val c = res.getAsJsonObject("comment")
+                        c.addProperty("fresh", true)
+                        addRow(c)
+                        sv.post { sv.fullScroll(View.FOCUS_UP) }
+                        r.set("comments", r.int("comments") + 1); p.bindCounts()
+                    } else toast(t("Could not send", "تعذر الإرسال"))
                 }
             }
-            b.setNegativeButton(android.R.string.cancel, null)
-            b.show()
+            dlg.setContentView(root)
+            dlg.window?.let { w ->
+                w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, (act.resources.displayMetrics.heightPixels * 0.72f).toInt())
+                w.setGravity(Gravity.BOTTOM)
+                w.setDimAmount(0.45f)
+                w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            }
+            dlg.show()
         }
 
-        private fun more(r: Reel) {
-            if (!r.bool("mine")) return
+        private fun menu(r: Reel?) {
+            val act = parentActivity ?: return
+            val labels = ArrayList<String>()
+            val acts = ArrayList<() -> Unit>()
+            if (r != null) {
+                labels.add(t("Copy link", "نسخ الرابط")); acts.add {
+                    try { (act.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("reel", link(r))) } catch (_: Throwable) { }
+                    toast(t("Link copied", "تم نسخ الرابط"))
+                }
+                if (r.bool("mine")) { labels.add(t("Delete reel", "حذف الريل")); acts.add { confirmDelete(r) } }
+            }
+            if (scope != "all") { labels.add(title()); acts.add { setScope("all") } }
+            if (scope != "mine") { labels.add(t("My reels", "ريلزي")); acts.add { setScope("mine") } }
+            if (scope != "saved") { labels.add(t("Saved", "المحفوظة")); acts.add { setScope("saved") } }
+            labels.add(t("Activity", "النشاط")); acts.add { activity() }
+            android.app.AlertDialog.Builder(act)
+                .setItems(labels.toTypedArray()) { _, i -> acts[i]() }
+                .show()
+        }
+
+        private fun activity() {
+            val act = parentActivity ?: return
+            val log = activityLog()
+            if (log.isEmpty()) { android.app.AlertDialog.Builder(act).setMessage(t("No activity yet", "لا يوجد نشاط بعد")).setPositiveButton(android.R.string.ok, null).show(); return }
+            val labels = log.map { describe(it) + "  (" + ago(it.get("ts").asLong) + ")" }.toTypedArray()
+            android.app.AlertDialog.Builder(act)
+                .setTitle(t("Activity", "النشاط"))
+                .setItems(labels) { _, i -> open(this, log[i].get("reel_id").asInt) }
+                .show()
+        }
+
+        private fun confirmDelete(r: Reel) {
             val act = parentActivity ?: return
             android.app.AlertDialog.Builder(act)
                 .setMessage(t("Delete this reel?", "حذف هذا الريل؟"))
@@ -408,7 +771,7 @@ object PnReels {
                         if (PnClient.ok(res)) {
                             val i = reels.indexOf(r)
                             if (i >= 0) { releasePlayer(); reels.removeAt(i); adapter?.notifyItemRemoved(i); current = -1; rv?.post { activate(i.coerceAtMost(reels.size - 1)) } }
-                            if (reels.isEmpty()) showEmpty(t("No reels yet. Tap + to post the first one", "لا توجد ريلز بعد. اضغط + لنشر أول ريل"))
+                            if (reels.isEmpty()) showEmpty(emptyText(scope))
                         } else toast(t("Could not delete", "تعذر الحذف"))
                     }
                 }
@@ -564,30 +927,69 @@ object PnReels {
             }
         }
 
+        private inner class Cell(c: Context, res: Int) : LinearLayout(c) {
+            val img = ImageView(c)
+            val tv = TextView(c)
+            init {
+                orientation = VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                img.setImageResource(res)
+                img.setPadding(dp(3), dp(3), dp(3), dp(3))
+                addView(img, LayoutParams(dp(38), dp(38)))
+                tv.setTextColor(Color.WHITE)
+                tv.textSize = 12f
+                tv.setTypeface(null, Typeface.BOLD)
+                tv.setShadowLayer(dp(2).toFloat(), 0f, 0f, 0x99000000.toInt())
+                tv.gravity = Gravity.CENTER
+                addView(tv, LayoutParams(-2, -2))
+                setPadding(0, dp(7), 0, dp(7))
+            }
+            fun set(res: Int, tint: Int, label: String?) {
+                img.setImageResource(res)
+                img.setColorFilter(tint)
+                tv.text = label ?: ""
+                tv.visibility = if (label == null) View.GONE else View.VISIBLE
+            }
+            fun pop() {
+                img.animate().cancel()
+                img.scaleX = 0.55f; img.scaleY = 0.55f
+                img.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(OvershootInterpolator(3.2f)).start()
+            }
+        }
+
         private inner class Page(c: Context) : FrameLayout(c) {
             var reel: Reel? = null
             val tex = TextureView(c)
             val status = TextView(c)
             private val bar = View(c)
-            private val like = action(c, "\u2661")
-            private val comment = action(c, "\uD83D\uDCAC")
-            private val repost = action(c, "\u21BB")
-            private val share = action(c, "\u27A4")
-            private val save = action(c, "\uD83D\uDD16")
+            private val spinner = android.widget.ProgressBar(c)
+            private val like = Cell(c, R.drawable.pn_ic_heart_outline)
+            private val comment = Cell(c, R.drawable.pn_ic_comment)
+            private val repost = Cell(c, R.drawable.pn_ic_repost)
+            private val share = Cell(c, R.drawable.pn_ic_send)
+            private val save = Cell(c, R.drawable.pn_ic_bookmark_outline)
+            private val more = Cell(c, R.drawable.pn_ic_more)
+            private val col = LinearLayout(c)
+            private val info = LinearLayout(c)
+            private val avatar: TextView
             private val name = TextView(c)
             private val follow = TextView(c)
             private val cap = TextView(c)
+            private val bigHeart = ImageView(c)
+            private val flashIcon = ImageView(c)
+            private val scrim = View(c)
             private var surface: SurfaceTexture? = null
             private var waiting: ((SurfaceTexture) -> Unit)? = null
+            private var capOpen = false
             private val gd = GestureDetector(c, object : GestureDetector.SimpleOnGestureListener() {
                 override fun onDown(e: MotionEvent) = true
                 override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                    val mp = player
-                    if (playerPage === this@Page && mp != null) try { if (mp.isPlaying) mp.pause() else mp.start() } catch (_: Throwable) { }
+                    togglePause(this@Page)
                     return true
                 }
                 override fun onDoubleTap(e: MotionEvent): Boolean {
                     val r = reel ?: return true
+                    heartAt(e.x, e.y)
                     if (!r.bool("liked")) toggleLike(r, this@Page)
                     return true
                 }
@@ -602,48 +1004,92 @@ object PnReels {
                     override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
                 }
                 addView(tex, LayoutParams(-1, -1))
+                val sg = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0x00000000, 0xAA000000.toInt()))
+                scrim.background = sg
+                addView(scrim, LayoutParams(-1, dp(300), Gravity.BOTTOM))
                 status.setTextColor(Color.WHITE); status.gravity = Gravity.CENTER; status.visibility = View.GONE
                 addView(status, LayoutParams(-1, -2, Gravity.CENTER))
+                spinner.visibility = View.GONE
+                spinner.indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+                addView(spinner, LayoutParams(dp(36), dp(36), Gravity.CENTER))
                 bar.setBackgroundColor(Color.WHITE)
                 addView(bar, LayoutParams(0, dp(2), Gravity.BOTTOM or Gravity.START))
-                val col = LinearLayout(c)
                 col.orientation = LinearLayout.VERTICAL
                 col.gravity = Gravity.CENTER_HORIZONTAL
-                for (v in listOf(like, comment, repost, share, save)) col.addView(v, LinearLayout.LayoutParams(dp(64), -2))
-                addView(col, LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).also { it.bottomMargin = dp(90); it.marginEnd = dp(6) })
-                val info = LinearLayout(c)
+                for (v in listOf(like, comment, repost, share, save, more)) col.addView(v, LinearLayout.LayoutParams(dp(60), -2))
+                addView(col, LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM))
                 info.orientation = LinearLayout.VERTICAL
                 val row = LinearLayout(c)
                 row.orientation = LinearLayout.HORIZONTAL
                 row.gravity = Gravity.CENTER_VERTICAL
+                avatar = circleInitial(c, "?", 36)
+                row.addView(avatar, LinearLayout.LayoutParams(dp(36), dp(36)))
                 name.setTextColor(Color.WHITE); name.setTypeface(null, Typeface.BOLD); name.textSize = 15f
-                follow.setTextColor(Color.WHITE); follow.textSize = 13f
-                follow.setPadding(dp(10), dp(3), dp(10), dp(3))
-                follow.setBackgroundColor(0x55FFFFFF)
-                row.addView(name); row.addView(follow, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(10) })
-                cap.setTextColor(Color.WHITE); cap.textSize = 14f; cap.maxLines = 3
-                info.addView(row); info.addView(cap, LinearLayout.LayoutParams(-2, -2).also { it.topMargin = dp(6) })
-                addView(info, LayoutParams(-2, -2, Gravity.START or Gravity.BOTTOM).also { it.bottomMargin = dp(40); it.marginStart = dp(14); it.marginEnd = dp(80) })
+                name.setShadowLayer(dp(2).toFloat(), 0f, 0f, 0x99000000.toInt())
+                follow.setTextColor(Color.WHITE); follow.textSize = 13f; follow.setTypeface(null, Typeface.BOLD)
+                follow.setPadding(dp(12), dp(5), dp(12), dp(5))
+                row.addView(name, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(10) })
+                row.addView(follow, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(10) })
+                cap.setTextColor(Color.WHITE); cap.textSize = 14f; cap.maxLines = 2
+                cap.setShadowLayer(dp(2).toFloat(), 0f, 0f, 0x99000000.toInt())
+                info.addView(row); info.addView(cap, LinearLayout.LayoutParams(-2, -2).also { it.topMargin = dp(8) })
+                addView(info, LayoutParams(-2, -2, Gravity.START or Gravity.BOTTOM))
+                bigHeart.setImageResource(R.drawable.pn_ic_heart_filled)
+                bigHeart.visibility = View.GONE
+                addView(bigHeart, LayoutParams(dp(110), dp(110)))
+                flashIcon.visibility = View.GONE
+                flashIcon.background = round(0x66000000, 40)
+                flashIcon.setPadding(dp(18), dp(18), dp(18), dp(18))
+                addView(flashIcon, LayoutParams(dp(80), dp(80), Gravity.CENTER))
                 like.setOnClickListener { reel?.let { toggleLike(it, this) } }
                 comment.setOnClickListener { reel?.let { comments(it, this) } }
                 repost.setOnClickListener { reel?.let { toggleRepost(it, this) } }
                 share.setOnClickListener { reel?.let { share(it) } }
                 save.setOnClickListener { reel?.let { toggleSave(it, this) } }
+                more.setOnClickListener { menu(reel) }
                 follow.setOnClickListener { reel?.let { toggleFollow(it) } }
-                name.setOnLongClickListener { reel?.let { more(it) }; true }
+                cap.setOnClickListener { capOpen = !capOpen; cap.maxLines = if (capOpen) 12 else 2 }
                 setOnTouchListener { _, e -> gd.onTouchEvent(e); false }
                 tex.setOnTouchListener { _, e -> gd.onTouchEvent(e); true }
             }
 
-            private fun action(c: Context, glyph: String): TextView {
-                val v = TextView(c)
-                v.text = glyph
-                v.setTextColor(Color.WHITE)
-                v.textSize = 22f
-                v.gravity = Gravity.CENTER
-                v.setPadding(0, dp(8), 0, dp(8))
-                return v
+            private fun layoutInsets() {
+                val inset = bottomInset()
+                (col.layoutParams as LayoutParams).also { it.bottomMargin = inset + dp(16); it.marginEnd = dp(4) }
+                (info.layoutParams as LayoutParams).also { it.bottomMargin = inset + dp(18); it.marginStart = dp(14); it.marginEnd = dp(76) }
+                (bar.layoutParams as LayoutParams).also { it.bottomMargin = inset }
+                (scrim.layoutParams as LayoutParams).also { it.bottomMargin = 0 }
             }
+
+            fun showLoading(on: Boolean) { spinner.visibility = if (on) View.VISIBLE else View.GONE }
+
+            fun flash(res: Int) {
+                flashIcon.setImageResource(res)
+                flashIcon.animate().cancel()
+                flashIcon.visibility = View.VISIBLE
+                flashIcon.alpha = 0f
+                flashIcon.scaleX = 0.7f; flashIcon.scaleY = 0.7f
+                flashIcon.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(120).withEndAction {
+                    flashIcon.animate().alpha(0f).setStartDelay(260).setDuration(220).withEndAction { flashIcon.visibility = View.GONE; flashIcon.animate().setStartDelay(0) }.start()
+                }.start()
+            }
+
+            private fun heartAt(x: Float, y: Float) {
+                bigHeart.animate().cancel()
+                bigHeart.visibility = View.VISIBLE
+                bigHeart.translationX = x - dp(55)
+                bigHeart.translationY = y - dp(55)
+                bigHeart.rotation = (Math.random() * 30 - 15).toFloat()
+                bigHeart.alpha = 1f
+                bigHeart.scaleX = 0.2f; bigHeart.scaleY = 0.2f
+                bigHeart.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(OvershootInterpolator(2.6f)).withEndAction {
+                    bigHeart.animate().alpha(0f).scaleX(1.25f).scaleY(1.25f).translationYBy(-dp(40).toFloat()).setStartDelay(220).setDuration(320).withEndAction { bigHeart.visibility = View.GONE; bigHeart.animate().setStartDelay(0) }.start()
+                }.start()
+            }
+
+            fun popLike() = like.pop()
+            fun popSave() = save.pop()
+            fun popRepost() = repost.pop()
 
             fun whenSurface(f: (SurfaceTexture) -> Unit) { val s = surface; if (s != null) f(s) else waiting = f }
 
@@ -656,26 +1102,41 @@ object PnReels {
             fun bind(r: Reel) {
                 reel = r
                 status.visibility = View.GONE
+                alpha = 1f
+                capOpen = false
+                cap.maxLines = 2
                 name.text = r.author
+                (avatar.background as? GradientDrawable)?.let { g ->
+                    val colors = intArrayOf(0xFFE1306C.toInt(), 0xFF833AB4.toInt(), 0xFFF77737.toInt(), 0xFF405DE6.toInt(), 0xFF2AA198.toInt(), 0xFFC13584.toInt())
+                    g.setColor(colors[Math.abs(r.author.hashCode()) % colors.size])
+                }
+                avatar.text = r.author.trim().take(1).uppercase()
                 cap.text = r.caption
                 cap.visibility = if (r.caption.isEmpty()) View.GONE else View.VISIBLE
+                layoutInsets()
                 bindCounts()
                 setProgress(0f)
             }
 
             fun bindCounts() {
                 val r = reel ?: return
-                fun lab(g: String, n: Int, on: Boolean) = g + "\n" + count(n) .also { }
-                like.text = (if (r.bool("liked")) "\u2665" else "\u2661") + "\n" + count(r.int("likes"))
-                like.setTextColor(if (r.bool("liked")) 0xFFFF3040.toInt() else Color.WHITE)
-                comment.text = "\uD83D\uDCAC\n" + count(r.int("comments"))
-                repost.text = "\u21BB\n" + count(r.int("reposts"))
-                repost.setTextColor(if (r.bool("reposted")) 0xFF4DA3FF.toInt() else Color.WHITE)
-                share.text = "\u27A4"
-                save.text = "\uD83D\uDD16"
-                save.setTextColor(if (r.bool("saved")) 0xFFFFD34D.toInt() else Color.WHITE)
+                val liked = r.bool("liked")
+                like.set(if (liked) R.drawable.pn_ic_heart_filled else R.drawable.pn_ic_heart_outline, if (liked) 0xFFFF3040.toInt() else Color.WHITE, count(r.int("likes")))
+                comment.set(R.drawable.pn_ic_comment, Color.WHITE, count(r.int("comments")))
+                val rp = r.bool("reposted")
+                repost.set(R.drawable.pn_ic_repost, if (rp) 0xFF4DA3FF.toInt() else Color.WHITE, count(r.int("reposts")))
+                share.set(R.drawable.pn_ic_send, Color.WHITE, null)
+                val sv = r.bool("saved")
+                save.set(if (sv) R.drawable.pn_ic_bookmark_filled else R.drawable.pn_ic_bookmark_outline, if (sv) 0xFFFFD34D.toInt() else Color.WHITE, null)
+                more.set(R.drawable.pn_ic_more, Color.WHITE, null)
                 follow.visibility = if (r.bool("mine")) View.GONE else View.VISIBLE
-                follow.text = if (r.bool("following")) t("Following", "تتابعه") else t("Follow", "متابعة")
+                val fo = r.bool("following")
+                follow.text = if (fo) t("Following", "تتابعه") else t("Follow", "متابعة")
+                val g = GradientDrawable()
+                g.cornerRadius = dp(8).toFloat()
+                g.setStroke(dp(1), 0xCCFFFFFF.toInt())
+                g.setColor(if (fo) 0x00000000 else 0x33FFFFFF)
+                follow.background = g
             }
 
             fun recycle() { reel = null; waiting = null }

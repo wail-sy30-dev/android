@@ -73,6 +73,13 @@ object PnVirtualAccount {
         sessions.values.firstOrNull { it.isSignedIn }?.let { PnCtx.cur = it }
     }
 
+    @JvmStatic
+    @Synchronized
+    fun hasSession(): Boolean {
+        load()
+        return sessions.values.any { it.isSignedIn }
+    }
+
     /** Slot of the account in the current context (-1 for a pending sign-in). */
     @JvmStatic
     fun virtualSlot(): Int = PnCtx.slot

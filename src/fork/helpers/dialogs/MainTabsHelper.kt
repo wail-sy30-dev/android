@@ -242,6 +242,7 @@ object MainTabsHelper {
             MainTabsMenuConfig.Item.SAVED -> GlassTabView.TabAnimation.INU_SAVED
             MainTabsMenuConfig.Item.ARCHIVE -> GlassTabView.TabAnimation.INU_ARCHIVE
             MainTabsMenuConfig.Item.PLUGINS -> GlassTabView.TabAnimation.INU_PLUGINS
+            MainTabsMenuConfig.Item.REELS -> GlassTabView.TabAnimation.INU_REELS
         }
         val label = if (item == MainTabsMenuConfig.Item.CHATS) R.string.MainTabsChats else item.labelRes
         val tab = if (item == MainTabsMenuConfig.Item.PROFILE && !InuConfig.BOTTOM_TABS_HIDE_PROFILE_AVATAR.value) {

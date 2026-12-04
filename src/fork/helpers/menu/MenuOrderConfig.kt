@@ -267,12 +267,14 @@ class MainTabsMenuConfig(key: String) : MenuOrderConfig<MainTabsMenuConfig.Item>
         SEARCH("search", 6, R.string.Search, R.drawable.msg_search),
         SAVED("saved", 7, R.string.SavedMessages, R.drawable.msg_saved),
         ARCHIVE("archive", 8, R.string.ArchivedChats, R.drawable.msg_archive),
-        PLUGINS("plugins", 9, R.string.InuPlugins, R.drawable.entiny_plugins);
+        PLUGINS("plugins", 9, R.string.InuPlugins, R.drawable.entiny_plugins),
+        REELS("reels", 10, R.string.PnReelsTab, R.drawable.pn_ic_reels);
 
         override val isFeatureOn: Boolean
             get() = when (this) {
                 FEED -> FeedHelper.isEnabled()
                 PLUGINS -> !BuildConfig.INU_PLUGINLESS
+                REELS -> desu.inugram.helpers.privatenet.PnVirtualAccount.hasSession()
                 else -> true
             }
 
