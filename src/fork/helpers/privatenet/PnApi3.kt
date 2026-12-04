@@ -6,6 +6,7 @@ import org.telegram.tgnet.RequestDelegateTimestamp
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.tl.TL_account
+import org.telegram.tgnet.tl.TL_messages
 
 /** Third batch: per-chat settings (pin, mute, slow mode, disappearing timer, default rights). */
 object PnApi3 {
@@ -65,6 +66,35 @@ object PnApi3 {
                 }
                 return true
             }
+            is TL_account.getWebPagePreview -> {
+                val u = PnPreview.firstUrl(req.message)
+                if (u == null) {
+                    PnApi.reply(onComplete, ts, null, PnApi.error(PnApi.tgError("bad_request")))
+                    return true
+                }
+                val hit = PnPreview.cached(u)
+                if (hit != null) {
+                    val r = TL_messages.webPagePreview()
+                    r.media = PnPreview.media(u, hit)
+                    PnApi.reply(onComplete, ts, r, null)
+                    return true
+                }
+                PnClient.requestWhenReady("web.preview", mapOf("url" to u)) { res ->
+                    val p = if (PnClient.ok(res)) res.getAsJsonObject("preview") else null
+                    val r = TL_messages.webPagePreview()
+                    if (p != null) {
+                        PnPreview.put(u, p)
+                        r.media = PnPreview.media(u, p)
+                    } else {
+                        r.media = TLRPC.TL_messageMediaEmpty()
+                    }
+                    PnApi.reply(onComplete, ts, r, null)
+                }
+                return true
+            }
+            is TLRPC.TL_messages_markDialogUnread -> {
+                val peer = PnApi.resolve((req.peer as? TLRPC.TL_inputDialogPeer)?.peer) ?: return false
+                val p = peerParams(peer)
             is TLRPC.TL_messages_reorderPinnedDialogs -> {
                 val items = ArrayList<Map<String, Any?>>()
                 val peers = ArrayList<PnApi.Peer>()
