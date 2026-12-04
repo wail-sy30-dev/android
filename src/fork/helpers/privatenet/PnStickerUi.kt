@@ -26,6 +26,17 @@ object PnStickerUi {
 
     private fun ar() = java.util.Locale.getDefault().language == "ar"
     private fun t(en: String, a: String) = if (ar()) a else en
+    /** Make stock re-ask for the installed sticker sets, so a new pack shows in the list and the panel at once. */
+    fun reloadStock() {
+        AndroidUtilities.runOnUIThread {
+            try {
+                val slot = PnVirtualAccount.virtualSlot().let { if (it >= 0) it else org.telegram.messenger.UserConfig.selectedAccount }
+                val mdc = org.telegram.messenger.MediaDataController.getInstance(slot)
+                mdc.loadStickers(org.telegram.messenger.MediaDataController.TYPE_IMAGE, false, true)
+            } catch (_: Throwable) { }
+        }
+    }
+
     fun importTitle() = t("Import sticker pack by link", "استيراد حزمة ملصقات بالرابط")
     fun createTitle() = t("Create sticker pack", "إنشاء حزمة ملصقات")
 
@@ -67,7 +78,7 @@ object PnStickerUi {
                 AndroidUtilities.runOnUIThread {
                     if (pack != null) {
                         PnClient.requestWhenReady("sticker.install", mapOf("pack" to pack.get("id").asLong.toString())) { _ ->
-                            AndroidUtilities.runOnUIThread { d.setMessage(t("Done: ", "تم: ") + (pack.get("title")?.asString ?: "")) }
+                            reloadStock(); AndroidUtilities.runOnUIThread { d.setMessage(t("Done: ", "تم: ") + (pack.get("title")?.asString ?: "")) }
                         }
                     } else d.setMessage(t("Could not import this pack.", "تعذّر استيراد هذه الحزمة."))
                 }
@@ -152,6 +163,7 @@ object PnStickerUi {
                     PnClient.requestWhenReady("sticker.add", mapOf("pack" to pid, "media_id" to mid, "emoji" to "\uD83D\uDE00")) { r -> if (PnClient.ok(r)) n++; l2.countDown() }
                     l2.await(30, java.util.concurrent.TimeUnit.SECONDS)
                 }
+                reloadStock()
                 say(t("Done: ", "تم: ") + title + " (" + n + "/" + uris.size + ")")
             }
         }.start()
