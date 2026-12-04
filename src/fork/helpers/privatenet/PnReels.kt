@@ -68,6 +68,7 @@ object PnReels {
         return ReelsFragment(0, true)
     }
 
+    @JvmStatic
     fun createNotificationsTab(): BaseFragment {
         PnVirtualAccount.ensureCtx()
         return PnNotifications(true)
