@@ -152,7 +152,7 @@ object PnReels {
 
     internal fun describe(e: JsonObject): String {
         val from = e.get("from")?.asString ?: ""
-        return if (e.get("kind")?.asString == "like") from + t(" liked your reel", " أعجب بالريل الخاص بك")
+        return if (e.get("kind")?.asString == "like") from + t(" liked your video", " أعجب بالفيديو الخاص بك")
         else from + t(" commented: ", " علّق: ") + (e.get("text")?.asString ?: "")
     }
 

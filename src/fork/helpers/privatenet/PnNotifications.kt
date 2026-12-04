@@ -36,9 +36,18 @@ object PnNotifCache {
         if (o.has("thumb")) n.add("thumb", o.get("thumb"))
         if (o.has("text")) n.add("text", o.get("text"))
         n.addProperty("ts", System.currentTimeMillis())
+        val grouped = o.get("kind")?.asString.let { it == "like" || it == "follow" }
+        if (grouped) { n.addProperty("count", o.get("count")?.takeIf { !it.isJsonNull }?.asInt ?: 1) }
         val out = com.google.gson.JsonArray()
         out.add(n)
-        l.forEach { if (out.size() < 400) out.add(it) }
+        val day = 86_400_000L
+        val now = System.currentTimeMillis()
+        // a pushed like/follow replaces the same group (same kind and reel, same day) instead of adding a second row
+        l.forEach {
+            val x = it.asJsonObject
+            val same = grouped && x.get("kind")?.asString == o.get("kind")?.asString && (x.get("reel_id")?.asInt ?: 0) == (o.get("reel_id")?.asInt ?: 0) && now / day == (x.get("ts")?.asLong ?: 0L) / day
+            if (!same && out.size() < 400) out.add(it)
+        }
         list = out
         listener?.let { AndroidUtilities.runOnUIThread(it) }
     }
@@ -191,14 +200,18 @@ class PnNotifications(private val inTab: Boolean) : BaseFragment() {
         l1.setTypeface(AndroidUtilities.bold())
         l1.maxLines = 1
         l1.ellipsize = android.text.TextUtils.TruncateAt.END
-        l1.text = if (un.isEmpty()) name else "$name  @$un"
+        l1.text = if (un.isEmpty() || others > 0) name else "$name  @$un"
         val l2 = TextView(c)
         l2.setTextColor(col(Theme.key_windowBackgroundWhiteGrayText))
         l2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
         l2.maxLines = 2
         l2.ellipsize = android.text.TextUtils.TruncateAt.END
-        val act = when (kind) {
-            "like" -> t("liked your reel", "أعجبه الريل الخاص بك")
+        val cnt = n.get("count")?.takeIf { !it.isJsonNull }?.asInt ?: 1
+        val others = cnt - 1
+        val act = if (others > 0 && kind == "like") t("and $others others liked your video", "و$others آخرون أعجبهم الفيديو الخاص بك")
+        else if (others > 0 && kind == "follow") t("and $others others followed you", "و$others آخرون تابعوك")
+        else when (kind) {
+            "like" -> t("liked your video", "أعجبه الفيديو الخاص بك")
             "comment" -> t("commented: ", "علّق: ") + (n.get("text")?.takeIf { !it.isJsonNull }?.asString ?: "")
             "follow" -> t("started following you", "بدأ بمتابعتك")
             else -> ""
@@ -214,7 +227,8 @@ class PnNotifications(private val inTab: Boolean) : BaseFragment() {
         if (unread) r.setBackgroundColor(0x1A2A8BDB) else r.setBackgroundResource(android.R.drawable.list_selector_background)
         val sid = from?.get("id")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
         r.setOnClickListener {
-            if (kind == "follow" && sid > 0) presentFragment(PnReelGridFragment(sid, name))
+            if (kind == "follow" && others > 0) PnProfile.openList(this, org.telegram.messenger.UserConfig.getInstance(PnCtx.cur.slot).getClientUserId(), true)
+            else if (kind == "follow" && sid > 0) presentFragment(PnReelGridFragment(sid, name))
             else if (reelId > 0) PnReels.open(this, reelId)
         }
         return r
