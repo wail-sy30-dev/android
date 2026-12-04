@@ -352,6 +352,21 @@ object PnMedia {
         }
     }
 
+    /** One HTTP Range read of [offset, offset+limit) from the server; null when the server cannot answer it. */
+    private fun rangeBytes(token: String, mediaId: String, offset: Long, limit: Int): ByteArray? {
+        return try {
+            val c = URL(baseUrl() + "/media/" + mediaId).openConnection() as HttpURLConnection
+            c.connectTimeout = 30000
+            c.readTimeout = 60000
+            c.setRequestProperty("Authorization", "Bearer $token")
+            c.setRequestProperty("Range", "bytes=$offset-${offset + limit - 1}")
+            if (c.responseCode != 206) { c.disconnect(); return null }
+            c.inputStream.use { it.readBytes() }.takeIf { it.isNotEmpty() }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     /** Wait until bytes [0, upTo) exist (or the download ended). Returns the file to read from, or null on failure. */
     private fun fileWithBytes(token: String, mediaId: String, upTo: Long): File? {
         val f = cacheFile(mediaId)
@@ -430,6 +445,23 @@ object PnMedia {
                 }
                 Thread {
                     // answer as soon as THIS part has arrived, so stock's download progress follows the real transfer
+                    // a part far ahead of the running download (a video seeking to its end index, or playing before the file is in) is fetched by HTTP Range instead of waiting for everything before it
+                    val ahead = !photo && offset > (dls[mediaId]?.got ?: 0L) + 2L * 1024 * 1024
+                    if (ahead) {
+                        startDownload(token, mediaId)
+                        val bytes = rangeBytes(token, mediaId, offset, limit)
+                        if (bytes != null) {
+                            val r = TLRPC.TL_upload_file()
+                            r.type = TLRPC.TL_storage_fileUnknown()
+                            r.mtime = 0
+                            val nb = NativeByteBuffer(bytes.size)
+                            nb.writeBytes(bytes, 0, bytes.size)
+                            nb.position(0)
+                            r.bytes = nb
+                            PnApi.reply(onComplete, ts, r, null)
+                            return@Thread
+                        }
+                    }
                     val f = fileWithBytes(token, mediaId, offset + limit)
                     if (f == null) PnApi.reply(onComplete, ts, null, PnApi.error("LOCATION_INVALID"))
                     else serve(f, offset, limit, photo, onComplete, ts)
