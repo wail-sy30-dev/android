@@ -62,6 +62,18 @@ object PnReactions {
 
     private fun key(s: String) = s.replace("\uFE0F", "")
 
+    /** Emoji the user removed from the reaction set (base code points; skin tones and gender variants match too). */
+    private val BLOCKED_CP = setOf(
+        0x1F34C, 0x1F37E, 0x1F48B, 0x1F4A9, 0x1F921, 0x1F47B, 0x1F54A, 0x1F595, 0x1F384, 0x2603, 0x26C4,
+        0x1F485, 0x1F5FF, 0x1F47E, 0x1F937,
+    )
+
+    private fun blocked(s: String?): Boolean {
+        if (s.isNullOrEmpty()) return false
+        val cp = s.codePointAt(0)
+        return cp in BLOCKED_CP
+    }
+
     /** More built-in reactions (drawn on the phone) so the picker is a full grid even with no Telegram account. */
     private val EXTRA = listOf(
         "\uD83D\uDE02", "\uD83D\uDE0D", "\uD83E\uDD70", "\uD83D\uDE18", "\uD83D\uDE0A", "\uD83D\uDE09", "\uD83D\uDE0B", "\uD83D\uDE0C",
@@ -72,7 +84,7 @@ object PnReactions {
         "\uD83C\uDF53", "\uD83C\uDF7E", "\uD83D\uDC8B", "\uD83D\uDCA9", "\uD83E\uDD21", "\uD83D\uDC7B", "\uD83D\uDE08", "\uD83D\uDC80",
     ).distinct()
 
-    private val ALL: List<String> by lazy { (WANTED + EXTRA.filter { e -> WANTED.none { key(it) == key(e) } }) }
+    private val ALL: List<String> by lazy { (WANTED + EXTRA.filter { e -> !blocked(e) && WANTED.none { key(it) == key(e) } }) }
 
     /** Stock entries for the wanted emoji; any the stock catalogue lacks are built from the stock animated emoji sticker. */
     private fun restrict(real: Int, stock: List<TLRPC.TL_availableReaction>): List<TLRPC.TL_availableReaction> {
@@ -87,7 +99,7 @@ object PnReactions {
         // then every other free stock reaction, so the picker is a full grid
         for (r in stock) {
             val k = key(r.reaction ?: "")
-            if (k.isEmpty() || r.premium || !seen.add(k)) continue
+            if (k.isEmpty() || r.premium || blocked(k) || !seen.add(k)) continue
             out.add(r)
         }
         return out
