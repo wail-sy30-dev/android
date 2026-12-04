@@ -2502,4 +2502,5 @@
     <string name="InuPnPinPrompt">كلمة مرور الحساب</string>
     <string name="InuPnWeakPin">كلمة المرور: 4-32 حرفاً أو رقماً</string>
     <string name="InuPnWrongPin">كلمة المرور غير صحيحة، نطلب رمز تحقق جديداً</string>
+    <string name="PnReelsTab">ريلز</string>
 </resources>
