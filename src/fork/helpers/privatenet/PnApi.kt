@@ -610,9 +610,13 @@ object PnApi {
                     if (PnClient.ok(res)) {
                         val c = PnClient.parseChannel(res.getAsJsonObject("channel"))
                         PnStore.saveChannel(c.copy(role = "owner"))
-                        // the server already wrote the creation service message; sync pulls it in
-                        PnBridge.sync()
-                        reply(onComplete, ts, updatesWithChannel(c.id), null)
+                        // the server wrote the creation service message: fetch it first, because a chat-list row needs a stored last message
+                        PnClient.requestWhenReady("channel.history", mapOf("channel" to c.id, "limit" to 20)) { hr ->
+                            if (PnClient.ok(hr)) PnStore.inTx { hr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) } }
+                            PnFresh.mark("channel", c.id)
+                            PnBridge.sync()
+                            reply(onComplete, ts, updatesWithChannel(c.id), null)
+                        }
                     } else {
                         reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
                     }
