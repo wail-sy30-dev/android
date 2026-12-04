@@ -49,6 +49,7 @@ import org.telegram.messenger.VideoEditedInfo
 import org.telegram.messenger.video.MediaCodecVideoConvertor
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.BaseFragment
+import org.telegram.ui.ActionBar.Theme
 import java.io.ByteArrayOutputStream
 import java.io.File
 
@@ -903,17 +904,82 @@ object PnReels {
         private fun askCaption(src: File, durMs: Long) {
             setBusy(null)
             val act = parentActivity ?: return
+            // stock-style bottom sheet: round video preview, caption field with counter, full-width Post button
+            val sheet = org.telegram.ui.ActionBar.BottomSheet(act, true)
+            val root = LinearLayout(act)
+            root.orientation = LinearLayout.VERTICAL
+            root.setPadding(dp(20), dp(16), dp(20), dp(16))
+            val title = TextView(act)
+            title.text = t("New reel", "ريل جديد")
+            title.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+            title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 20f)
+            title.setTypeface(AndroidUtilities.bold())
+            root.addView(title, LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(14) })
+            val row = LinearLayout(act)
+            row.orientation = LinearLayout.HORIZONTAL
+            val prev = ImageView(act)
+            prev.scaleType = ImageView.ScaleType.CENTER_CROP
+            prev.setBackgroundColor(0xFF1B1B1B.toInt())
+            prev.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(10).toFloat()) }
+            }
+            prev.clipToOutline = true
+            row.addView(prev, LinearLayout.LayoutParams(dp(84), dp(132)))
+            Thread {
+                try {
+                    val mr = MediaMetadataRetriever()
+                    mr.setDataSource(src.absolutePath)
+                    val fr = mr.getFrameAtTime(0)
+                    mr.release()
+                    if (fr != null) AndroidUtilities.runOnUIThread { prev.setImageBitmap(fr) }
+                } catch (_: Throwable) { }
+            }.start()
+            val col = LinearLayout(act)
+            col.orientation = LinearLayout.VERTICAL
             val input = EditText(act)
-            input.hint = t("Write a caption", "اكتب وصفاً")
-            input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            val box = FrameLayout(act)
-            box.setPadding(dp(20), dp(8), dp(20), 0)
-            box.addView(input)
-            android.app.AlertDialog.Builder(act)
-                .setTitle(t("New reel", "ريل جديد"))
-                .setView(box)
-                .setPositiveButton(t("Post", "نشر")) { _, _ -> pendingCaption = input.text.toString().trim(); publish(src, durMs) }
-                .setNegativeButton(android.R.string.cancel, null).show()
+            input.hint = t("Write a caption...", "اكتب وصفاً...")
+            input.setHintTextColor(Theme.getColor(Theme.key_dialogTextGray2))
+            input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+            input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 17f)
+            input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            input.gravity = Gravity.TOP or Gravity.START
+            input.background = null
+            input.setPadding(dp(12), dp(4), dp(4), dp(4))
+            input.filters = arrayOf(android.text.InputFilter.LengthFilter(2200))
+            col.addView(input, LinearLayout.LayoutParams(-1, 0, 1f))
+            val cnt = TextView(act)
+            cnt.setTextColor(Theme.getColor(Theme.key_dialogTextGray2))
+            cnt.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13f)
+            cnt.gravity = Gravity.END
+            cnt.setPadding(0, 0, dp(4), 0)
+            cnt.text = "0/2200"
+            input.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
+                override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) { cnt.text = (a?.length ?: 0).toString() + "/2200" }
+                override fun afterTextChanged(e: android.text.Editable?) {}
+            })
+            col.addView(cnt, LinearLayout.LayoutParams(-1, -2))
+            row.addView(col, LinearLayout.LayoutParams(0, dp(132), 1f).also { it.marginStart = dp(8) })
+            root.addView(row, LinearLayout.LayoutParams(-1, -2))
+            val post = TextView(act)
+            post.text = t("Post", "نشر")
+            post.setTextColor(Color.WHITE)
+            post.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 16f)
+            post.setTypeface(AndroidUtilities.bold())
+            post.gravity = Gravity.CENTER
+            val bg = GradientDrawable()
+            bg.cornerRadius = dp(8).toFloat()
+            bg.setColor(Theme.getColor(Theme.key_featuredStickers_addButton))
+            post.background = bg
+            post.setOnClickListener {
+                pendingCaption = input.text.toString().trim()
+                sheet.dismiss()
+                publish(src, durMs)
+            }
+            root.addView(post, LinearLayout.LayoutParams(-1, dp(48)).also { it.topMargin = dp(16) })
+            sheet.setCustomView(root)
+            sheet.setOnDismissListener { }
+            showDialog(sheet)
         }
 
         private fun fail(s: String) { AndroidUtilities.runOnUIThread { setBusy(null); toast(s) } }
