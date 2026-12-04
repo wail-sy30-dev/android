@@ -195,6 +195,7 @@ object PnReels {
         private var rv: RecyclerView? = null
         private var adapter: PageAdapter? = null
         private var empty: TextView? = null
+        private val avatarCache = HashMap<Long, Bitmap?>()
         private var tabAll: TextView? = null
         private var tabFriends: TextView? = null
         private var player: MediaPlayer? = null
@@ -307,7 +308,7 @@ object PnReels {
             all.setOnClickListener { setScope("all") }
             fr.setOnClickListener { setScope("friends") }
             tabAll = all; tabFriends = fr
-            tabs.addView(all); tabs.addView(fr)
+            tabs.addView(all)
             top.addView(tabs, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             val plus = ImageView(context)
             plus.setImageResource(R.drawable.pn_ic_plus)
@@ -1033,15 +1034,15 @@ object PnReels {
                 addView(bar, LayoutParams(0, dp(2), Gravity.BOTTOM or Gravity.START))
                 col.orientation = LinearLayout.VERTICAL
                 col.gravity = Gravity.CENTER_HORIZONTAL
-                for (v in listOf(like, comment, repost, share, save, more)) col.addView(v, LinearLayout.LayoutParams(dp(60), -2))
+                for (v in listOf(like, comment, share, save, more)) col.addView(v, LinearLayout.LayoutParams(dp(60), -2))
                 addView(col, LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM))
                 info.orientation = LinearLayout.VERTICAL
                 val row = LinearLayout(c)
                 row.orientation = LinearLayout.HORIZONTAL
                 row.gravity = Gravity.CENTER_VERTICAL
-                avatar = circleInitial(c, "?", 36)
-                row.addView(avatar, LinearLayout.LayoutParams(dp(36), dp(36)))
-                name.setTextColor(Color.WHITE); name.setTypeface(null, Typeface.BOLD); name.textSize = 15f
+                avatar = circleInitial(c, "?", 44)
+                row.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)))
+                name.setTextColor(Color.WHITE); name.setTypeface(null, Typeface.BOLD); name.textSize = 15f; name.maxLines = 1; name.ellipsize = android.text.TextUtils.TruncateAt.END; name.maxWidth = dp(180)
                 name.setShadowLayer(dp(2).toFloat(), 0f, 0f, 0x99000000.toInt())
                 follow.setTextColor(Color.WHITE); follow.textSize = 13f; follow.setTypeface(null, Typeface.BOLD)
                 follow.setPadding(dp(12), dp(5), dp(12), dp(5))
@@ -1116,6 +1117,45 @@ object PnReels {
                 if (lp.width != w) { lp.width = w; bar.layoutParams = lp }
             }
 
+            private fun bindAvatar(r: Reel) {
+                val uid = r.authorId
+                if (uid <= 0) return
+                fun apply(bm: Bitmap?) {
+                    if (bm == null || reel?.authorId != uid) return
+                    val d = android.graphics.drawable.BitmapDrawable(avatar.resources, bm)
+                    avatar.background = d
+                    avatar.text = ""
+                }
+                if (avatarCache.containsKey(uid)) { apply(avatarCache[uid]); return }
+                call("avatar.get", mapOf("user" to uid)) { res ->
+                    var bm: Bitmap? = null
+                    try {
+                        val b64 = if (PnClient.ok(res)) res.get("data")?.asString ?: "" else ""
+                        if (b64.isNotEmpty()) {
+                            val raw = android.util.Base64.decode(b64, android.util.Base64.NO_WRAP)
+                            val src = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.size)
+                            if (src != null) {
+                                val sz = dp(88)
+                                val side = minOf(src.width, src.height)
+                                val sq = Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
+                                val scaled = Bitmap.createScaledBitmap(sq, sz, sz, true)
+                                val out = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+                                val cv = android.graphics.Canvas(out)
+                                val pt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                                cv.drawCircle(sz / 2f, sz / 2f, sz / 2f - dp(2), pt)
+                                pt.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN)
+                                cv.drawBitmap(scaled, 0f, 0f, pt)
+                                val ring = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                                ring.style = android.graphics.Paint.Style.STROKE; ring.strokeWidth = dp(2).toFloat(); ring.color = Color.WHITE
+                                cv.drawCircle(sz / 2f, sz / 2f, sz / 2f - dp(1), ring)
+                                bm = out
+                            }
+                        }
+                    } catch (_: Throwable) {}
+                    ui.post { avatarCache[uid] = bm; apply(bm) }
+                }
+            }
+
             fun bind(r: Reel) {
                 reel = r
                 status.visibility = View.GONE
@@ -1128,6 +1168,8 @@ object PnReels {
                     g.setColor(colors[Math.abs(r.author.hashCode()) % colors.size])
                 }
                 avatar.text = r.author.trim().take(1).uppercase()
+                avatar.setCompoundDrawables(null, null, null, null)
+                bindAvatar(r)
                 cap.text = r.caption
                 cap.visibility = if (r.caption.isEmpty()) View.GONE else View.VISIBLE
                 layoutInsets()
