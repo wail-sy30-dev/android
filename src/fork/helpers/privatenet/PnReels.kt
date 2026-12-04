@@ -670,8 +670,24 @@ object PnReels {
             val act = parentActivity ?: return
             val l = link(r)
             try {
-                // stock share sheet: his chats and contacts, optional message, send; the chat shows our reel link, which opens in the player
-                showDialog(org.telegram.ui.Components.ShareAlert.createShareAlert(act, null, l, false, l, false))
+                // stock chat picker bound to the private-server account (the stock share sheet always listed the real account), then the link is sent through that account
+                val slot = PnCtx.cur.slot
+                val args = android.os.Bundle().apply {
+                    putBoolean("onlySelect", true)
+                    putInt("dialogsType", org.telegram.ui.DialogsActivity.DIALOGS_TYPE_FORWARD)
+                    putBoolean("canSelectTopics", false)
+                    putBoolean("allowSwitchAccount", false)
+                }
+                val picker = org.telegram.ui.DialogsActivity(args)
+                picker.setCurrentAccount(slot)
+                picker.setDelegate { fragment, dids, _, _, _, _, _, _ ->
+                    val helper = org.telegram.messenger.SendMessagesHelper.getInstance(slot)
+                    for (key in dids) helper.sendMessage(org.telegram.messenger.SendMessagesHelper.SendMessageParams.of(l, key.dialogId, null, null, null, true, null, null, null, true, 0, 0, null, false))
+                    fragment.finishFragment()
+                    toast(t("Sent", "تم الإرسال"))
+                    true
+                }
+                presentFragment(picker)
             } catch (_: Throwable) {
                 val i = Intent(Intent.ACTION_SEND)
                 i.type = "text/plain"

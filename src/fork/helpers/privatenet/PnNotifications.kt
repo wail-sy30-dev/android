@@ -24,6 +24,8 @@ import org.telegram.ui.ActionBar.Theme
 object PnNotifCache {
     @Volatile var list: com.google.gson.JsonArray? = null
     @Volatile var stale = true
+    @Volatile var hasMore = false
+    @Volatile var loadingMore = false
     @Volatile var listener: Runnable? = null
 
     @JvmStatic
@@ -36,7 +38,7 @@ object PnNotifCache {
         n.addProperty("ts", System.currentTimeMillis())
         val out = com.google.gson.JsonArray()
         out.add(n)
-        l.forEach { if (out.size() < 100) out.add(it) }
+        l.forEach { if (out.size() < 400) out.add(it) }
         list = out
         listener?.let { AndroidUtilities.runOnUIThread(it) }
     }
@@ -97,6 +99,11 @@ class PnNotifications(private val inTab: Boolean) : BaseFragment() {
         e.visibility = View.GONE
         root.addView(e, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         box = lin; empty = e
+        // paging: when the scroll nears the end, ask the server for the next page older than the oldest loaded row (one indexed range read)
+        sv.viewTreeObserver.addOnScrollChangedListener {
+            val child = sv.getChildAt(0) ?: return@addOnScrollChangedListener
+            if (PnNotifCache.hasMore && !PnNotifCache.loadingMore && child.bottom - (sv.height + sv.scrollY) < dp(400)) loadMore()
+        }
         fragmentView = root
         return root
     }
@@ -128,13 +135,34 @@ class PnNotifications(private val inTab: Boolean) : BaseFragment() {
         val cached = PnNotifCache.list
         if (cached != null && !PnNotifCache.stale) { render(cached); return }
         PnCtx.with(sess) {
-            PnClient.requestWhenReady("reel.notifications", mapOf("limit" to 100)) { res ->
+            PnClient.requestWhenReady("reel.notifications", mapOf("limit" to 40)) { res ->
                 AndroidUtilities.runOnUIThread {
                     if (!PnClient.ok(res)) return@runOnUIThread
                     val arr = res.getAsJsonArray("notifications")
                     PnNotifCache.list = arr ?: com.google.gson.JsonArray()
                     PnNotifCache.stale = false
+                    PnNotifCache.hasMore = res.get("has_more")?.asBoolean ?: false
                     render(PnNotifCache.list)
+                }
+            }
+        }
+    }
+
+    private fun loadMore() {
+        val cur = PnNotifCache.list ?: return
+        if (cur.size() == 0 || !::sess.isInitialized) return
+        val oldest = cur[cur.size() - 1].asJsonObject.get("ts")?.asLong ?: return
+        PnNotifCache.loadingMore = true
+        PnCtx.with(sess) {
+            PnClient.requestWhenReady("reel.notifications", mapOf("limit" to 40, "before" to oldest)) { res ->
+                AndroidUtilities.runOnUIThread {
+                    PnNotifCache.loadingMore = false
+                    if (!PnClient.ok(res)) return@runOnUIThread
+                    val add = res.getAsJsonArray("notifications") ?: com.google.gson.JsonArray()
+                    val l = PnNotifCache.list ?: return@runOnUIThread
+                    add.forEach { l.add(it) }
+                    PnNotifCache.hasMore = res.get("has_more")?.asBoolean ?: false
+                    render(l)
                 }
             }
         }
