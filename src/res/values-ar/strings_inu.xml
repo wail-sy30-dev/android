@@ -2472,6 +2472,7 @@
     <string name="InuPnCodeWrong">الرمز غير صحيح</string>
     <string name="InuPnAlreadyAdded">هذا الحساب مضاف مسبقاً</string>
     <string name="InuPnNoSlot">وصلت للحد الأقصى من الحسابات</string>
+    <string name="InuPnOneAccount">حساب أبو عثمان واحد فقط لكل جهاز. سجّل الخروج من الحساب الحالي أولا.</string>
     <string name="InuPnAddAccount">إضافة حساب آخر</string>
     <string name="InuPnCodeIs">الرمز: %1$s</string>
     <string name="InuPnSignedIn">تم تسجيل الدخول</string>

@@ -161,6 +161,12 @@ object PnClient {
         return arr.toString()
     }
 
+    /** Anonymous per-device id (hash of ANDROID_ID) so the server can limit accounts per device. */
+    fun deviceId(): String = try {
+        val raw = android.provider.Settings.Secure.getString(org.telegram.messenger.ApplicationLoader.applicationContext.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: ""
+        if (raw.isEmpty()) "" else java.security.MessageDigest.getInstance("SHA-256").digest(("abg:" + raw).toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
+    } catch (_: Throwable) { "" }
+
     fun ok(res: JsonObject): Boolean = res.get("ok")?.asBoolean ?: false
     fun errorCode(res: JsonObject): String = res.getAsJsonObject("error")?.get("code")?.asString ?: "unknown"
 }

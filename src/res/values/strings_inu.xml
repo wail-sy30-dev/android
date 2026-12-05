@@ -2508,6 +2508,7 @@
     <string name="InuPnCodeWrong">Wrong code</string>
     <string name="InuPnAlreadyAdded">This account is already added</string>
     <string name="InuPnNoSlot">Maximum number of accounts reached</string>
+    <string name="InuPnOneAccount">One Abu Othman account per device. Sign out of the current one first.</string>
     <string name="InuPnAddAccount">Add another account</string>
     <string name="InuPnCodeIs">Code: %1$s</string>
     <string name="InuPnSignedIn">Signed in</string>

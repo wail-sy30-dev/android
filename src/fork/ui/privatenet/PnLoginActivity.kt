@@ -211,6 +211,7 @@ class PnLoginActivity @JvmOverloads constructor(private val startNumber: String?
     private fun signIn(number: String, code: String, name: String?, pin: String) {
         val params = mutableMapOf("number" to number, "code" to code, "pin" to pin, "device" to ("AboOthmanGram " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL))
         if (name != null) params["name"] = name
+        PnClient.deviceId().takeIf { it.isNotEmpty() }?.let { params["did"] = it }
         PnClient.requestWhenReady("auth.sign_in", params) { res ->
             AndroidUtilities.runOnUIThread {
                 if (PnClient.ok(res)) {
@@ -245,6 +246,8 @@ class PnLoginActivity @JvmOverloads constructor(private val startNumber: String?
                         // with a fresh code and ask for the PIN again.
                         toast(LocaleController.getString(R.string.InuPnWrongPin))
                         requestCode(number)
+                    } else if (errCode == "device_limit") {
+                        toast(LocaleController.getString(R.string.InuPnOneAccount))
                     } else {
                         toast(errCode)
                     }

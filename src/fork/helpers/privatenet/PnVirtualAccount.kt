@@ -264,6 +264,14 @@ object PnVirtualAccount {
         }
     }
 
+    /** True when another Abu Othman account is already signed in on this device (one per device). */
+    @JvmStatic
+    @Synchronized
+    fun otherAccountExists(account: Int): Boolean {
+        load()
+        return sessions.keys.any { it != account }
+    }
+
     /** Sign the account out: forget the session and clear its Telegram slot. */
     fun remove(sess: PnSession) {
         val slot = sess.slot
