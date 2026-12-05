@@ -139,11 +139,14 @@ class PnLoginActivity @JvmOverloads constructor(private val startNumber: String?
     }
 
     private fun requestCode(number: String) {
-        val params = if (number.isEmpty()) emptyMap() else mapOf("number" to number)
+        val params = HashMap<String, String>()
+        if (number.isNotEmpty()) params["number"] = number
+        PnClient.deviceId().takeIf { it.isNotEmpty() }?.let { params["did"] = it }
         PnClient.requestWhenReady("auth.request_code", params) { res ->
             AndroidUtilities.runOnUIThread {
                 if (!PnClient.ok(res)) {
-                    toast(PnClient.errorCode(res))
+                    val ec = PnClient.errorCode(res)
+                    toast(if (ec == "device_limit") LocaleController.getString(R.string.InuPnOneAccount) else ec)
                     return@runOnUIThread
                 }
                 val code = res.get("code").asString
