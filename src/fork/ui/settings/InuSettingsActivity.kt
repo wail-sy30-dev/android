@@ -93,6 +93,7 @@ class InuSettingsActivity : SettingsPageActivity() {
         if (desu.inugram.helpers.privatenet.PnClient.isAdmin) {
             // admin only: server-side migration via the runner (stored read-only Telegram session)
             items.add(mkSubPageButton(BUTTON_PN_MIGRATE_SRV, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnMigrateServer.title()))
+            items.add(mkSubPageButton(BUTTON_PN_MIGRATE_SRV_BETA, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnMigrateServer.titleBeta()))
             items.add(UItem.asShadow(null))
         }
 
@@ -157,6 +158,7 @@ class InuSettingsActivity : SettingsPageActivity() {
             BUTTON_PN_REELS -> desu.inugram.helpers.privatenet.PnReels.open(this)
             BUTTON_PN_MIGRATE -> desu.inugram.helpers.privatenet.PnMigrate.showDialog(ctx)
             BUTTON_PN_MIGRATE_SRV -> desu.inugram.helpers.privatenet.PnMigrateServer.showDialog(ctx)
+            BUTTON_PN_MIGRATE_SRV_BETA -> desu.inugram.helpers.privatenet.PnMigrateServer.showDialog(ctx, true)
             CAT_ABOUT -> presentFragment(AdditionalSettingsActivity())
             // #if PLUGINS
             BUTTON_PLUGINS -> presentFragment(PluginsActivity())
@@ -190,6 +192,7 @@ class InuSettingsActivity : SettingsPageActivity() {
         private val BUTTON_PRIVATENET = InuUtils.generateId()
         private val BUTTON_PN_MIGRATE = InuUtils.generateId()
         private val BUTTON_PN_MIGRATE_SRV = InuUtils.generateId()
+        private val BUTTON_PN_MIGRATE_SRV_BETA = InuUtils.generateId()
         private val BUTTON_PN_STK_IMPORT = InuUtils.generateId()
         private val BUTTON_PN_STK_CREATE = InuUtils.generateId()
         private val BUTTON_PN_REELS = InuUtils.generateId()

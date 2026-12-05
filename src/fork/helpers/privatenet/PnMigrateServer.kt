@@ -30,6 +30,8 @@ object PnMigrateServer {
 
     fun title(): String = t("Migrate via server (admin)", "نقل عبر الخادم (مشرف)")
 
+    fun titleBeta(): String = t("Migrate via server (Telegram beta)", "نقل عبر الخادم (تلغرام بيتا)")
+
     private fun statusText(job: com.google.gson.JsonObject): String {
         val status = job.get("status")?.asString ?: "?"
         val done = job.get("done")?.asLong ?: 0
@@ -76,7 +78,7 @@ object PnMigrateServer {
 
     private fun jstr(o: com.google.gson.JsonObject?, k: String): String = o?.get(k)?.takeIf { !it.isJsonNull }?.asString ?: ""
 
-    fun showDialog(ctx: Context) {
+    fun showDialog(ctx: Context, beta: Boolean = false) {
         val e1 = field(ctx, "", InputType.TYPE_CLASS_TEXT)
         val e2 = field(ctx, "", InputType.TYPE_CLASS_TEXT)
         val e3 = field(ctx, "", InputType.TYPE_CLASS_TEXT)
@@ -84,7 +86,7 @@ object PnMigrateServer {
         box.orientation = android.widget.LinearLayout.VERTICAL
         for (e in listOf(e1, e2, e3)) box.addView(e, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 24f, 0f, 24f, 0f))
         val d = AlertDialog.Builder(ctx)
-            .setTitle(title())
+            .setTitle(if (beta) titleBeta() else title())
             .setMessage(t("Loading...", "جارٍ التحميل..."))
             .setView(box)
             .setPositiveButton("-", null)
@@ -117,17 +119,21 @@ object PnMigrateServer {
             val err = jstr(login, "error")
             val errLine = if (err.isNotEmpty()) "\n" + t("Last error: ", "آخر خطأ: ") + err else ""
             val runner = login.get("runner_online")?.asBoolean ?: false
+            val loginTest = login.get("test")?.takeIf { !it.isJsonNull }?.asBoolean ?: false
             val rn = if (!runner && st != "none") "\n" + t("(runner offline, waiting)", "(المنفّذ غير متصل، بالانتظار)") else ""
             ui {
                 when (st) {
                     "none", "error", "" -> {
                         mode = "setup"
-                        show(e1, "api_id", InputType.TYPE_CLASS_NUMBER, true)
-                        show(e2, "api_hash", InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, true)
+                        if (beta) { show(e1, "", 0, false); show(e2, "", 0, false) } else {
+                            show(e1, "api_id", InputType.TYPE_CLASS_NUMBER, true)
+                            show(e2, "api_hash", InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, true)
+                        }
                         show(e3, t("Phone with country code, e.g. +9639...", "رقم الهاتف مع رمز الدولة +963..."), InputType.TYPE_CLASS_PHONE, true)
                         pos().text = t("Connect", "اتصال"); pos().isEnabled = true
                         neu().visibility = android.view.View.GONE
-                        msg(t("Log in to your Telegram account once (get api_id and api_hash from my.telegram.org). The session stays saved on the server, encrypted, read-only use.", "سجّل الدخول إلى حسابك في تلغرام مرة واحدة (احصل على api_id و api_hash من my.telegram.org). تبقى الجلسة محفوظة ومشفّرة على الخادم، للقراءة فقط.") + errLine, lastJobMsg)
+                        if (beta) msg(t("Telegram BETA (test servers): enter a test-environment phone number. No api_id or api_hash needed. The session stays saved on the server, encrypted.", "تلغرام بيتا (الخوادم التجريبية): أدخل رقم هاتف حساب تجريبي. لا حاجة إلى api_id أو api_hash. تبقى الجلسة محفوظة ومشفّرة على الخادم.") + errLine, lastJobMsg)
+                        else msg(t("Log in to your Telegram account once (get api_id and api_hash from my.telegram.org). The session stays saved on the server, encrypted, read-only use.", "سجّل الدخول إلى حسابك في تلغرام مرة واحدة (احصل على api_id و api_hash من my.telegram.org). تبقى الجلسة محفوظة ومشفّرة على الخادم، للقراءة فقط.") + errLine, lastJobMsg)
                     }
                     "start", "code_given", "pw_given" -> {
                         mode = "wait"
@@ -151,13 +157,23 @@ object PnMigrateServer {
                         msg(t("Enter your Telegram two-step verification password.", "أدخل كلمة مرور التحقق بخطوتين لحسابك في تلغرام.") + errLine, lastJobMsg)
                     }
                     "ready" -> {
+                        if (loginTest != beta) {
+                            mode = "mismatch"
+                            show(e1, "", 0, false); show(e2, "", 0, false); show(e3, "", 0, false)
+                            pos().isEnabled = false
+                            neu().visibility = android.view.View.VISIBLE
+                            msg(if (loginTest) t("A Telegram BETA (test) login is active. Log out and delete it first to use this button.", "يوجد تسجيل دخول تلغرام بيتا (تجريبي) نشط. سجّل الخروج واحذفه أولًا لاستخدام هذا الزر.")
+                                else t("A real Telegram login is active. Log out and delete it first to use the beta button.", "يوجد تسجيل دخول حقيقي إلى تلغرام. سجّل الخروج واحذفه أولًا لاستخدام زر البيتا."), lastJobMsg)
+                        } else {
+                        if (mode == "mismatch") mode = "loading"
                         if (mode != "ready" && mode != "migrating") {
                             show(e1, t("@channel or t.me/channel", "@القناة أو t.me/القناة"), InputType.TYPE_TEXT_VARIATION_URI, true); show(e2, "", 0, false); show(e3, "", 0, false)
                             pos().text = t("Start migration", "ابدأ النقل"); pos().isEnabled = true
                             mode = "ready"
                         }
                         neu().visibility = android.view.View.VISIBLE
-                        msg(t("Connected as ", "متصل باسم ") + jstr(login, "display") + rn, lastJobMsg)
+                        msg(t("Connected as ", "متصل باسم ") + jstr(login, "display") + (if (loginTest) t(" (test servers)", " (الخوادم التجريبية)") else "") + rn, lastJobMsg)
+                        }
                     }
                     "logout" -> {
                         mode = "wait"
@@ -194,6 +210,11 @@ object PnMigrateServer {
         pos().setOnClickListener {
             when (mode) {
                 "setup" -> {
+                    if (beta) {
+                        pos().isEnabled = false
+                        call("tg.login.start", mapOf("test" to true, "phone" to e3.text.toString().trim()))
+                        return@setOnClickListener
+                    }
                     val aid = e1.text.toString().trim().toLongOrNull()
                     if (aid == null) { msg(t("api_id must be a number", "api_id يجب أن يكون رقمًا"), lastJobMsg); return@setOnClickListener }
                     pos().isEnabled = false
