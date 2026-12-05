@@ -253,9 +253,15 @@ object PnVirtualAccount {
         return true
     }
 
-    /** True if a new server account can still be added. */
-    fun hasFreeSlot(): Boolean = (0 until UserConfig.MAX_ACCOUNT_COUNT).any {
-        !isVirtual(it) && !UserConfig.getInstance(it).isClientActivated
+    /** True if a new server account can still be added. One Abu Othman account per device: once any
+        private-network session or pending login exists, no further account can be added (signing the
+        existing account out and back in is unaffected). Official Telegram accounts are not limited. */
+    fun hasFreeSlot(): Boolean {
+        load()
+        if (sessions.isNotEmpty() || pending.isNotEmpty()) return false
+        return (0 until UserConfig.MAX_ACCOUNT_COUNT).any {
+            !isVirtual(it) && !UserConfig.getInstance(it).isClientActivated
+        }
     }
 
     /** Sign the account out: forget the session and clear its Telegram slot. */
