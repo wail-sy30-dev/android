@@ -228,6 +228,13 @@ object PnReels {
         private var player: MediaPlayer? = null
         private var playerPage: Page? = null
         private var userPaused = false
+        private var muted = false
+
+        private fun setMuted(m: Boolean) {
+            muted = m
+            try { player?.setVolume(if (m) 0f else 1f, if (m) 0f else 1f) } catch (_: Throwable) {}
+            playerPage?.updateMuteIcon()
+        }
         private var pendingCaption = ""
         private val files = HashMap<String, File>()
         private val fetching = HashSet<String>()
@@ -586,6 +593,7 @@ object PnReels {
                                     }
                                 }
                             } catch (_: Throwable) {}
+                            try { it.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f) } catch (_: Throwable) {}
                             if (isOnScreen() && !userPaused) it.start()
                             startTick()
                         }
@@ -638,7 +646,7 @@ object PnReels {
             val mp = player
             if (playerPage !== p || mp == null) return
             try {
-                if (mp.isPlaying) { mp.pause(); userPaused = true; p.flash(R.drawable.pn_ic_pause) } else { mp.start(); userPaused = false; p.flash(R.drawable.pn_ic_play) }
+                if (mp.isPlaying) { mp.pause(); userPaused = true; p.flash(R.drawable.pn_ic_pause); p.showMute(true) } else { mp.start(); userPaused = false; p.flash(R.drawable.pn_ic_play); p.showMute(false) }
             } catch (_: Throwable) { }
         }
 
@@ -1110,14 +1118,14 @@ object PnReels {
                 gravity = Gravity.CENTER_HORIZONTAL
                 img.setImageResource(res)
                 img.setPadding(dp(3), dp(3), dp(3), dp(3))
-                addView(img, LayoutParams(dp(38), dp(38)))
+                addView(img, LayoutParams(dp(28), dp(28)))
                 tv.setTextColor(Color.WHITE)
-                tv.textSize = 12f
+                tv.textSize = 11f
                 tv.setTypeface(null, Typeface.BOLD)
                 tv.setShadowLayer(dp(2).toFloat(), 0f, 0f, 0x99000000.toInt())
                 tv.gravity = Gravity.CENTER
                 addView(tv, LayoutParams(-2, -2))
-                setPadding(0, dp(7), 0, dp(7))
+                setPadding(0, dp(5), 0, dp(5))
             }
             fun set(res: Int, tint: Int, label: String?) {
                 img.setImageResource(res)
@@ -1149,6 +1157,8 @@ object PnReels {
             private val col = LinearLayout(c)
             private val info = LinearLayout(c)
             private val avatar: TextView
+            private val ring = View(c)
+            private val muteBtn = ImageView(c)
             private val name = TextView(c)
             private val follow = TextView(c)
             private val cap = TextView(c)
@@ -1197,7 +1207,7 @@ object PnReels {
                 addView(bar, LayoutParams(0, dp(2), Gravity.BOTTOM or Gravity.START))
                 col.orientation = LinearLayout.VERTICAL
                 col.gravity = Gravity.CENTER_HORIZONTAL
-                for (v in listOf(like, comment, share, save, more)) col.addView(v, LinearLayout.LayoutParams(dp(60), -2))
+                for (v in listOf(like, comment, share, save, more)) col.addView(v, LinearLayout.LayoutParams(dp(48), -2))
                 addView(col, LayoutParams(-2, -2, Gravity.LEFT or Gravity.BOTTOM))
                 info.orientation = LinearLayout.VERTICAL
                 val row = LinearLayout(c)
@@ -1207,7 +1217,13 @@ object PnReels {
                 row.layoutDirection = View.LAYOUT_DIRECTION_RTL
                 info.gravity = Gravity.RIGHT
                 avatar = circleInitial(c, "?", 44)
-                row.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)))
+                val box = FrameLayout(c)
+                val rg = GradientDrawable(); rg.shape = GradientDrawable.OVAL; rg.setColor(0); rg.setStroke(dp(2), 0xFF2AABEE.toInt())
+                ring.background = rg
+                ring.visibility = View.INVISIBLE
+                box.addView(ring, LayoutParams(dp(52), dp(52)))
+                box.addView(avatar, LayoutParams(dp(44), dp(44), Gravity.CENTER))
+                row.addView(box, LinearLayout.LayoutParams(dp(52), dp(52)))
                 name.setTextColor(Color.WHITE); name.setTypeface(null, Typeface.BOLD); name.textSize = 16f; name.maxLines = 1; name.ellipsize = android.text.TextUtils.TruncateAt.END; name.maxWidth = dp(180)
                 name.setShadowLayer(dp(2).toFloat(), 0f, 0f, 0x99000000.toInt())
                 follow.setTextColor(Color.WHITE); follow.textSize = 13f; follow.setTypeface(null, Typeface.BOLD)
@@ -1225,6 +1241,11 @@ object PnReels {
                 flashIcon.background = round(0x66000000, 40)
                 flashIcon.setPadding(dp(15), dp(15), dp(15), dp(15))
                 addView(flashIcon, LayoutParams(dp(64), dp(64), Gravity.CENTER))
+                muteBtn.background = round(0x66000000, 40)
+                muteBtn.setPadding(dp(8), dp(8), dp(8), dp(8))
+                muteBtn.visibility = View.GONE
+                addView(muteBtn, LayoutParams(dp(36), dp(36), Gravity.CENTER).also { it.bottomMargin = dp(96) })
+                muteBtn.setOnClickListener { setMuted(!muted) }
                 like.setOnClickListener { reel?.let { toggleLike(it, this) } }
                 comment.setOnClickListener { reel?.let { comments(it, this) } }
                 repost.setOnClickListener { reel?.let { toggleRepost(it, this) } }
@@ -1246,6 +1267,9 @@ object PnReels {
                 (bar.layoutParams as LayoutParams).also { it.bottomMargin = inset }
                 (scrim.layoutParams as LayoutParams).also { it.bottomMargin = 0 }
             }
+
+            fun showMute(on: Boolean) { updateMuteIcon(); muteBtn.visibility = if (on) View.VISIBLE else View.GONE }
+            fun updateMuteIcon() { muteBtn.setImageResource(if (muted) R.drawable.pn_ic_volume_off else R.drawable.pn_ic_volume_on) }
 
             fun showLoading(on: Boolean) { spinner.visibility = if (on) View.VISIBLE else View.GONE }
 
@@ -1378,6 +1402,7 @@ object PnReels {
                 bindPoster(r)
                 cap.text = r.caption
                 cap.visibility = if (r.caption.isEmpty()) View.GONE else View.VISIBLE
+                muteBtn.visibility = View.GONE
                 layoutInsets()
                 bindCounts()
                 setProgress(0f)
@@ -1395,6 +1420,7 @@ object PnReels {
                 save.set(if (sv) R.drawable.pn_ic_bookmark_filled else R.drawable.pn_ic_bookmark_outline, if (sv) 0xFFFFD34D.toInt() else Color.WHITE, null)
                 more.set(R.drawable.pn_ic_more, Color.WHITE, null)
                 follow.visibility = if (r.bool("mine")) View.GONE else View.VISIBLE
+                ring.visibility = if (PnStories.hasActive(r.authorId)) View.VISIBLE else View.INVISIBLE
                 val fo = r.bool("following")
                 follow.text = if (fo) t("Following", "تتابعه") else t("Follow", "متابعة")
                 val g = GradientDrawable()

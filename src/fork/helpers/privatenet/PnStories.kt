@@ -11,6 +11,12 @@ import org.telegram.tgnet.tl.TL_update
 
 /** Stock stories mapped onto the server story.* API: public stories, 1h to 7d, viewer list for the author only. */
 object PnStories {
+    private val activeUsers = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
+    /** True when this server account has an active story (from the story feed the app already fetches). */
+    @JvmStatic
+    fun hasActive(serverId: Long): Boolean = activeUsers.contains(serverId)
+
     private fun peerUser(serverId: Long): TLRPC.Peer = TLRPC.TL_peerUser().also { it.user_id = PnBridge.userPeerId(serverId) }
 
     private fun userOf(o: JsonObject?): TLRPC.User? {
@@ -165,7 +171,9 @@ object PnStories {
                     a.has_more = false
                     a.stealth_mode = TL_stories.TL_storiesStealthMode()
                     val seen = HashSet<Long>()
+                    activeUsers.clear()
                     res.getAsJsonArray("groups")?.forEach { g ->
+                        try { if (g.asJsonObject.getAsJsonArray("stories").size() > 0) activeUsers.add(g.asJsonObject.getAsJsonObject("user").get("id").asLong) } catch (_: Throwable) {}
                         val go = g.asJsonObject
                         val uo = go.getAsJsonObject("user")
                         val uid = uo.get("id").asLong
