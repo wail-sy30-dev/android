@@ -83,14 +83,10 @@ class PnNotifications(private val inTab: Boolean) : BaseFragment() {
         sess = PnCtx.cur
         val root = FrameLayout(context)
         root.setBackgroundColor(col(Theme.key_windowBackgroundWhite))
-        val title = TextView(context)
-        title.text = t("Notifications", "الإشعارات")
-        title.setTextColor(col(Theme.key_windowBackgroundWhiteBlackText))
-        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20f)
-        title.setTypeface(AndroidUtilities.bold())
-        title.gravity = Gravity.CENTER_VERTICAL
-        title.setPadding(dp(20), AndroidUtilities.statusBarHeight, dp(20), 0)
-        root.addView(title, FrameLayout.LayoutParams(-1, dp(56) + AndroidUtilities.statusBarHeight, Gravity.TOP))
+        // the fragment's own action bar draws over the top area of a tab: give it the title (stock bar), do not draw a second one
+        actionBar.setTitle(t("Notifications", "الإشعارات"))
+        actionBar.setBackgroundColor(col(Theme.key_actionBarDefault))
+        actionBar.setTitleColor(col(Theme.key_actionBarDefaultTitle))
         val sv = ScrollView(context)
         val lin = LinearLayout(context)
         lin.orientation = LinearLayout.VERTICAL

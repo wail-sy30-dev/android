@@ -194,16 +194,9 @@ object PnExplore {
             val bar = LinearLayout(context)
             bar.orientation = LinearLayout.VERTICAL
             bar.setBackgroundColor(col(Theme.key_actionBarDefault))
-            val title = TextView(context)
-            title.text = t("Explore channels and groups", "استكشاف القنوات والمجموعات")
-            title.setTextColor(col(Theme.key_actionBarDefaultTitle))
-            title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20f)
-            title.setTypeface(AndroidUtilities.bold())
-            title.gravity = Gravity.CENTER_VERTICAL
-            title.maxLines = 1
-            title.ellipsize = android.text.TextUtils.TruncateAt.END
-            title.setPadding(dp(20), 0, dp(20), 0)
-            bar.addView(title, LinearLayout.LayoutParams(-1, dp(56)))
+            actionBar.setTitle(t("Explore channels and groups", "استكشاف القنوات والمجموعات"))
+            actionBar.setBackgroundColor(col(Theme.key_actionBarDefault))
+            actionBar.setTitleColor(col(Theme.key_actionBarDefaultTitle))
             val et = android.widget.EditText(context)
             et.hint = t("Search", "بحث")
             et.setHintTextColor(0xB3FFFFFF.toInt())
@@ -220,9 +213,10 @@ object PnExplore {
                 override fun afterTextChanged(x: android.text.Editable?) { query = x?.toString()?.trim()?.lowercase() ?: ""; render() }
             })
             bar.addView(et, LinearLayout.LayoutParams(-1, dp(42)).also { it.setMargins(dp(12), 0, dp(12), dp(10)) })
-            bar.setPadding(0, AndroidUtilities.statusBarHeight, 0, 0)
-            val barH = AndroidUtilities.statusBarHeight + dp(56) + dp(42) + dp(10)
-            root.addView(bar, FrameLayout.LayoutParams(-1, barH, Gravity.TOP))
+            // the action bar (title) sits on top; the search strip sits right under it, same blue
+            val topOff = dp(56) + AndroidUtilities.statusBarHeight
+            val barH = topOff + dp(42) + dp(10)
+            root.addView(bar, FrameLayout.LayoutParams(-1, dp(42) + dp(10), Gravity.TOP).also { it.topMargin = topOff })
             val sv = ScrollView(context)
             val lin = LinearLayout(context)
             lin.orientation = LinearLayout.VERTICAL
