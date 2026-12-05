@@ -60,95 +60,191 @@ object PnMigrateServer {
         return sb.toString()
     }
 
+    private fun field(ctx: Context, hint: String, type: Int): EditText {
+        val e = EditText(ctx)
+        e.hint = hint
+        e.setSingleLine(true)
+        e.inputType = type
+        e.textSize = 16f
+        e.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
+        e.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint))
+        e.background = Theme.createEditTextDrawable(ctx, true)
+        e.setPadding(0, AndroidUtilities.dp(8f), 0, AndroidUtilities.dp(8f))
+        e.gravity = if (ar()) Gravity.RIGHT else Gravity.LEFT
+        return e
+    }
+
+    private fun jstr(o: com.google.gson.JsonObject?, k: String): String = o?.get(k)?.takeIf { !it.isJsonNull }?.asString ?: ""
+
     fun showDialog(ctx: Context) {
-        val input = EditText(ctx)
-        input.hint = t("@channel or t.me/channel", "@القناة أو t.me/القناة")
-        input.setSingleLine(true)
-        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-        input.textSize = 16f
-        input.setTextColor(Theme.getColor(Theme.key_dialogTextBlack))
-        input.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint))
-        input.background = Theme.createEditTextDrawable(ctx, true)
-        input.setPadding(0, AndroidUtilities.dp(8f), 0, AndroidUtilities.dp(8f))
-        input.gravity = if (ar()) Gravity.RIGHT else Gravity.LEFT
-        val box = FrameLayout(ctx)
-        box.addView(input, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48f, Gravity.TOP, 24f, 0f, 24f, 0f))
+        val e1 = field(ctx, "", InputType.TYPE_CLASS_TEXT)
+        val e2 = field(ctx, "", InputType.TYPE_CLASS_TEXT)
+        val e3 = field(ctx, "", InputType.TYPE_CLASS_TEXT)
+        val box = android.widget.LinearLayout(ctx)
+        box.orientation = android.widget.LinearLayout.VERTICAL
+        for (e in listOf(e1, e2, e3)) box.addView(e, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 24f, 0f, 24f, 0f))
         val d = AlertDialog.Builder(ctx)
             .setTitle(title())
-            .setMessage(t("Copies a public Telegram channel or group into a new one on this server. The copy runs on the server side through a stored read-only Telegram session, so you can close the app; progress appears here while the dialog is open and a system message arrives when it finishes.", "ينسخ قناة أو مجموعة تلغرام عامة إلى قناة جديدة على هذا الخادم. يتم النسخ من جهة الخادم عبر جلسة تلغرام محفوظة للقراءة فقط، لذا يمكنك إغلاق التطبيق؛ يظهر التقدم هنا ما دام هذا المربع مفتوحًا وتصلك رسالة نظام عند الانتهاء."))
+            .setMessage(t("Loading...", "جارٍ التحميل..."))
             .setView(box)
-            .setPositiveButton(t("Start", "ابدأ"), null)
+            .setPositiveButton("-", null)
             .setNegativeButton(t("Close", "إغلاق"), null)
+            .setNeutralButton(t("Log out and delete", "تسجيل الخروج والحذف"), null)
             .create()
         d.setDismissDialogByButtons(false)
         d.show()
         fun neg() = d.getButton(android.content.DialogInterface.BUTTON_NEGATIVE) as android.widget.TextView
         fun pos() = d.getButton(android.content.DialogInterface.BUTTON_POSITIVE) as android.widget.TextView
-        fun setMsg(s: String) = AndroidUtilities.runOnUIThread { try { d.setMessage(s) } catch (_: Throwable) { } }
-        fun closeMode() {
-            AndroidUtilities.runOnUIThread {
-                try {
-                    pos().isEnabled = true
-                    neg().text = t("Close", "إغلاق")
-                    neg().setOnClickListener { polling = false; d.dismiss() }
-                } catch (_: Throwable) { }
+        fun neu() = d.getButton(android.content.DialogInterface.BUTTON_NEUTRAL) as android.widget.TextView
+        var mode = "loading"
+        var jobId = 0L
+        var jobActive = false
+        var lastLoginMsg = ""
+        var lastJobMsg = ""
+        fun ui(f: () -> Unit) = AndroidUtilities.runOnUIThread { try { f() } catch (_: Throwable) { } }
+        fun show(e: EditText, hint: String, type: Int, vis: Boolean) {
+            e.visibility = if (vis) android.view.View.VISIBLE else android.view.View.GONE
+            if (vis) { e.hint = hint; e.inputType = InputType.TYPE_CLASS_TEXT or type }
+        }
+        fun msg(login: String, job: String) {
+            lastLoginMsg = login; lastJobMsg = job
+            ui { d.setMessage(if (job.isNotEmpty()) login + "\n\n" + job else login) }
+        }
+        fun errMsg(res: com.google.gson.JsonObject, def: String): String =
+            res.getAsJsonObject("error")?.get("message")?.asString ?: def
+        fun render(login: com.google.gson.JsonObject) {
+            val st = jstr(login, "state")
+            val err = jstr(login, "error")
+            val errLine = if (err.isNotEmpty()) "\n" + t("Last error: ", "آخر خطأ: ") + err else ""
+            val runner = login.get("runner_online")?.asBoolean ?: false
+            val rn = if (!runner && st != "none") "\n" + t("(runner offline, waiting)", "(المنفّذ غير متصل، بالانتظار)") else ""
+            ui {
+                when (st) {
+                    "none", "error", "" -> {
+                        mode = "setup"
+                        show(e1, "api_id", InputType.TYPE_CLASS_NUMBER, true)
+                        show(e2, "api_hash", InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, true)
+                        show(e3, t("Phone with country code, e.g. +9639...", "رقم الهاتف مع رمز الدولة +963..."), InputType.TYPE_CLASS_PHONE, true)
+                        pos().text = t("Connect", "اتصال"); pos().isEnabled = true
+                        neu().visibility = android.view.View.GONE
+                        msg(t("Log in to your Telegram account once (get api_id and api_hash from my.telegram.org). The session stays saved on the server, encrypted, read-only use.", "سجّل الدخول إلى حسابك في تلغرام مرة واحدة (احصل على api_id و api_hash من my.telegram.org). تبقى الجلسة محفوظة ومشفّرة على الخادم، للقراءة فقط.") + errLine, lastJobMsg)
+                    }
+                    "start", "code_given", "pw_given" -> {
+                        mode = "wait"
+                        show(e1, "", 0, false); show(e2, "", 0, false); show(e3, "", 0, false)
+                        pos().isEnabled = false
+                        neu().visibility = android.view.View.GONE
+                        msg(t("Talking to Telegram...", "جارٍ التواصل مع تلغرام...") + rn, lastJobMsg)
+                    }
+                    "code_sent" -> {
+                        mode = "code"
+                        show(e1, t("Login code", "رمز الدخول"), InputType.TYPE_CLASS_NUMBER, true); show(e2, "", 0, false); show(e3, "", 0, false)
+                        pos().text = t("Send code", "إرسال الرمز"); pos().isEnabled = true
+                        neu().visibility = android.view.View.VISIBLE
+                        msg(t("Telegram sent a login code to your account (check the Telegram app). Enter it here.", "أرسل تلغرام رمز الدخول إلى حسابك (راجع تطبيق تلغرام). أدخله هنا.") + errLine, lastJobMsg)
+                    }
+                    "need_2fa" -> {
+                        mode = "pw"
+                        show(e1, t("Two-step password", "كلمة مرور التحقق بخطوتين"), InputType.TYPE_TEXT_VARIATION_PASSWORD, true); show(e2, "", 0, false); show(e3, "", 0, false)
+                        pos().text = t("Send password", "إرسال كلمة المرور"); pos().isEnabled = true
+                        neu().visibility = android.view.View.VISIBLE
+                        msg(t("Enter your Telegram two-step verification password.", "أدخل كلمة مرور التحقق بخطوتين لحسابك في تلغرام.") + errLine, lastJobMsg)
+                    }
+                    "ready" -> {
+                        if (mode != "ready" && mode != "migrating") {
+                            show(e1, t("@channel or t.me/channel", "@القناة أو t.me/القناة"), InputType.TYPE_TEXT_VARIATION_URI, true); show(e2, "", 0, false); show(e3, "", 0, false)
+                            pos().text = t("Start migration", "ابدأ النقل"); pos().isEnabled = true
+                            mode = "ready"
+                        }
+                        neu().visibility = android.view.View.VISIBLE
+                        msg(t("Connected as ", "متصل باسم ") + jstr(login, "display") + rn, lastJobMsg)
+                    }
+                    "logout" -> {
+                        mode = "wait"
+                        show(e1, "", 0, false); show(e2, "", 0, false); show(e3, "", 0, false)
+                        pos().isEnabled = false
+                        msg(t("Logging out of Telegram and deleting the session...", "جارٍ تسجيل الخروج وحذف الجلسة...") + rn, lastJobMsg)
+                    }
+                }
             }
         }
-        neg().setOnClickListener { polling = false; d.dismiss() }
-        pos().setOnClickListener {
-            val link = input.text.toString().trim()
-            if (link.isEmpty()) return@setOnClickListener
-            pos().isEnabled = false
-            setMsg(t("Starting...", "جارٍ البدء..."))
-            PnClient.requestWhenReady("migrate.start", mapOf("link" to link)) { res ->
+        fun call(type: String, params: Map<String, Any?>, after: (com.google.gson.JsonObject) -> Unit = {}) {
+            PnClient.requestWhenReady(type, params) { res ->
                 if (!PnClient.ok(res)) {
-                    val em = res.getAsJsonObject("error")?.get("message")?.asString
-                        ?: t("could not start", "تعذّر البدء")
-                    setMsg(t("Failed to start: ", "فشل البدء: ") + em)
-                    AndroidUtilities.runOnUIThread { try { pos().isEnabled = true } catch (_: Throwable) { } }
-                    return@requestWhenReady
+                    msg(errMsg(res, t("request failed", "فشل الطلب")), lastJobMsg)
+                    ui { pos().isEnabled = true }
+                } else {
+                    val lg = res.getAsJsonObject("login")
+                    if (lg != null) render(lg)
+                    after(res)
                 }
-                val job = res.getAsJsonObject("job")
-                if (job == null) {
-                    setMsg(t("Started, but no job came back.", "بدأ، لكن لم يعد أي job."))
-                    AndroidUtilities.runOnUIThread { try { pos().isEnabled = true } catch (_: Throwable) { } }
-                    return@requestWhenReady
+            }
+        }
+        fun refreshLogin() = call("tg.login.status", emptyMap())
+        neg().setOnClickListener {
+            if (jobActive) {
+                neg().isEnabled = false
+                PnClient.requestWhenReady("migrate.cancel", mapOf("job" to jobId)) { _ -> ui { neg().isEnabled = true } }
+            } else { polling = false; d.dismiss() }
+        }
+        neu().setOnClickListener {
+            neu().isEnabled = false
+            call("tg.logout", emptyMap()) { _ -> ui { neu().isEnabled = true } }
+        }
+        pos().setOnClickListener {
+            when (mode) {
+                "setup" -> {
+                    val aid = e1.text.toString().trim().toLongOrNull()
+                    if (aid == null) { msg(t("api_id must be a number", "api_id يجب أن يكون رقمًا"), lastJobMsg); return@setOnClickListener }
+                    pos().isEnabled = false
+                    call("tg.login.start", mapOf("api_id" to aid, "api_hash" to e2.text.toString().trim(), "phone" to e3.text.toString().trim()))
+                    e2.setText("")
                 }
-                val jobId = job.get("id")?.asLong ?: 0L
-                setMsg(statusText(job))
-                AndroidUtilities.runOnUIThread {
-                    try {
-                        neg().text = t("Cancel migration", "إلغاء النقل")
-                        neg().setOnClickListener {
-                            neg().isEnabled = false
-                            PnClient.requestWhenReady("migrate.cancel", mapOf("job" to jobId)) { _ ->
-                                AndroidUtilities.runOnUIThread { try { neg().isEnabled = true } catch (_: Throwable) { } }
-                            }
-                        }
-                    } catch (_: Throwable) { }
-                }
-                if (polling) return@requestWhenReady
-                polling = true
-                Thread {
-                    var active = true
-                    while (polling && active) {
-                        Thread.sleep(6000)
-                        if (!polling) break
-                        PnClient.requestWhenReady("migrate.status", mapOf("job" to jobId)) { sr ->
-                            val j = if (PnClient.ok(sr)) sr.getAsJsonObject("job") else null
-                            if (j != null) {
-                                setMsg(statusText(j))
-                                val st = j.get("status")?.asString ?: ""
-                                if (st == "done" || st == "failed" || st == "cancelled") {
-                                    active = false
-                                    polling = false
-                                    closeMode()
-                                }
+                "code" -> { val c = e1.text.toString(); e1.setText(""); pos().isEnabled = false; call("tg.login.code", mapOf("code" to c)) }
+                "pw" -> { val p = e1.text.toString(); e1.setText(""); pos().isEnabled = false; call("tg.login.password", mapOf("password" to p)) }
+                "ready" -> {
+                    val link = e1.text.toString().trim()
+                    if (link.isEmpty()) return@setOnClickListener
+                    pos().isEnabled = false
+                    PnClient.requestWhenReady("migrate.start", mapOf("link" to link)) { res ->
+                        if (!PnClient.ok(res)) {
+                            msg(lastLoginMsg, t("Failed to start: ", "فشل البدء: ") + errMsg(res, "?"))
+                            ui { pos().isEnabled = true }
+                        } else {
+                            val job = res.getAsJsonObject("job")
+                            if (job != null) {
+                                jobId = job.get("id")?.asLong ?: 0L
+                                jobActive = true
+                                mode = "migrating"
+                                msg(lastLoginMsg, statusText(job))
+                                ui { neg().text = t("Cancel migration", "إلغاء النقل") }
                             }
                         }
                     }
-                }.start()
+                }
             }
         }
+        refreshLogin()
+        polling = true
+        Thread {
+            while (polling) {
+                Thread.sleep(4000)
+                if (!polling) break
+                refreshLogin()
+                if (jobId != 0L) {
+                    PnClient.requestWhenReady("migrate.status", mapOf("job" to jobId)) { sr ->
+                        val j = if (PnClient.ok(sr)) sr.getAsJsonObject("job") else null
+                        if (j != null) {
+                            msg(lastLoginMsg, statusText(j))
+                            val st = jstr(j, "status")
+                            if (st == "done" || st == "failed" || st == "cancelled") {
+                                jobActive = false; jobId = 0L; mode = "ready"
+                                ui { neg().text = t("Close", "إغلاق"); pos().isEnabled = true }
+                            }
+                        }
+                    }
+                }
+            }
+        }.start()
     }
 }
