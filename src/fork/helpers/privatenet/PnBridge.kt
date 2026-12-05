@@ -297,6 +297,11 @@ object PnBridge {
                 if (pv != null) {
                     msg.media = PnPreview.media(u, pv)
                     msg.flags = msg.flags or 512
+                    // a bare reel link shows only the card (the link text stays on the server)
+                    if (pv.get("site_name")?.asString == "Reels" && m.text.trim() == u) {
+                        msg.message = "\u200B"
+                        msg.entities.clear()
+                    }
                 } else {
                     PnPreview.want(u) { sync() }
                 }

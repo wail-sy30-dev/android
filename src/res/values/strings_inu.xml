@@ -2542,5 +2542,7 @@
     <string name="PnNotifsTab">Notifications</string>
     <string name="PnExploreTab">Explore</string>
     <string name="PnPublic">Public</string>
+    <string name="PnFollow">Follow</string>
+    <string name="PnUnfollow">Unfollow</string>
     <string name="PnNotifsEmpty">No notifications yet</string>
 </resources>

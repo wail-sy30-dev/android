@@ -42,7 +42,7 @@ object PnImg {
     private val thumbs = LruCache<String, Bitmap>(60)
 
     fun avatar(uid: Long, cb: (Bitmap?) -> Unit) {
-        if (uid <= 0) { cb(null); return }
+        if (uid == 0L) { cb(null); return }
         avatars.get(uid)?.let { cb(it); return }
         if (none.contains(uid)) { cb(null); return }
         val list = waiting[uid]

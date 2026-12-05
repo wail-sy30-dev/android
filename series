@@ -737,6 +737,7 @@ feature/privatenet-hide-rows.patch
 feature/privatenet-greeting.patch
 feature/privatenet-settings-rows.patch
 feature/privatenet-profile-rows.patch
+feature/privatenet-follow-button.patch
 feature/privatenet-no-forward.patch
 feature/privatenet-readonly-overlay.patch
 feature/privatenet-login-country.patch
@@ -749,4 +750,5 @@ feature/privatenet-stars.patch
 feature/privatenet-stars-giftlist.patch
 feature/privatenet-link-display.patch
 feature/privatenet-no-live-tab.patch
+feature/privatenet-reel-embed.patch
 feature/privatenet-story-public.patch

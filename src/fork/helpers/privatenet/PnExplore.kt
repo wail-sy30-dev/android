@@ -181,6 +181,7 @@ object PnExplore {
 
     class ExploreFragment : BaseFragment() {
         private var box: LinearLayout? = null
+        private var query = ""
         private fun dp(v: Int) = AndroidUtilities.dp(v.toFloat())
         private fun t(en: String, a: String) = PnReels.t(en, a)
         private fun col(k: Int) = Theme.getColor(k)
@@ -189,14 +190,39 @@ object PnExplore {
             PnVirtualAccount.ensureCtx()
             val root = FrameLayout(context)
             root.setBackgroundColor(col(Theme.key_windowBackgroundWhite))
+            // stock-style blue top bar: title, then a rounded search field under it
+            val bar = LinearLayout(context)
+            bar.orientation = LinearLayout.VERTICAL
+            bar.setBackgroundColor(col(Theme.key_actionBarDefault))
             val title = TextView(context)
-            title.text = t("Explore", "استكشاف")
-            title.setTextColor(col(Theme.key_windowBackgroundWhiteBlackText))
+            title.text = t("Explore channels and groups", "استكشاف القنوات والمجموعات")
+            title.setTextColor(col(Theme.key_actionBarDefaultTitle))
             title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20f)
             title.setTypeface(AndroidUtilities.bold())
             title.gravity = Gravity.CENTER_VERTICAL
-            title.setPadding(dp(20), AndroidUtilities.statusBarHeight, dp(20), 0)
-            root.addView(title, FrameLayout.LayoutParams(-1, dp(56) + AndroidUtilities.statusBarHeight, Gravity.TOP))
+            title.maxLines = 1
+            title.ellipsize = android.text.TextUtils.TruncateAt.END
+            title.setPadding(dp(20), 0, dp(20), 0)
+            bar.addView(title, LinearLayout.LayoutParams(-1, dp(56)))
+            val et = android.widget.EditText(context)
+            et.hint = t("Search", "بحث")
+            et.setHintTextColor(0xB3FFFFFF.toInt())
+            et.setTextColor(col(Theme.key_actionBarDefaultTitle))
+            et.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f)
+            et.maxLines = 1
+            et.isSingleLine = true
+            et.setPadding(dp(16), 0, dp(16), 0)
+            val sg = GradientDrawable(); sg.cornerRadius = dp(10).toFloat(); sg.setColor(0x33FFFFFF)
+            et.background = sg
+            et.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(x: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(x: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(x: android.text.Editable?) { query = x?.toString()?.trim()?.lowercase() ?: ""; render() }
+            })
+            bar.addView(et, LinearLayout.LayoutParams(-1, dp(42)).also { it.setMargins(dp(12), 0, dp(12), dp(10)) })
+            bar.setPadding(0, AndroidUtilities.statusBarHeight, 0, 0)
+            val barH = AndroidUtilities.statusBarHeight + dp(56) + dp(42) + dp(10)
+            root.addView(bar, FrameLayout.LayoutParams(-1, barH, Gravity.TOP))
             val sv = ScrollView(context)
             val lin = LinearLayout(context)
             lin.orientation = LinearLayout.VERTICAL
@@ -205,7 +231,7 @@ object PnExplore {
             if (!MainTabsHelper.isHidden) bottom += dp(MainTabsHelper.mainTabsHeightWithMargins)
             sv.clipToPadding = false
             sv.setPadding(0, 0, 0, bottom)
-            root.addView(sv, FrameLayout.LayoutParams(-1, -1).also { it.topMargin = dp(56) + AndroidUtilities.statusBarHeight })
+            root.addView(sv, FrameLayout.LayoutParams(-1, -1).also { it.topMargin = barH })
             box = lin
             fragmentView = root
             return root
@@ -226,20 +252,33 @@ object PnExplore {
             val lin = box ?: return
             lin.removeAllViews()
             val c = lin.context
-            lin.addView(header(c, t("Channels", "القنوات")))
+            lin.addView(header(c, t("Channels", "القنوات"), channels, "channel"))
             lin.addView(row(c, channels, "channel"))
-            lin.addView(header(c, t("Public groups", "المجموعات العامة")))
+            lin.addView(header(c, t("Public groups", "المجموعات العامة"), groups, "group"))
             lin.addView(row(c, groups, "group"))
         }
 
-        private fun header(c: Context, s: String): View {
+        private fun header(c: Context, s: String, sc: Section, kind: String): View {
+            val f = LinearLayout(c)
+            f.orientation = LinearLayout.HORIZONTAL
+            f.gravity = Gravity.CENTER_VERTICAL
+            f.setPadding(dp(16), dp(18), dp(16), dp(6))
             val tv = TextView(c)
             tv.text = s
             tv.setTextColor(col(Theme.key_windowBackgroundWhiteBlueHeader))
             tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
             tv.setTypeface(AndroidUtilities.bold())
-            tv.setPadding(dp(16), dp(18), dp(16), dp(6))
-            return tv
+            f.addView(tv, LinearLayout.LayoutParams(0, -2, 1f))
+            if (sc.more && query.isEmpty()) {
+                val b = TextView(c)
+                b.text = t("Show more", "عرض المزيد")
+                b.setTextColor(col(Theme.key_windowBackgroundWhiteBlueText))
+                b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+                b.setPadding(dp(8), dp(4), dp(8), dp(4))
+                b.setOnClickListener { more(kind) }
+                f.addView(b, LinearLayout.LayoutParams(-2, -2))
+            }
+            return f
         }
 
         private fun row(c: Context, s: Section, kind: String): View {
@@ -249,7 +288,7 @@ object PnExplore {
             r.orientation = LinearLayout.HORIZONTAL
             r.setPadding(dp(8), dp(4), dp(8), dp(8))
             hs.addView(r, FrameLayout.LayoutParams(-2, -2))
-            if (s.items.size() == 0) {
+            if (s.items.size() == 0 || (query.isNotEmpty() && s.items.none { x -> val o = x.asJsonObject; (o.get("title")?.takeIf { !it.isJsonNull }?.asString ?: "").lowercase().contains(query) || (o.get("username")?.takeIf { !it.isJsonNull }?.asString ?: "").lowercase().contains(query) })) {
                 val e = TextView(c)
                 e.text = t("Nothing here yet", "لا شيء هنا بعد")
                 e.setTextColor(col(Theme.key_windowBackgroundWhiteGrayText))
@@ -258,8 +297,11 @@ object PnExplore {
                 r.addView(e)
                 return hs
             }
-            s.items.forEach { r.addView(card(c, it.asJsonObject)) }
-            if (s.more) r.addView(moreCard(c, kind))
+            val shown = s.items.map { it.asJsonObject }.filter { o ->
+                query.isEmpty() || (o.get("title")?.takeIf { !it.isJsonNull }?.asString ?: "").lowercase().contains(query) ||
+                    (o.get("username")?.takeIf { !it.isJsonNull }?.asString ?: "").lowercase().contains(query)
+            }
+            shown.forEach { r.addView(card(c, it)) }
             return hs
         }
 

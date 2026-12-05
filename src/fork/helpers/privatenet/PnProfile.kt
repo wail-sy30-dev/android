@@ -8,7 +8,7 @@ import org.telegram.ui.ActionBar.BaseFragment
 
 /** Followers, following and Reels rows on server accounts' profiles (stock cells, hooked by privatenet-profile-rows.patch). */
 object PnProfile {
-    class Counts(val followers: Int, val following: Int, val reels: Int)
+    class Counts(val followers: Int, val following: Int, val reels: Int, val isFollowing: Boolean = false)
 
     private val cache = HashMap<Long, Counts>()
     private val loading = HashSet<Long>()
@@ -58,11 +58,11 @@ object PnProfile {
                     AndroidUtilities.runOnUIThread {
                         loading.remove(sid)
                         if (!PnClient.ok(res)) return@runOnUIThread
-                        val c = Counts(res.get("followers")?.asInt ?: 0, res.get("following")?.asInt ?: 0, res.get("reel_count")?.asInt ?: 0)
+                        val c = Counts(res.get("followers")?.asInt ?: 0, res.get("following")?.asInt ?: 0, res.get("reel_count")?.asInt ?: 0, res.get("is_following")?.asBoolean == true)
                         val old = cache[sid]
                         cache[sid] = c
                         cacheAt[sid] = System.currentTimeMillis()
-                        if (old == null || old.followers != c.followers || old.following != c.following || old.reels != c.reels) onDone.run()
+                        if (old == null || old.followers != c.followers || old.following != c.following || old.reels != c.reels || old.isFollowing != c.isFollowing) onDone.run()
                     }
                 }
             }
@@ -82,5 +82,47 @@ object PnProfile {
         if (sid <= 0) return
         PnVirtualAccount.ensureCtx()
         from.presentFragment(PnUserListFragment(sid, followers))
+    }
+
+    private fun isOther(account: Int, userId: Long): Boolean = isOn(account, userId) && serverId(userId) != (PnClient.me?.id ?: 0L)
+
+    /** Profile of another server account: the mute button becomes Follow / Following. Counts (with my follow state) come from the cached reel.user read. */
+    @JvmStatic
+    fun applyFollow(view: org.telegram.ui.Components.ProfileActionsView?, account: Int, userId: Long, again: Runnable) {
+        if (view == null || !isOther(account, userId)) return
+        val sid = serverId(userId)
+        val c = cache[sid]
+        view.setPnFollow(if (c?.isFollowing == true) 2 else 1)
+        refresh(userId) { again.run() }
+    }
+
+    /** Tap on the Follow button: optimistic toggle, one reel.follow call, followers count from the answer. */
+    @JvmStatic
+    fun onFollowClick(account: Int, userId: Long, rebuild: Runnable): Boolean {
+        if (!isOther(account, userId)) return false
+        val sid = serverId(userId)
+        val c = cache[sid] ?: Counts(0, 0, 0, false)
+        val on = !c.isFollowing
+        cache[sid] = Counts((c.followers + if (on) 1 else -1).coerceAtLeast(0), c.following, c.reels, on)
+        cacheAt[sid] = System.currentTimeMillis()
+        rebuild.run()
+        try {
+            PnVirtualAccount.ensureCtx()
+            val sess = PnCtx.cur
+            PnCtx.with(sess) {
+                PnClient.requestWhenReady("reel.follow", mapOf("user_id" to sid, "on" to on)) { res ->
+                    AndroidUtilities.runOnUIThread {
+                        val cur = cache[sid] ?: return@runOnUIThread
+                        if (PnClient.ok(res)) {
+                            cache[sid] = Counts(res.get("followers")?.asInt ?: cur.followers, cur.following, cur.reels, on)
+                        } else {
+                            cache[sid] = Counts((cur.followers + if (on) -1 else 1).coerceAtLeast(0), cur.following, cur.reels, !on)
+                        }
+                        rebuild.run()
+                    }
+                }
+            }
+        } catch (_: Throwable) { }
+        return true
     }
 }

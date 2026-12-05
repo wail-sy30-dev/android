@@ -47,6 +47,16 @@ object PnPreview {
         p.get("site_name")?.asString?.takeIf { it.isNotEmpty() }?.let { w.site_name = if (it == "Reels") PnReels.t("Reels", "ريلز") else it; w.flags = w.flags or 2 }
         p.get("title")?.asString?.takeIf { it.isNotEmpty() }?.let { w.title = it; w.flags = w.flags or 4 }
         p.get("description")?.asString?.takeIf { it.isNotEmpty() }?.let { w.description = it; w.flags = w.flags or 8 }
+        // reel cards: video type with an embed url makes the stock bubble draw the play badge on the photo; a tap is intercepted (EmbedBottomSheet patch) and opens the reel
+        if (p.get("site_name")?.asString == "Reels") {
+            w.type = "video"
+            w.embed_url = url
+            w.embed_type = "video"
+            w.embed_width = (p.get("w")?.asInt ?: 0).takeIf { it > 0 } ?: 9
+            w.embed_height = (p.get("h")?.asInt ?: 0).takeIf { it > 0 } ?: 16
+            w.duration = p.get("duration")?.asInt ?: 0
+            w.flags = w.flags or 32 or 64 or 128
+        }
         // reel cards carry the poster frame as a media id: build the stock photo so the card shows the image on top
         val th = p.get("thumb")?.takeIf { !it.isJsonNull }?.asString ?: ""
         if (th.length == 32) {

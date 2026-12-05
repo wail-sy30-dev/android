@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 07:20:00 +0300
+Subject: privatenet: Follow button replaces mute on server accounts' profiles
+
+---
+ 2 files changed, 30 insertions(+)
+
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/ProfileActionsView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/ProfileActionsView.java
+@@ -637,7 +637,27 @@ public class ProfileActionsView extends View {
+         return mode == MODE_CHANNEL || mode == MODE_GROUP;
+     }
+ 
++    /** privatenet: 0 = normal mute button, 1 = Follow, 2 = Following (server accounts' profiles). */
++    private int pnFollowMode = 0;
++
++    public void setPnFollow(int mode) {
++        if (pnFollowMode == mode) return;
++        pnFollowMode = mode;
++        Action a = find(KEY_NOTIFICATION);
++        if (a != null) {
++            updateNotification(a, false);
++            invalidate();
++        } else {
++            allAvailableActions.add(KEY_NOTIFICATION);
++            applyVisibleActions();
++        }
++    }
++
+     private void updateNotification(Action notificationAction, boolean animated) {
++        if (pnFollowMode != 0) {
++            notificationAction.update(pnFollowMode == 2 ? ActionButton.UNFOLLOW : ActionButton.FOLLOW);
++            return;
++        }
+         if (animated) {
+             if (isNotificationsEnabled) {
+                 notificationAction.setText(getString(ActionButton.NOTIFICATION_MUTE.title));
+@@ -1190,7 +1210,9 @@ public class ProfileActionsView extends View {
+         SET_PHOTO(R.string.ProfileActionsEditPhoto2, R.drawable.filled_profile_photo, R.drawable.outline_profile_photo),
+         EDIT_USERNAME(R.string.ProfileActionsEditUsername, R.drawable.filled_profile_edit_24, R.drawable.outline_profile_edit_24),
+         EDIT_INFO(R.string.ProfileActionsEditInfo, R.drawable.filled_profile_edit_24, R.drawable.outline_profile_edit_24),
+-        SETTINGS(R.string.Settings, R.drawable.filled_profile_settings, R.drawable.outline_profile_settings),;
++        SETTINGS(R.string.Settings, R.drawable.filled_profile_settings, R.drawable.outline_profile_settings),
++        FOLLOW(R.string.PnFollow, R.drawable.filled_profile_member_24, R.drawable.outline_profile_member_24),
++        UNFOLLOW(R.string.PnUnfollow, R.drawable.filled_profile_member_24, R.drawable.outline_profile_member_24);
+ 
+         final @StringRes int title;
+         final @DrawableRes int filledIcon;
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+@@ -6643,6 +6643,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
+     }
+ 
+     private void onNotificationsClicked(boolean fromActions, float x, float y, View view) {
++        if (fromActions && desu.inugram.helpers.privatenet.PnProfile.onFollowClick(currentAccount, userId, () -> {
++            if (listAdapter != null) listAdapter.notifyDataSetChanged();
++            updateNotifications(false);
++        })) {
++            return;
++        }
+         final long did;
+         if (dialogId != 0) {
+             did = dialogId;
+@@ -6795,6 +6801,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
+         }
+         if (actionsView != null && !myProfile) {
+             actionsView.setNotifications(isNotificationsEnabled());
++            desu.inugram.helpers.privatenet.PnProfile.applyFollow(actionsView, currentAccount, userId, () -> updateNotifications(false));
+         }
+     }
+ 

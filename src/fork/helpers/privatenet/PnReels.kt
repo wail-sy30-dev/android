@@ -102,7 +102,7 @@ object PnReels {
     fun handleUri(uri: Uri?): Boolean {
         try {
             val h = uri?.host?.lowercase() ?: return false
-            if (!Regex("^[tg]\\.[a-z0-9-]+\\.workers\\.dev$").matches(h)) return false
+            if (!Regex("^(?:[tg]|aboothmangram-server)\\.[a-z0-9-]+\\.workers\\.dev$").matches(h)) return false
             val m = Regex("^/reel/(\\d{1,9})/?$").matchEntire(uri.encodedPath ?: "") ?: return false
             if (!PnVirtualAccount.hasSession()) return false
             val id = m.groupValues[1].toInt()
@@ -676,7 +676,12 @@ object PnReels {
             call("reel.follow", mapOf("user_id" to uid, "on" to on)) { }
         }
 
-        private fun link(r: Reel) = PnClient.serverUrl.replace("wss://", "https://").replace("ws://", "http://").trimEnd('/') + "/reel/" + r.id
+        private fun link(r: Reel): String {
+            // same host rule as the rest of the app (the main host is remapped to the t. one)
+            var u = PnClient.serverUrl.replace("wss://", "https://").replace("ws://", "http://").trimEnd('/')
+            u = u.replace("://aboothmangram-server.", "://t.")
+            return u + "/reel/" + r.id
+        }
 
         private fun share(r: Reel) {
             val act = parentActivity ?: return
