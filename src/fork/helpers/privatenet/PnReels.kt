@@ -1223,8 +1223,8 @@ object PnReels {
                 addView(bigHeart, LayoutParams(dp(110), dp(110)))
                 flashIcon.visibility = View.GONE
                 flashIcon.background = round(0x66000000, 40)
-                flashIcon.setPadding(dp(18), dp(18), dp(18), dp(18))
-                addView(flashIcon, LayoutParams(dp(80), dp(80), Gravity.CENTER))
+                flashIcon.setPadding(dp(15), dp(15), dp(15), dp(15))
+                addView(flashIcon, LayoutParams(dp(64), dp(64), Gravity.CENTER))
                 like.setOnClickListener { reel?.let { toggleLike(it, this) } }
                 comment.setOnClickListener { reel?.let { comments(it, this) } }
                 repost.setOnClickListener { reel?.let { toggleRepost(it, this) } }
@@ -1241,8 +1241,8 @@ object PnReels {
 
             private fun layoutInsets() {
                 val inset = bottomInset()
-                (col.layoutParams as LayoutParams).also { it.bottomMargin = inset + dp(140); it.leftMargin = dp(4) }
-                (info.layoutParams as LayoutParams).also { it.bottomMargin = inset + dp(18); it.leftMargin = dp(14); it.rightMargin = dp(14) }
+                (col.layoutParams as LayoutParams).also { it.bottomMargin = inset + dp(44); it.leftMargin = dp(4) }
+                (info.layoutParams as LayoutParams).also { it.bottomMargin = inset + dp(18); it.leftMargin = dp(76); it.rightMargin = dp(14) }
                 (bar.layoutParams as LayoutParams).also { it.bottomMargin = inset }
                 (scrim.layoutParams as LayoutParams).also { it.bottomMargin = 0 }
             }
