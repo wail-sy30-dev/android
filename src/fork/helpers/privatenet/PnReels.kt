@@ -1228,12 +1228,12 @@ object PnReels {
                 name.setShadowLayer(dp(2).toFloat(), 0f, 0f, 0x99000000.toInt())
                 follow.setTextColor(Color.WHITE); follow.textSize = 13f; follow.setTypeface(null, Typeface.BOLD)
                 follow.setPadding(dp(16), dp(6), dp(16), dp(6))
-                row.addView(name, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(10) })
+                row.addView(name, LinearLayout.LayoutParams(0, -2, 1f).also { it.marginStart = dp(10) })
                 row.addView(follow, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(10) })
                 cap.setTextColor(Color.WHITE); cap.textSize = 14f; cap.maxLines = 2; cap.gravity = Gravity.RIGHT; cap.textAlignment = View.TEXT_ALIGNMENT_VIEW_START; cap.layoutDirection = View.LAYOUT_DIRECTION_RTL
                 cap.setShadowLayer(dp(2).toFloat(), 0f, 0f, 0x99000000.toInt())
-                info.addView(row); info.addView(cap, LinearLayout.LayoutParams(-2, -2).also { it.topMargin = dp(8) })
-                addView(info, LayoutParams(-2, -2, Gravity.RIGHT or Gravity.BOTTOM))
+                info.addView(row, LinearLayout.LayoutParams(-1, -2)); info.addView(cap, LinearLayout.LayoutParams(-2, -2).also { it.topMargin = dp(8) })
+                addView(info, LayoutParams(-1, -2, Gravity.BOTTOM))
                 bigHeart.setImageResource(R.drawable.pn_ic_heart_filled)
                 bigHeart.visibility = View.GONE
                 addView(bigHeart, LayoutParams(dp(110), dp(110)))
