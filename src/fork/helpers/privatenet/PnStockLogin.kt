@@ -45,7 +45,6 @@ object PnStockLogin {
     fun handle(account: Int, sess: PnSession, req: TLObject, cb: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         when (req) {
             is TLRPC.TL_auth_sendCode -> {
-                if (PnVirtualAccount.otherAccountExists(account)) { toast(LocaleController.getString(R.string.InuPnOneAccount)); done(cb, ts, null, err("PHONE_NUMBER_INVALID")); return true }
                 requestCode(sess, req.phone_number ?: "", cb, ts)
                 return true
             }
@@ -105,7 +104,6 @@ object PnStockLogin {
         val number = phone.replace(Regex("\\D"), "")
         val rcParams = HashMap<String, String>()
         if (number.isNotEmpty()) rcParams["number"] = number
-        PnClient.deviceId().takeIf { it.isNotEmpty() }?.let { rcParams["did"] = it }
         sess.requestWhenReady("auth.request_code", rcParams) { res ->
             if (!PnClient.ok(res) && PnClient.errorCode(res) in listOf("not_connected", "timeout") && attempt < 2) {
                 // connection missing or dropped: reconnect and try again instead of failing
@@ -138,7 +136,6 @@ object PnStockLogin {
     private fun finish(account: Int, sess: PnSession, pin: String, cb: RequestDelegate?, ts: RequestDelegateTimestamp?, wrongPinError: String = "PHONE_CODE_EXPIRED") {
         val params = mutableMapOf("number" to sess.loginNumber, "code" to (sess.loginCode ?: ""), "pin" to pin, "device" to ("AboOthmanGram " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL))
         if (sess.loginIsNew && sess.loginName.isNotEmpty()) params["name"] = sess.loginName
-        PnClient.deviceId().takeIf { it.isNotEmpty() }?.let { params["did"] = it }
         sess.request("auth.sign_in", params) { res: JsonObject ->
             if (PnClient.ok(res) || PnClient.errorCode(res) !in listOf("wrong_pin", "pin_required")) sess.loginCode = null
             if (!PnClient.ok(res)) {
@@ -152,11 +149,6 @@ object PnStockLogin {
             }
             val uid = PnClient.parseUser(res.getAsJsonObject("user"))?.id
             val dup = uid?.let { PnVirtualAccount.findByServerUserId(it) }
-            if (dup == null && PnVirtualAccount.otherAccountExists(account)) {
-                toast(LocaleController.getString(R.string.InuPnOneAccount))
-                done(cb, ts, null, err("PHONE_CODE_EXPIRED"))
-                return@request
-            }
             if (dup != null) {
                 toast(LocaleController.getString(R.string.InuPnAlreadyAdded))
                 done(cb, ts, null, err("PHONE_CODE_EXPIRED"))
