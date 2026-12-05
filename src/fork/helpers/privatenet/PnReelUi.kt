@@ -155,9 +155,12 @@ class PnThumbView(c: Context, private val radius: Int) : View(c) {
     private val rect = RectF()
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    private var noPoster = false
+    private val tri = android.graphics.Path()
+
     fun set(thumb: String) {
-        tid = thumb; bm = null; invalidate()
-        PnImg.thumb(thumb) { b -> if (tid == thumb && b != null) { bm = b; invalidate() } }
+        tid = thumb; bm = null; noPoster = thumb.length != 32; invalidate()
+        PnImg.thumb(thumb) { b -> if (tid == thumb) { if (b != null) { bm = b; noPoster = false } else noPoster = true; invalidate() } }
     }
 
     override fun onDraw(cv: Canvas) {
@@ -166,8 +169,15 @@ class PnThumbView(c: Context, private val radius: Int) : View(c) {
         val r = radius.toFloat()
         val b = bm
         if (b == null) {
-            bg.color = col(Theme.key_windowBackgroundGray)
+            // no stored poster (old reels): dark tile with a play mark instead of an empty box
+            bg.color = if (noPoster) 0xFF2B2F36.toInt() else col(Theme.key_windowBackgroundGray)
             cv.drawRoundRect(rect, r, r, bg)
+            if (noPoster) {
+                val cx = w / 2; val cy = h / 2; val u = Math.min(w, h) * 0.18f
+                tri.reset(); tri.moveTo(cx - u * 0.7f, cy - u); tri.lineTo(cx - u * 0.7f, cy + u); tri.lineTo(cx + u * 1.1f, cy); tri.close()
+                bg.color = 0xCCFFFFFF.toInt()
+                cv.drawPath(tri, bg)
+            }
             return
         }
         val sh = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)

@@ -673,7 +673,7 @@ object PnReels {
             val uid = r.authorId
             for (x in reels) if (x.authorId == uid) x.set("following", on)
             rv?.let { for (i in 0 until it.childCount) (it.getChildViewHolder(it.getChildAt(i)) as? PageHolder)?.page?.bindCounts() }
-            call("reel.follow", mapOf("user_id" to uid, "on" to on)) { }
+            call("reel.follow", mapOf("user_id" to uid, "on" to on)) { PnProfile.invalidate() }
         }
 
         private fun link(r: Reel): String {
@@ -1198,11 +1198,14 @@ object PnReels {
                 col.orientation = LinearLayout.VERTICAL
                 col.gravity = Gravity.CENTER_HORIZONTAL
                 for (v in listOf(like, comment, share, save, more)) col.addView(v, LinearLayout.LayoutParams(dp(60), -2))
-                addView(col, LayoutParams(-2, -2, Gravity.START or Gravity.BOTTOM))
+                addView(col, LayoutParams(-2, -2, Gravity.LEFT or Gravity.BOTTOM))
                 info.orientation = LinearLayout.VERTICAL
                 val row = LinearLayout(c)
                 row.orientation = LinearLayout.HORIZONTAL
                 row.gravity = Gravity.CENTER_VERTICAL
+                // avatar rightmost, then the name, then the follow pill, whatever the app language
+                row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                info.gravity = Gravity.RIGHT
                 avatar = circleInitial(c, "?", 44)
                 row.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)))
                 name.setTextColor(Color.WHITE); name.setTypeface(null, Typeface.BOLD); name.textSize = 16f; name.maxLines = 1; name.ellipsize = android.text.TextUtils.TruncateAt.END; name.maxWidth = dp(180)
@@ -1211,10 +1214,10 @@ object PnReels {
                 follow.setPadding(dp(16), dp(6), dp(16), dp(6))
                 row.addView(name, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(10) })
                 row.addView(follow, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(10) })
-                cap.setTextColor(Color.WHITE); cap.textSize = 14f; cap.maxLines = 2
+                cap.setTextColor(Color.WHITE); cap.textSize = 14f; cap.maxLines = 2; cap.gravity = Gravity.RIGHT; cap.textAlignment = View.TEXT_ALIGNMENT_VIEW_START; cap.layoutDirection = View.LAYOUT_DIRECTION_RTL
                 cap.setShadowLayer(dp(2).toFloat(), 0f, 0f, 0x99000000.toInt())
                 info.addView(row); info.addView(cap, LinearLayout.LayoutParams(-2, -2).also { it.topMargin = dp(8) })
-                addView(info, LayoutParams(-2, -2, Gravity.START or Gravity.BOTTOM))
+                addView(info, LayoutParams(-2, -2, Gravity.RIGHT or Gravity.BOTTOM))
                 bigHeart.setImageResource(R.drawable.pn_ic_heart_filled)
                 bigHeart.visibility = View.GONE
                 addView(bigHeart, LayoutParams(dp(110), dp(110)))
@@ -1238,8 +1241,8 @@ object PnReels {
 
             private fun layoutInsets() {
                 val inset = bottomInset()
-                (col.layoutParams as LayoutParams).also { it.bottomMargin = inset + dp(120); it.marginStart = dp(4) }
-                (info.layoutParams as LayoutParams).also { it.bottomMargin = inset + dp(18); it.marginStart = dp(14); it.marginEnd = dp(14) }
+                (col.layoutParams as LayoutParams).also { it.bottomMargin = inset + dp(140); it.leftMargin = dp(4) }
+                (info.layoutParams as LayoutParams).also { it.bottomMargin = inset + dp(18); it.leftMargin = dp(14); it.rightMargin = dp(14) }
                 (bar.layoutParams as LayoutParams).also { it.bottomMargin = inset }
                 (scrim.layoutParams as LayoutParams).also { it.bottomMargin = 0 }
             }
@@ -1397,8 +1400,8 @@ object PnReels {
                 val g = GradientDrawable()
                 g.cornerRadius = dp(18).toFloat()
                 g.setStroke(dp(1), 0xCCFFFFFF.toInt())
-                g.setColor(if (fo) 0x33000000 else Color.WHITE)
-                follow.setTextColor(if (fo) Color.WHITE else Color.BLACK)
+                g.setColor(if (fo) 0x33000000 else 0x00000000)
+                follow.setTextColor(Color.WHITE)
                 follow.background = g
             }
 
