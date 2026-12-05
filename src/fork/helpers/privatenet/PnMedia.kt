@@ -636,6 +636,27 @@ object PnMedia {
     /** Downloaded copy of a media file (public profile media included). Blocking. */
     internal fun cachedFile(token: String, mediaId: String): File? = ensureCached(token, mediaId)
 
+    /** Reel files only: remove a cached copy (and partial) of one media id. */
+    internal fun dropCached(mediaId: String) {
+        try { cacheFile(mediaId).delete(); partFile(mediaId).delete() } catch (_: Throwable) { }
+    }
+
+    /** Remove cached reel files not used for [days] days. [ids] are the reel media ids we recorded. Returns the ids kept. */
+    internal fun purgeOlderThan(ids: Set<String>, days: Int): Set<String> {
+        val cut = System.currentTimeMillis() - days * 86400000L
+        val keep = HashSet<String>()
+        for (id in ids) {
+            try {
+                val f = cacheFile(id)
+                if (!f.exists()) { partFile(id).delete(); continue }
+                if (f.lastModified() < cut) { f.delete(); partFile(id).delete() } else keep.add(id)
+            } catch (_: Throwable) { }
+        }
+        return keep
+    }
+
+    internal fun touch(mediaId: String) { try { val f = cacheFile(mediaId); if (f.exists()) f.setLastModified(System.currentTimeMillis()) } catch (_: Throwable) { } }
+
     private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String, val voice: Boolean = false, val duration: Int = 0, val wave: String = "", val thumb: TLRPC.InputFile? = null, val width: Int = 0, val height: Int = 0, val refMediaId: String? = null, val round: Boolean = false)
 
     /** Temporary on-device diagnostics while the send failure is being pinned down. */

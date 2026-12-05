@@ -136,6 +136,45 @@ object PnReels {
     // ---- activity (likes / comments on my reels) ----
     private fun prefs() = ApplicationLoader.applicationContext.getSharedPreferences("pn_reels", Context.MODE_PRIVATE)
 
+    private const val REEL_MEDIA_KEY = "reel_media_ids"
+    private const val REEL_CACHE_DAYS = 14
+    private var purged = false
+
+    /** Once per process: delete reel files not used for 14 days. */
+    internal fun purgeOldReelFiles() {
+        if (purged) return
+        purged = true
+        Thread {
+            try {
+                val ids = prefs().getStringSet(REEL_MEDIA_KEY, emptySet()) ?: emptySet()
+                if (ids.isEmpty()) return@Thread
+                val keep = PnMedia.purgeOlderThan(ids.toSet(), REEL_CACHE_DAYS)
+                prefs().edit().putStringSet(REEL_MEDIA_KEY, keep).apply()
+            } catch (_: Throwable) { }
+        }.start()
+    }
+
+    internal fun noteReelFile(mediaId: String) {
+        try {
+            synchronized(this) {
+                val cur = HashSet(prefs().getStringSet(REEL_MEDIA_KEY, emptySet()) ?: emptySet())
+                if (cur.add(mediaId)) prefs().edit().putStringSet(REEL_MEDIA_KEY, cur).apply()
+            }
+            PnMedia.touch(mediaId)
+        } catch (_: Throwable) { }
+    }
+
+    internal fun forgetReelFile(mediaId: String?) {
+        if (mediaId == null) return
+        PnMedia.dropCached(mediaId)
+        try {
+            synchronized(this) {
+                val cur = HashSet(prefs().getStringSet(REEL_MEDIA_KEY, emptySet()) ?: emptySet())
+                if (cur.remove(mediaId)) prefs().edit().putStringSet(REEL_MEDIA_KEY, cur).apply()
+            }
+        } catch (_: Throwable) { }
+    }
+
     internal fun activityLog(): List<JsonObject> {
         return try {
             val arr = JsonParser.parseString(prefs().getString("act", "[]") ?: "[]").asJsonArray
@@ -497,6 +536,7 @@ object PnReels {
         private fun fetch(r: Reel, then: (File?) -> Unit) {
             val mid = r.mediaId ?: return then(null)
             files[mid]?.let { if (it.exists()) return then(it) }
+            purgeOldReelFiles()
             val token = sess.token
             if (token == null) return then(null)
             if (!fetching.add(mid)) {
@@ -508,7 +548,7 @@ object PnReels {
                 try { PnCtx.with(sess) { f = PnMedia.cachedFile(token, mid) } } catch (_: Throwable) { }
                 AndroidUtilities.runOnUIThread {
                     fetching.remove(mid)
-                    if (f != null) files[mid] = f!!
+                    if (f != null) { files[mid] = f!!; noteReelFile(mid) } else forgetReelFile(mid)
                     then(f)
                 }
             }.start()
@@ -890,6 +930,7 @@ object PnReels {
                 .setPositiveButton(t("Delete", "حذف")) { _, _ ->
                     call("reel.delete", mapOf("reel_id" to r.id)) { res ->
                         if (PnClient.ok(res)) {
+                            forgetReelFile(r.mediaId); r.mediaId?.let { files.remove(it) }
                             val i = reels.indexOf(r)
                             if (i >= 0) { releasePlayer(); reels.removeAt(i); adapter?.notifyItemRemoved(i); current = -1; rv?.post { activate(i.coerceAtMost(reels.size - 1)) } }
                             if (reels.isEmpty()) showEmpty(emptyText(scope))

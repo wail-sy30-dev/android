@@ -141,6 +141,8 @@ object PnReactions {
 
     // ---- built-in fallback: no Telegram account needed. Each reaction is the emoji drawn on the phone, served as a local image document. ----
 
+    private const val STATIC_ONLY = true
+
     private const val RX_BASE = 9_200_000_000_000L
 
     private fun rxIndex(w: String) = ALL.indexOfFirst { key(it) == key(w) }
@@ -206,7 +208,8 @@ object PnReactions {
         val isRecent = req is TLRPC.TL_messages_getRecentReactions
         if (!isList && !isTop && !isRecent) return false
         val slot = PnVirtualAccount.virtualSlot()
-        val real = realAccount()
+        // Static emoji only: the stock animated stickers need files from a real Telegram account and drew blank slots when absent.
+        val real = if (STATIC_ONLY) -1 else realAccount()
         if (real < 0) {
             // no Telegram account on this phone: answer from the built-in catalogue
             if (isList) PnApi.reply(onComplete, ts, fallbackCatalog(), null) else topOrRecent(onComplete, ts)
