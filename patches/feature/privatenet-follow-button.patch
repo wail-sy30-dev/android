@@ -33,15 +33,15 @@ Subject: privatenet: Follow button replaces mute on server accounts' profiles
 +            notificationAction.update(pnFollowMode == 2 ? ActionButton.UNFOLLOW : ActionButton.FOLLOW);
 +            return;
 +        }
-         if (animated) {
-             if (isNotificationsEnabled) {
-                 notificationAction.setText(getString(ActionButton.NOTIFICATION_MUTE.title));
-@@ -1190,7 +1210,9 @@ public class ProfileActionsView extends View {
-         SET_PHOTO(R.string.ProfileActionsEditPhoto2, R.drawable.filled_profile_photo, R.drawable.outline_profile_photo),
+         if (animated && desu.inugram.helpers.icons.IconPackHelper.shouldPlayLottie(
+             isNotificationsEnabled ? R.raw.profile_unmuting : R.raw.profile_muting,
+             ActionButton.NOTIFICATION_MUTE.filledIcon, ActionButton.NOTIFICATION_MUTE.outlineIcon,
+@@ -1195,7 +1215,9 @@ public class ProfileActionsView extends View {
          EDIT_USERNAME(R.string.ProfileActionsEditUsername, R.drawable.filled_profile_edit_24, R.drawable.outline_profile_edit_24),
          EDIT_INFO(R.string.ProfileActionsEditInfo, R.drawable.filled_profile_edit_24, R.drawable.outline_profile_edit_24),
--        SETTINGS(R.string.Settings, R.drawable.filled_profile_settings, R.drawable.outline_profile_settings),;
-+        SETTINGS(R.string.Settings, R.drawable.filled_profile_settings, R.drawable.outline_profile_settings),
+         SETTINGS(R.string.Settings, R.drawable.filled_profile_settings, R.drawable.outline_profile_settings),
+-        QR(R.string.QrCode, R.drawable.header_qr_24, R.drawable.outline_header_qr_24),;
++        QR(R.string.QrCode, R.drawable.header_qr_24, R.drawable.outline_header_qr_24),
 +        FOLLOW(R.string.PnFollow, R.drawable.filled_profile_member_24, R.drawable.outline_profile_member_24),
 +        UNFOLLOW(R.string.PnUnfollow, R.drawable.filled_profile_member_24, R.drawable.outline_profile_member_24);
  
