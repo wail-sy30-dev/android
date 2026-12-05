@@ -130,10 +130,10 @@ object PnMigrateServer {
                             show(e2, "api_hash", InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, true)
                         }
                         show(e3, t("Phone with country code, e.g. +9639...", "رقم الهاتف مع رمز الدولة +963..."), InputType.TYPE_CLASS_PHONE, true)
-                        pos().text = t("Connect", "اتصال"); pos().isEnabled = true
+                        pos().text = t("I agree, connect", "أوافق، اتصال"); pos().isEnabled = true
                         neu().visibility = android.view.View.GONE
-                        if (beta) msg(t("Telegram BETA (test servers): enter a test-environment phone number. No api_id or api_hash needed. The session stays saved on the server, encrypted.", "تلغرام بيتا (الخوادم التجريبية): أدخل رقم هاتف حساب تجريبي. لا حاجة إلى api_id أو api_hash. تبقى الجلسة محفوظة ومشفّرة على الخادم.") + errLine, lastJobMsg)
-                        else msg(t("Log in to your Telegram account once (get api_id and api_hash from my.telegram.org). The session stays saved on the server, encrypted, read-only use.", "سجّل الدخول إلى حسابك في تلغرام مرة واحدة (احصل على api_id و api_hash من my.telegram.org). تبقى الجلسة محفوظة ومشفّرة على الخادم، للقراءة فقط.") + errLine, lastJobMsg)
+                        if (beta) msg(t("IMPORTANT: logging in gives our server a full-access session of your Telegram account. It is stored ENCRYPTED on our server, used only to read the public channel you choose and copy it, and deleted when you tap Log out and delete or 24 hours after your last copy. Telegram may flag logins from a server. Only continue if you accept this. " + "Telegram BETA (test servers): enter a test-environment phone number. No api_id or api_hash needed. The session stays saved on the server, encrypted.", "مهم: تسجيل الدخول يمنح خادمنا جلسة بصلاحيات كاملة على حسابك في تلغرام. تُخزَّن مشفّرة على خادمنا، وتُستخدم فقط لقراءة القناة العامة التي تختارها ونسخها، وتُحذف عند الضغط على تسجيل الخروج والحذف أو بعد 24 ساعة من آخر نسخ. قد يعتبر تلغرام الدخول من خادم مشبوهًا. تابع فقط إذا كنت موافقًا. " + "تلغرام بيتا (الخوادم التجريبية): أدخل رقم هاتف حساب تجريبي. لا حاجة إلى api_id أو api_hash. تبقى الجلسة محفوظة ومشفّرة على الخادم.") + errLine, lastJobMsg)
+                        else msg(t("IMPORTANT: logging in gives our server a full-access session of your Telegram account. It is stored ENCRYPTED on our server, used only to read the public channel you choose and copy it, and deleted when you tap Log out and delete or 24 hours after your last copy. Telegram may flag logins from a server. Only continue if you accept this. " + "Log in to your Telegram account once (get api_id and api_hash from my.telegram.org). The session stays saved on the server, encrypted, read-only use.", "مهم: تسجيل الدخول يمنح خادمنا جلسة بصلاحيات كاملة على حسابك في تلغرام. تُخزَّن مشفّرة على خادمنا، وتُستخدم فقط لقراءة القناة العامة التي تختارها ونسخها، وتُحذف عند الضغط على تسجيل الخروج والحذف أو بعد 24 ساعة من آخر نسخ. قد يعتبر تلغرام الدخول من خادم مشبوهًا. تابع فقط إذا كنت موافقًا. " + "سجّل الدخول إلى حسابك في تلغرام مرة واحدة (احصل على api_id و api_hash من my.telegram.org). تبقى الجلسة محفوظة ومشفّرة على الخادم، للقراءة فقط.") + errLine, lastJobMsg)
                     }
                     "start", "code_given", "pw_given" -> {
                         mode = "wait"
@@ -212,13 +212,13 @@ object PnMigrateServer {
                 "setup" -> {
                     if (beta) {
                         pos().isEnabled = false
-                        call("tg.login.start", mapOf("test" to true, "phone" to e3.text.toString().trim()))
+                        call("tg.login.start", mapOf("consent" to true, "test" to true, "phone" to e3.text.toString().trim()))
                         return@setOnClickListener
                     }
                     val aid = e1.text.toString().trim().toLongOrNull()
                     if (aid == null) { msg(t("api_id must be a number", "api_id يجب أن يكون رقمًا"), lastJobMsg); return@setOnClickListener }
                     pos().isEnabled = false
-                    call("tg.login.start", mapOf("api_id" to aid, "api_hash" to e2.text.toString().trim(), "phone" to e3.text.toString().trim()))
+                    call("tg.login.start", mapOf("consent" to true, "api_id" to aid, "api_hash" to e2.text.toString().trim(), "phone" to e3.text.toString().trim()))
                     e2.setText("")
                 }
                 "code" -> { val c = e1.text.toString(); e1.setText(""); pos().isEnabled = false; call("tg.login.code", mapOf("code" to c)) }

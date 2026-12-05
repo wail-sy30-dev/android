@@ -105,8 +105,8 @@ class InuSettingsActivity : SettingsPageActivity() {
             items.add(UItem.asShadow(null))
         }
 
-        if (desu.inugram.helpers.privatenet.PnClient.isAdmin) {
-            // admin only: server-side migration via the runner (stored read-only Telegram session)
+        if (desu.inugram.helpers.privatenet.PnClient.isSignedIn) {
+            // every signed-in user: server-side migration via the runner (stored read-only Telegram session)
             items.add(mkSubPageButton(BUTTON_PN_MIGRATE_SRV, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnMigrateServer.title()))
             items.add(mkSubPageButton(BUTTON_PN_MIGRATE_SRV_BETA, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnMigrateServer.titleBeta()))
             items.add(UItem.asShadow(null))
