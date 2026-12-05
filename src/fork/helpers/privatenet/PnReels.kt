@@ -798,6 +798,8 @@ object PnReels {
                 tx.text = c.get("text")?.asString ?: ""
                 col.addView(nm); col.addView(tx)
                 line.addView(col, LinearLayout.LayoutParams(0, -2, 1f).also { it.marginStart = dp(10); it.marginEnd = dp(10) })
+                val cuid = c.getAsJsonObject("user")?.get("id")?.takeIf { x -> !x.isJsonNull }?.asLong ?: 0L
+                if (cuid > 0) line.setOnClickListener { dlg.dismiss(); PnProfile.openUser(this@ReelsFragment, cuid, u) }
                 if (c.get("can_delete")?.asBoolean == true) {
                     line.setOnLongClickListener {
                         android.app.AlertDialog.Builder(act)
@@ -1213,8 +1215,8 @@ object PnReels {
                 val row = LinearLayout(c)
                 row.orientation = LinearLayout.HORIZONTAL
                 row.gravity = Gravity.CENTER_VERTICAL
-                // avatar rightmost, then the name, then the follow pill, whatever the app language
-                row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                // The app renders LTR everywhere (supportsRtl is off), so add in visual order:
+                // a spacer eats the free space on the left; follow pill, name and avatar pack at the right edge.
                 info.gravity = Gravity.RIGHT
                 avatar = circleInitial(c, "?", 44)
                 val box = FrameLayout(c)
@@ -1223,13 +1225,15 @@ object PnReels {
                 ring.visibility = View.INVISIBLE
                 box.addView(ring, LayoutParams(dp(52), dp(52)))
                 box.addView(avatar, LayoutParams(dp(44), dp(44), Gravity.CENTER))
+                val spacer = View(c)
+                row.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
+                row.addView(follow, LinearLayout.LayoutParams(-2, -2).also { it.marginEnd = dp(10) })
+                row.addView(name, LinearLayout.LayoutParams(-2, -2).also { it.marginEnd = dp(10) })
                 row.addView(box, LinearLayout.LayoutParams(dp(52), dp(52)))
-                name.setTextColor(Color.WHITE); name.setTypeface(null, Typeface.BOLD); name.textSize = 16f; name.maxLines = 1; name.ellipsize = android.text.TextUtils.TruncateAt.END; name.maxWidth = dp(180)
+                name.setTextColor(Color.WHITE); name.setTypeface(null, Typeface.BOLD); name.textSize = 16f; name.maxLines = 1; name.ellipsize = android.text.TextUtils.TruncateAt.END; name.maxWidth = AndroidUtilities.displaySize.x - dp(266)
                 name.setShadowLayer(dp(2).toFloat(), 0f, 0f, 0x99000000.toInt())
                 follow.setTextColor(Color.WHITE); follow.textSize = 13f; follow.setTypeface(null, Typeface.BOLD)
                 follow.setPadding(dp(16), dp(6), dp(16), dp(6))
-                row.addView(name, LinearLayout.LayoutParams(0, -2, 1f).also { it.marginStart = dp(10) })
-                row.addView(follow, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = dp(10) })
                 cap.setTextColor(Color.WHITE); cap.textSize = 14f; cap.maxLines = 2; cap.gravity = Gravity.RIGHT; cap.textAlignment = View.TEXT_ALIGNMENT_VIEW_START; cap.layoutDirection = View.LAYOUT_DIRECTION_RTL
                 cap.setShadowLayer(dp(2).toFloat(), 0f, 0f, 0x99000000.toInt())
                 info.addView(row, LinearLayout.LayoutParams(-1, -2)); info.addView(cap, LinearLayout.LayoutParams(-2, -2).also { it.topMargin = dp(8) })
@@ -1253,7 +1257,7 @@ object PnReels {
                 save.setOnClickListener { reel?.let { toggleSave(it, this) } }
                 more.setOnClickListener { menu(reel) }
                 follow.setOnClickListener { reel?.let { toggleFollow(it) } }
-                val toProfile = View.OnClickListener { reel?.let { r -> if (r.authorId > 0 && !r.bool("mine")) presentFragment(PnReelGridFragment(r.authorId, r.author)) } }
+                val toProfile = View.OnClickListener { reel?.let { r -> if (r.authorId > 0) PnProfile.openUser(this@ReelsFragment, r.authorId, r.author) } }
                 avatar.setOnClickListener(toProfile); name.setOnClickListener(toProfile)
                 cap.setOnClickListener { capOpen = !capOpen; cap.maxLines = if (capOpen) 12 else 2 }
                 setOnTouchListener { _, e -> gd.onTouchEvent(e); false }

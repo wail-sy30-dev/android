@@ -279,7 +279,7 @@ class PnUserListFragment(private val sid: Long, private val followers: Boolean) 
                     PnCtx.with(sess) { PnClient.requestWhenReady("reel.follow", mapOf("user_id" to o.lng("id"), "on" to on)) { } }
                     PnProfile.invalidate()
                 }
-                r.setOnClickListener { presentFragment(PnReelGridFragment(o.lng("id"), name)) }
+                r.setOnClickListener { PnProfile.openUser(this@PnUserListFragment, o.lng("id"), name, o.str("username")) }
                 r.setBackgroundResource(android.R.drawable.list_selector_background)
             }
         }

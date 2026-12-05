@@ -84,6 +84,21 @@ object PnProfile {
         from.presentFragment(PnUserListFragment(sid, followers))
     }
 
+    /** Open the stock profile of a server account by its server id (the follow button and counts live there). */
+    @JvmStatic
+    fun openUser(from: BaseFragment, sid: Long, name: String, username: String = "") {
+        if (sid <= 0) return
+        PnVirtualAccount.ensureCtx()
+        try {
+            val slot = PnVirtualAccount.virtualSlot()
+            if (slot >= 0) org.telegram.messenger.MessagesController.getInstance(slot).putUser(PnBridge.makeUser(sid, name, username, ""), false)
+        } catch (_: Throwable) {
+        }
+        val args = android.os.Bundle()
+        args.putLong("user_id", PnBridge.userPeerId(sid))
+        from.presentFragment(org.telegram.ui.ProfileActivity(args))
+    }
+
     private fun isOther(account: Int, userId: Long): Boolean = isOn(account, userId) && serverId(userId) != (PnClient.me?.id ?: 0L)
 
     /** Profile of another server account: the mute button becomes Follow / Following. Counts (with my follow state) come from the cached reel.user read. */

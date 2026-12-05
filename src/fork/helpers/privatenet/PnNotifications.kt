@@ -224,7 +224,7 @@ class PnNotifications(private val inTab: Boolean) : BaseFragment() {
         val sid = from?.get("id")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
         r.setOnClickListener {
             if (kind == "follow" && others > 0) PnProfile.openList(this, org.telegram.messenger.UserConfig.getInstance(PnCtx.cur.slot).getClientUserId(), true)
-            else if (kind == "follow" && sid > 0) presentFragment(PnReelGridFragment(sid, name))
+            else if (kind == "follow" && sid > 0) PnProfile.openUser(this, sid, name)
             else if (reelId > 0) PnReels.open(this, reelId)
         }
         return r
