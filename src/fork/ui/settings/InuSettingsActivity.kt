@@ -29,6 +29,21 @@ class InuSettingsActivity : SettingsPageActivity() {
             listView.overScrollMode = View.OVER_SCROLL_NEVER
             listView.isVerticalScrollBarEnabled = false
 
+            // the admin flag can arrive after the page opens (socket still resuming): re-fill once it changes
+            val adminAtOpen = desu.inugram.helpers.privatenet.PnClient.isAdmin
+            val adminWatch = object : Runnable {
+                var tries = 0
+                override fun run() {
+                    if (parentActivity == null) return
+                    if (desu.inugram.helpers.privatenet.PnClient.isAdmin != adminAtOpen) {
+                        try { listView.adapter.update(true) } catch (_: Throwable) { }
+                        return
+                    }
+                    if (++tries < 40) org.telegram.messenger.AndroidUtilities.runOnUIThread(this, 500)
+                }
+            }
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(adminWatch, 500)
+
             val sAdapter = object : ProfileActivity.SearchAdapter(this, context) {
                 override fun notifyDataSetChanged() {
                     if (isSearchOpen) {

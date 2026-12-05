@@ -25,8 +25,13 @@ class PnSession(var slot: Int) {
         private set
 
     fun updateMe(u: PnClient.PnUser) { me = u }
-    var isAdmin: Boolean = false
-        private set
+    /** Cached per account in prefs so the admin settings rows show right away, before the socket resumes. */
+    var isAdmin: Boolean = if (slot >= 0 && PnClient.prefs.getString("acct_${slot}_token", null) != null)
+        PnClient.prefs.getBoolean("acct_${slot}_admin", false) else false
+        private set(v) {
+            field = v
+            if (slot >= 0) PnClient.prefs.edit().putBoolean("acct_${slot}_admin", v).apply()
+        }
     val isConnected: Boolean get() = ws != null
 
     /** True once the socket is open and the session token was accepted. */
