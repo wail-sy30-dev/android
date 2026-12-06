@@ -99,20 +99,21 @@ class InuSettingsActivity : SettingsPageActivity() {
         items.add(mkSubPageButton(BUTTON_ACCT_BACKUP, R.drawable.entiny_profile_accounts, LocaleController.getString(R.string.InuAcctBackupTitle)))
         items.add(UItem.asShadow(null))
 
-        if (desu.inugram.helpers.privatenet.PnMigrate.ENABLED) {
+        val pnOurs = desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(org.telegram.messenger.UserConfig.selectedAccount)
+        if (pnOurs && desu.inugram.helpers.privatenet.PnMigrate.ENABLED) {
             // TEMPORARY (first wave only): remove with PnMigrate before the public release
             items.add(mkSubPageButton(BUTTON_PN_MIGRATE, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnMigrate.title()))
             items.add(UItem.asShadow(null))
         }
 
-        if (desu.inugram.helpers.privatenet.PnClient.isSignedIn) {
+        if (pnOurs && desu.inugram.helpers.privatenet.PnClient.isSignedIn) {
             // every signed-in user: server-side migration via the runner (stored read-only Telegram session)
             items.add(mkSubPageButton(BUTTON_PN_MIGRATE_SRV, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnMigrateServer.title()))
             items.add(mkSubPageButton(BUTTON_PN_MIGRATE_SRV_BETA, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnMigrateServer.titleBeta()))
             items.add(UItem.asShadow(null))
         }
 
-        if (desu.inugram.helpers.privatenet.PnVirtualAccount.anySignedIn()) {
+        if (pnOurs && desu.inugram.helpers.privatenet.PnVirtualAccount.anySignedIn()) {
             items.add(mkSubPageButton(BUTTON_PN_STK_IMPORT, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnStickerUi.importTitle()))
             items.add(mkSubPageButton(BUTTON_PN_STK_CREATE, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnStickerUi.createTitle()))
             items.add(mkSubPageButton(BUTTON_PN_REELS, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnReels.title()))
@@ -122,7 +123,7 @@ class InuSettingsActivity : SettingsPageActivity() {
         }
 
         // on our server's account this page lists only what we added; stock and beta accounts keep every category
-        if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(org.telegram.messenger.UserConfig.selectedAccount)) return
+        if (pnOurs) return
 
         // "What's New" row removed (not shown in AboOthmanGram)
 
