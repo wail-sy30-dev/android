@@ -140,6 +140,45 @@ class PnSession(var slot: Int) {
 
     private var resumeHooked = false
     private var lastResumeSync = 0L
+    private var pausedAt = 0L
+
+    /** Cheap catch-up: the channel list (drops deleted/kicked channels) plus the newest 30 posts of the chat that was open. About 40 rows read, 0 writes. */
+    private fun cheapResumeSync() {
+        request("channel.my") { cr ->
+            if (PnClient.ok(cr)) {
+                val chans = ArrayList<PnClient.PnChannel>()
+                PnStore.inTx {
+                    cr.getAsJsonArray("channels")?.forEach {
+                        val c = PnClient.parseChannel(it.asJsonObject)
+                        PnStore.saveChannel(c)
+                        chans.add(c)
+                    }
+                }
+                try {
+                    val alive = chans.map { it.id }.toHashSet()
+                    for (lc in PnStore.allChannels()) if (!lc.role.isNullOrEmpty() && lc.id !in alive) PnBridge.dropChannel(lc.id)
+                } catch (_: Throwable) {}
+                PnBridge.sync()
+            }
+        }
+        val t = PnResume.type ?: return
+        val id = PnResume.id
+        val params: Map<String, Any?> = if (t == "channel") mapOf("channel" to id, "limit" to 30) else mapOf("peer" to id, "limit" to 30)
+        request(if (t == "channel") "channel.history" else "msg.history", params) { hr ->
+            if (PnClient.ok(hr)) {
+                val ids = HashSet<Long>()
+                PnStore.inTx {
+                    hr.getAsJsonArray("messages")?.forEach {
+                        val m = PnClient.parseMessage(it.asJsonObject)
+                        ids.add(m.id)
+                        PnStore.saveMessage(m)
+                    }
+                    PnStore.reconcile(t, id, ids, 30)
+                }
+                PnFresh.mark(t, id)
+            }
+        }
+    }
 
     /** full43: when the app comes back to the foreground, catch up on deletes/edits/membership missed meanwhile (same reads as a reconnect, at most once a minute). */
     private fun hookResume() {
@@ -149,14 +188,15 @@ class PnSession(var slot: Int) {
             (org.telegram.messenger.ApplicationLoader.applicationContext as? android.app.Application)?.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
                 override fun onActivityResumed(a: android.app.Activity) {
                     val now = System.currentTimeMillis()
-                    if (now - lastResumeSync < 60_000L) return
+                    val away = now - pausedAt
+                    if (away < 60_000L || now - lastResumeSync < 240_000L) return
                     lastResumeSync = now
                     if (ws == null) { connect(); return }
-                    if (isReady && token != null && !syncing) try { syncFromServer() } catch (_: Throwable) {}
+                    if (isReady && token != null && !syncing) cheapResumeSync()
                 }
                 override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
                 override fun onActivityStarted(a: android.app.Activity) {}
-                override fun onActivityPaused(a: android.app.Activity) {}
+                override fun onActivityPaused(a: android.app.Activity) { pausedAt = System.currentTimeMillis() }
                 override fun onActivityStopped(a: android.app.Activity) {}
                 override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
                 override fun onActivityDestroyed(a: android.app.Activity) {}
@@ -609,4 +649,10 @@ class PnSession(var slot: Int) {
         o.add("error", e)
         return o
     }
+}
+
+/** The chat the user opened last: the only one the resume catch-up re-reads. */
+object PnResume {
+    @Volatile var type: String? = null
+    @Volatile var id: Long = 0L
 }

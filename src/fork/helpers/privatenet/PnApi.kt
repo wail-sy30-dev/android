@@ -974,6 +974,7 @@ object PnApi {
                 } catch (_: Throwable) {}
             }
             if (PnClient.ok(res)) {
+                PnResume.type = peer.type; PnResume.id = peer.id
                 val ids = HashSet<Long>()
                 PnStore.inTx {
                     res.getAsJsonArray("messages")?.forEach {
