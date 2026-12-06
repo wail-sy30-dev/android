@@ -464,7 +464,10 @@ object PnStore {
         db.rawQuery("SELECT id FROM messages WHERE peer_type = ? AND peer_id = ? AND id >= ?", arrayOf(peerType, peerId.toString(), minId.toString())).use {
             while (it.moveToNext()) local.add(it.getLong(0))
         }
-        for (id in local) if (id !in serverIds && id < SVC_BASE) deleteMessages(peerType, peerId, listOf(id))
+        val gone = ArrayList<Long>()
+        for (id in local) if (id !in serverIds && id < SVC_BASE) { deleteMessages(peerType, peerId, listOf(id)); gone.add(id) }
+        // full43: the stock chat cache must drop them too, otherwise a member who was offline keeps seeing posts the server already deleted
+        if (gone.isNotEmpty()) PnLive.deleted(peerType, peerId, gone)
     }
 
     /** Find which user conversation holds a DM id (ids are unique across DMs on the server). */
