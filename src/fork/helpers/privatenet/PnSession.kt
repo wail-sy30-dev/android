@@ -537,6 +537,7 @@ class PnSession(var slot: Int) {
             doneOne()
         }
         request("msg.dialogs") { res ->
+            val changedDm = ArrayList<Long>()
             if (PnClient.ok(res)) {
                 PnStore.inTx {
                     res.getAsJsonArray("messages")?.forEach {
@@ -546,6 +547,11 @@ class PnSession(var slot: Int) {
                             val myId = me?.id ?: 0L
                             val from = o.get("from_id")?.asLong ?: 0L
                             val to = o.get("to_id")?.asLong ?: 0L
+                            try {
+                                val sq = o.get("chg_seq")?.takeIf { x -> !x.isJsonNull }?.asLong
+                                val other0 = if (from == myId) to else from
+                                if (other0 > 0L && PnSeq.changed(slot, "u", other0, sq)) changedDm.add(other0)
+                            } catch (_: Throwable) {}
                             PnStore.saveDsettings("user", if (from == myId) to else from, unread = unread)
                         }
                         PnClient.parseUser(o.getAsJsonObject("to"))?.let { u -> PnStore.saveUser(u) }
@@ -556,16 +562,22 @@ class PnSession(var slot: Int) {
             }
             PnBridge.sync()
             prefetchTop(res)
+            for (p in changedDm.take(12)) prefetchDm(p)
             doneOne()
         }
         request("channel.my") { cr ->
             val chans = ArrayList<PnClient.PnChannel>()
+            val changedCh = ArrayList<Long>()
             if (PnClient.ok(cr)) {
                 PnStore.inTx {
                     cr.getAsJsonArray("channels")?.forEach {
                         val c = PnClient.parseChannel(it.asJsonObject)
                         PnStore.saveChannel(c)
                         chans.add(c)
+                        try {
+                            val sq = it.asJsonObject.get("chg_seq")?.takeIf { x -> !x.isJsonNull }?.asLong
+                            if (PnSeq.changed(slot, "c", c.id, sq)) changedCh.add(c.id)
+                        } catch (_: Throwable) {}
                     }
                 }
                 // full40 heal: a channel I was a member of that the server no longer lists (deleted or kicked while I was offline) is dropped now
@@ -581,6 +593,9 @@ class PnSession(var slot: Int) {
             }
             var pending = chans.size
             for (c in chans.take(8)) prefetchChannel(c.id)
+            // full43: chats whose server change counter moved while we were away (deleted/edited posts) and that are not already prefetched above
+            val pre = chans.take(8).map { it.id }.toHashSet()
+            for (id in changedCh) prefetchChannel(id, true)
             for (c in chans) {
                 request("channel.history", mapOf("channel" to c.id, "limit" to 1)) { hr ->
                     if (PnClient.ok(hr)) PnStore.inTx { hr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) } }
@@ -622,8 +637,27 @@ class PnSession(var slot: Int) {
         }
     }
 
-    private fun prefetchChannel(id: Long) {
-        request("channel.history", mapOf("channel" to id, "limit" to 100)) { hr ->
+    private fun prefetchDm(peer: Long) {
+        request("msg.history", mapOf("peer" to peer, "limit" to 30)) { hr ->
+            if (PnClient.ok(hr)) {
+                val ids = HashSet<Long>()
+                PnStore.inTx {
+                    hr.getAsJsonArray("messages")?.forEach {
+                        val m = PnClient.parseMessage(it.asJsonObject)
+                        ids.add(m.id)
+                        PnStore.saveMessage(m)
+                    }
+                    PnStore.reconcile("user", peer, ids, 30)
+                }
+                // changed chat: edits made while we were away must reach the stock cache too
+                hr.getAsJsonArray("messages")?.forEach { try { val m = PnClient.parseMessage(it.asJsonObject); if (m.edited > 0L) PnLive.replace("user", peer, m.id) } catch (_: Throwable) {} }
+                PnFresh.mark("user", peer)
+            }
+        }
+    }
+
+    private fun prefetchChannel(id: Long, replaceEdited: Boolean = false) {
+        request("channel.history", mapOf("channel" to id, "limit" to (if (replaceEdited) 30 else 100))) { hr ->
             if (PnClient.ok(hr)) {
                 val ids = HashSet<Long>()
                 PnStore.inTx {
@@ -634,6 +668,7 @@ class PnSession(var slot: Int) {
                     }
                     PnStore.reconcile("channel", id, ids, 100)
                 }
+                if (replaceEdited) hr.getAsJsonArray("messages")?.forEach { try { val m = PnClient.parseMessage(it.asJsonObject); if (m.edited > 0L) PnLive.replace("channel", id, m.id) } catch (_: Throwable) {} }
                 PnFresh.mark("channel", id)
             }
         }
@@ -655,4 +690,19 @@ class PnSession(var slot: Int) {
 object PnResume {
     @Volatile var type: String? = null
     @Volatile var id: Long = 0L
+}
+
+/** Server change counters (channels.chg_seq, dm_seq): remembered per account, compared on connect so only changed chats are re-read. A missing counter (old server) never triggers anything. */
+object PnSeq {
+    private fun sp() = org.telegram.messenger.ApplicationLoader.applicationContext.getSharedPreferences("pn_chgseq", android.content.Context.MODE_PRIVATE)
+    /** true when a stored value exists and differs from [seq]; always stores [seq]. */
+    fun changed(slot: Int, kind: String, id: Long, seq: Long?): Boolean {
+        if (seq == null) return false
+        val k = "$kind$slot" + "_" + id
+        val p = sp()
+        val old = if (p.contains(k)) p.getLong(k, 0L) else null
+        if (old == seq) return false
+        p.edit().putLong(k, seq).apply()
+        return old != null
+    }
 }
