@@ -55,7 +55,14 @@ if NUM and len(eds)>=2:
     tap(eds[0]); sh("adb shell input keyevent KEYCODE_MOVE_END"); 
     for _ in range(6): sh("adb shell input keyevent KEYCODE_DEL")
     typ("98"); 
-    tap(eds[1]); typ(NUM[2:])
+    tap(eds[1]); sh("adb shell input keyevent KEYCODE_MOVE_END")
+    for _ in range(25): sh("adb shell input keyevent KEYCODE_DEL")
+    typ(NUM[2:])
+    ab=find(nodes,"Abu Othman server",("text",))
+    log("abu checkbox",ab is not None)
+    if ab is not None:
+        tap(ab); time.sleep(1)
+        tap(eds[1]); sh("adb shell input keyevent KEYCODE_MOVE_END")
     time.sleep(1); nodes=snap("typed")
     d=find(nodes,"Done|التالي|Next|تم",("content-desc","text"))
     log("done btn",d is not None)
@@ -67,6 +74,8 @@ if NUM and len(eds)>=2:
     code=None
     for k in range(12):
         nodes=snap("code%d"%k)
+        pp=find(nodes,"^(Continue|Allow|While using|OK)$",("text",))
+        if pp is not None: tap(pp); time.sleep(2); continue
         for nd in nodes:
             m=re.search(r"(?<!\d)(\d{6})(?!\d)",(nd.get("text") or "")+" "+(nd.get("content-desc") or ""))
             if m: code=m.group(1); break
