@@ -302,6 +302,20 @@ class PnSession(var slot: Int) {
 
     // ---- requests ----
 
+    /** Lists, maps and arrays go out as real JSON (full45/46); anything else as text. */
+    private fun toJsonEl(v: Any?): com.google.gson.JsonElement = when (v) {
+        null -> com.google.gson.JsonNull.INSTANCE
+        is com.google.gson.JsonElement -> v
+        is String -> com.google.gson.JsonPrimitive(v)
+        is Number -> com.google.gson.JsonPrimitive(v)
+        is Boolean -> com.google.gson.JsonPrimitive(v)
+        is Map<*, *> -> JsonObject().also { o -> for ((kk, vv) in v) o.add(kk.toString(), toJsonEl(vv)) }
+        is Collection<*> -> com.google.gson.JsonArray().also { a -> for (x in v) a.add(toJsonEl(x)) }
+        is LongArray -> com.google.gson.JsonArray().also { a -> for (x in v) a.add(x) }
+        is IntArray -> com.google.gson.JsonArray().also { a -> for (x in v) a.add(x) }
+        else -> com.google.gson.JsonPrimitive(v.toString())
+    }
+
     fun request(type: String, params: Map<String, Any?> = emptyMap(), cb: (JsonObject) -> Unit) {
         val socket = ws
         if (socket == null) {
@@ -322,7 +336,7 @@ class PnSession(var slot: Int) {
                 null -> obj.add(k, null)
                 is com.google.gson.JsonElement -> obj.add(k, v)
                 // full45: a List/array must go out as a JSON array. It used to be sent as the text "[1, 2]", which the server rejects (bad_request): that was why deletes never worked
-                is Collection<*> -> { val ja = com.google.gson.JsonArray(); for (x in v) when (x) { is Number -> ja.add(x); is String -> ja.add(x); is Boolean -> ja.add(x); null -> {}; else -> ja.add(x.toString()) }; obj.add(k, ja) }
+                is Collection<*>, is Map<*, *> -> obj.add(k, toJsonEl(v))
                 is LongArray -> { val ja = com.google.gson.JsonArray(); for (x in v) ja.add(x); obj.add(k, ja) }
                 is IntArray -> { val ja = com.google.gson.JsonArray(); for (x in v) ja.add(x); obj.add(k, ja) }
                 else -> obj.addProperty(k, v.toString())

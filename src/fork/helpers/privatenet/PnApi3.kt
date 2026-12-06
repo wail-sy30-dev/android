@@ -106,21 +106,45 @@ object PnApi3 {
                 return true
             }
             is TLRPC.TL_messages_reorderPinnedDialogs -> {
-                val items = ArrayList<Map<String, Any?>>()
+                // full46: stock sends NO toggleDialogPin from the chat list (pinDialog(..., taskId = -1)); a pin or unpin reaches us only as this
+                // call (force = true, order = every pinned dialog, top first). So: pin what is new, unpin what is missing, then store the order.
                 val peers = ArrayList<PnApi.Peer>()
                 for (dp in req.order) {
                     val peer = PnApi.resolve((dp as? TLRPC.TL_inputDialogPeer)?.peer) ?: continue
                     peers.add(peer)
-                    items.add(peerParams(peer))
                 }
                 val rank = HashMap<String, Int>()
                 peers.forEachIndexed { i, p -> rank[p.type + ":" + p.id] = peers.size - i }
-                PnClient.requestWhenReady("dialog.reorder_pins", mutableMapOf<String, Any?>("items" to items)) { res ->
-                    ack(res, onComplete, ts, {
-                        peers.forEach { p -> if (PnStore.dsettings(p.type, p.id).pinned) PnStore.saveDsettings(p.type, p.id, pinRank = rank[p.type + ":" + p.id]) }
-                        PnBridge.sync()
-                    })
+                val wanted = peers.map { it.type + ":" + it.id }.toHashSet()
+                val toPin = peers.filter { PnStore.dsettings(it.type, it.id).pinRank <= 0 }
+                val toUnpin = if (req.force) PnStore.conversations()
+                    .filter { PnStore.dsettings(it.peerType, it.peerId).pinRank > 0 && (it.peerType + ":" + it.peerId) !in wanted }
+                    .map { PnApi.Peer(it.peerType, it.peerId) } else emptyList()
+                PnLive.logDel("pin reorder order=" + peers.size + " pin=" + toPin.size + " unpin=" + toUnpin.size)
+                // local state first, so the getPinnedDialogs stock asks next already agrees
+                for (p in toPin) PnStore.saveDsettings(p.type, p.id, pinRank = rank[p.type + ":" + p.id] ?: 1)
+                for (p in toUnpin) PnStore.saveDsettings(p.type, p.id, pinRank = 0)
+                val steps = ArrayList<Pair<PnApi.Peer, Boolean>>()
+                toPin.forEach { steps.add(it to true) }
+                toUnpin.forEach { steps.add(it to false) }
+                fun finish() {
+                    val items = ArrayList<Map<String, Any?>>()
+                    peers.forEach { items.add(peerParams(it)) }
+                    PnClient.requestWhenReady("dialog.reorder_pins", mutableMapOf<String, Any?>("items" to items)) { res ->
+                        ack(res, onComplete, ts, {
+                            peers.forEach { p -> PnStore.saveDsettings(p.type, p.id, pinRank = rank[p.type + ":" + p.id]) }
+                            PnBridge.sync()
+                        })
+                    }
                 }
+                fun next(i: Int) {
+                    if (i >= steps.size) { finish(); return }
+                    val (p, on) = steps[i]
+                    val q = peerParams(p)
+                    q["pinned"] = on
+                    PnClient.requestWhenReady("dialog.settings", q) { _ -> next(i + 1) }
+                }
+                next(0)
                 return true
             }
             is TLRPC.TL_messages_markDialogUnread -> {
