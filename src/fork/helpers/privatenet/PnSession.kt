@@ -295,6 +295,7 @@ class PnSession(var slot: Int) {
                 if (obj.get("kind")?.asString == "follow") PnProfile.invalidate()
                 PnReels.onNotify(slot, obj)
             }
+            "reel.notify.remove" -> PnNotifCache.onRemove(obj)
             "story.new" -> {
                 // someone posted a story: let the stock stories bar reload now instead of on a timer
                 try { org.telegram.messenger.MessagesController.getInstance(slot).getStoriesController().loadStories() } catch (_: Throwable) {}
@@ -400,7 +401,7 @@ class PnSession(var slot: Int) {
             "dialog.updated" -> PnBridge.sync()
             "channel.deleted" -> {
                 val id = obj.getAsJsonObject("channel").get("id").asLong
-                PnStore.removeChannel(id)
+                PnBridge.dropChannel(id)
                 PnBridge.sync()
             }
         }
@@ -499,6 +500,11 @@ class PnSession(var slot: Int) {
                         chans.add(c)
                     }
                 }
+                // full40 heal: a channel I was a member of that the server no longer lists (deleted or kicked while I was offline) is dropped now
+                try {
+                    val alive = chans.map { it.id }.toHashSet()
+                    for (lc in PnStore.allChannels()) if (!lc.role.isNullOrEmpty() && lc.id !in alive) PnBridge.dropChannel(lc.id)
+                } catch (_: Throwable) {}
             }
             PnBridge.sync()
             if (chans.isEmpty()) {

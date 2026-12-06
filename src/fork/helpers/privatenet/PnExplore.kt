@@ -42,6 +42,92 @@ object PnExplore {
     @Volatile var listener: Runnable? = null
     private var busy = false
 
+    // full40: recently joined accounts (cached on the phone, synced by the accounts version) and my "hide from Explore" flag
+    private var accounts = JsonArray()
+    private var aver = -1L
+    private var accSyncedAt = 0L
+    private var accBusy = false
+    private var hideLoaded = false
+    private var hideMine = false
+
+    @JvmStatic fun hideLabel(): String = PnReels.t("Hide my account from Explore", "إخفاء حسابي من الاستكشاف")
+
+    @JvmStatic
+    fun isHidden(): Boolean {
+        if (!hideLoaded) { hideMine = prefs().getBoolean("hide_" + PnClient.serverUrl.hashCode() + "_" + (PnClient.me?.id ?: 0L), false); hideLoaded = true }
+        return hideMine
+    }
+
+    /** Switch tapped: flip at once, tell the server; undo the switch if the server refuses. */
+    @JvmStatic
+    fun toggleHide() {
+        val now = !isHidden()
+        hideMine = now
+        val k = "hide_" + PnClient.serverUrl.hashCode() + "_" + (PnClient.me?.id ?: 0L)
+        try { prefs().edit().putBoolean(k, now).apply() } catch (_: Throwable) {}
+        PnVirtualAccount.ensureCtx()
+        PnCtx.with(PnCtx.cur) {
+            PnClient.requestWhenReady("privacy.explore_hide", mapOf("on" to now)) { res ->
+                if (PnClient.ok(res)) {
+                    val h = res.get("hidden")?.asBoolean ?: now
+                    hideMine = h
+                    try { prefs().edit().putBoolean(k, h).apply() } catch (_: Throwable) {}
+                } else {
+                    hideMine = !now
+                    try { prefs().edit().putBoolean(k, !now).apply() } catch (_: Throwable) {}
+                }
+            }
+        }
+    }
+
+    private fun accKey() = "a_" + PnCtx.cur.slot + "_" + PnClient.serverUrl.hashCode()
+
+    private fun loadAccounts() {
+        try {
+            val s = prefs().getString(accKey(), null) ?: return
+            val o = JsonParser.parseString(s).asJsonObject
+            accounts = o.getAsJsonArray("items") ?: JsonArray()
+            aver = o.get("ver")?.asLong ?: -1L
+            accSyncedAt = o.get("ts")?.asLong ?: 0L
+        } catch (_: Throwable) {}
+    }
+
+    private fun saveAccounts() {
+        try {
+            val o = JsonObject(); o.add("items", accounts); o.addProperty("ver", aver); o.addProperty("ts", accSyncedAt)
+            prefs().edit().putString(accKey(), o.toString()).apply()
+        } catch (_: Throwable) {}
+    }
+
+    /** Latest visible accounts. since_ver makes it a one-row read when nothing changed; also reads my own hide flag once. */
+    fun syncAccounts() {
+        if (accBusy) return
+        accBusy = true
+        PnVirtualAccount.ensureCtx()
+        PnCtx.with(PnCtx.cur) {
+            val params = mutableMapOf<String, Any?>("limit" to 20)
+            if (aver >= 0 && accounts.size() > 0) params["since_ver"] = aver
+            PnClient.requestWhenReady("explore.accounts", params) { res ->
+                AndroidUtilities.runOnUIThread {
+                    accBusy = false
+                    if (!PnClient.ok(res)) return@runOnUIThread
+                    accSyncedAt = System.currentTimeMillis()
+                    if (res.get("not_modified")?.asBoolean == true) { saveAccounts(); return@runOnUIThread }
+                    aver = res.get("ver")?.takeIf { !it.isJsonNull }?.asLong ?: -1L
+                    val arr = res.getAsJsonArray("accounts") ?: JsonArray()
+                    accounts = arr
+                    saveAccounts(); fire()
+                }
+            }
+            if (!hideLoaded) PnClient.requestWhenReady("privacy.explore_hide", emptyMap<String, Any?>()) { r2 ->
+                if (PnClient.ok(r2)) {
+                    hideMine = r2.get("hidden")?.asBoolean ?: false; hideLoaded = true
+                    try { prefs().edit().putBoolean("hide_" + PnClient.serverUrl.hashCode() + "_" + (PnClient.me?.id ?: 0L), hideMine).apply() } catch (_: Throwable) {}
+                }
+            }
+        }
+    }
+
     private fun prefs() = ApplicationLoader.applicationContext.getSharedPreferences("pn_explore", Context.MODE_PRIVATE)
     private fun key(): String = "x_" + PnCtx.cur.slot + "_" + PnClient.serverUrl.hashCode()
 
@@ -63,6 +149,8 @@ object PnExplore {
         loadedKey = k
         syncedAt = 0L; checkedAt = 0L; ver = -1L
         stale = true
+        accounts = JsonArray(); aver = -1L; accSyncedAt = 0L; hideLoaded = false
+        loadAccounts()
         try {
             val s = prefs().getString(k, null) ?: return
             val o = JsonParser.parseString(s).asJsonObject
@@ -295,6 +383,7 @@ object PnExplore {
                 val now = System.currentTimeMillis()
                 if (stale || now - syncedAt > MAX_AGE) resync()
                 else if (now - checkedAt > CHECK_GAP) checkCached()
+                if (now - accSyncedAt > 60_000L) syncAccounts()
             }
         }
 
@@ -304,6 +393,8 @@ object PnExplore {
             val lin = box ?: return
             lin.removeAllViews()
             val c = lin.context
+            lin.addView(accountsHeader(c))
+            lin.addView(accountsRow(c))
             lin.addView(header(c, t("Channels", "القنوات"), channels, "channel"))
             lin.addView(row(c, channels, "channel"))
             lin.addView(header(c, t("Public groups", "المجموعات العامة"), groups, "group"))
@@ -387,6 +478,87 @@ object PnExplore {
             v.setOnClickListener {
                 // the server decides: a channel that went private since this card was stored answers channel_not_found
                 if (un.isNotEmpty()) MessagesController.getInstance(PnCtx.cur.slot).openByUserName(un, this, 0)
+            }
+            return v
+        }
+
+        private fun accountsHeader(c: Context): View {
+            val tv = TextView(c)
+            tv.text = t("Accounts", "الحسابات")
+            tv.setTextColor(col(Theme.key_windowBackgroundWhiteBlueHeader))
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
+            tv.setTypeface(AndroidUtilities.bold())
+            tv.setPadding(dp(16), dp(18), dp(16), dp(6))
+            return tv
+        }
+
+        /** Recently joined accounts: photo and name, tap opens the chat with that person. */
+        private fun accountsRow(c: Context): View {
+            val hs = HorizontalScrollView(c)
+            hs.isHorizontalScrollBarEnabled = false
+            val r = LinearLayout(c)
+            r.orientation = LinearLayout.HORIZONTAL
+            r.setPadding(dp(8), dp(4), dp(8), dp(8))
+            hs.addView(r, FrameLayout.LayoutParams(-2, -2))
+            val myId = PnClient.me?.id ?: 0L
+            val shown = accounts.map { it.asJsonObject }.filter { o ->
+                (o.get("id")?.asLong ?: 0L) != myId && (query.isEmpty() ||
+                    (o.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "").lowercase().contains(query) ||
+                    (o.get("username")?.takeIf { !it.isJsonNull }?.asString ?: "").lowercase().contains(query))
+            }
+            if (shown.isEmpty()) {
+                val e = TextView(c)
+                e.text = t("Nothing here yet", "لا شيء هنا بعد")
+                e.setTextColor(col(Theme.key_windowBackgroundWhiteGrayText))
+                e.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+                e.setPadding(dp(8), dp(16), dp(8), dp(16))
+                r.addView(e)
+                return hs
+            }
+            shown.forEach { r.addView(accountCard(c, it)) }
+            return hs
+        }
+
+        private fun accountCard(c: Context, o: JsonObject): View {
+            val id = o.get("id")?.asLong ?: 0L
+            val name = o.get("name")?.takeIf { !it.isJsonNull }?.asString?.ifEmpty { null } ?: t("User", "مستخدم")
+            val un = o.get("username")?.takeIf { !it.isJsonNull }?.asString ?: ""
+            val v = LinearLayout(c)
+            v.orientation = LinearLayout.VERTICAL
+            v.gravity = Gravity.CENTER_HORIZONTAL
+            v.setPadding(dp(6), dp(6), dp(6), dp(6))
+            val av = PnAvatarView(c)
+            av.set(o, name)
+            v.addView(av, LinearLayout.LayoutParams(dp(64), dp(64)))
+            val tv = TextView(c)
+            tv.text = name
+            tv.setTextColor(col(Theme.key_windowBackgroundWhiteBlackText))
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
+            tv.maxLines = 1
+            tv.gravity = Gravity.CENTER
+            tv.ellipsize = android.text.TextUtils.TruncateAt.END
+            v.addView(tv, LinearLayout.LayoutParams(dp(78), -2).also { it.topMargin = dp(6) })
+            if (un.isNotEmpty()) {
+                val sub = TextView(c)
+                sub.text = "@$un"
+                sub.setTextColor(col(Theme.key_windowBackgroundWhiteGrayText))
+                sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11f)
+                sub.maxLines = 1
+                sub.gravity = Gravity.CENTER
+                sub.ellipsize = android.text.TextUtils.TruncateAt.END
+                v.addView(sub, LinearLayout.LayoutParams(dp(78), -2))
+            }
+            v.setBackgroundResource(android.R.drawable.list_selector_background)
+            v.setOnClickListener {
+                if (id <= 0) return@setOnClickListener
+                try {
+                    PnVirtualAccount.ensureCtx()
+                    val slot = PnVirtualAccount.virtualSlot()
+                    if (slot >= 0) MessagesController.getInstance(slot).putUser(PnBridge.makeUser(id, name, un, ""), false)
+                    val args = android.os.Bundle()
+                    args.putLong("user_id", PnBridge.userPeerId(id))
+                    presentFragment(org.telegram.ui.ChatActivity(args))
+                } catch (_: Throwable) {}
             }
             return v
         }

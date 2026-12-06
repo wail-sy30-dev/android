@@ -698,7 +698,7 @@ object PnApi {
                 val sid = channelServerId(req.channel) ?: return false
                 PnClient.requestWhenReady("channel.delete", mapOf("channel" to sid)) { res ->
                     if (PnClient.ok(res)) {
-                        PnStore.removeChannel(sid)
+                        PnBridge.dropChannel(sid)
                         reply(onComplete, ts, TLRPC.TL_updates(), null)
                     } else {
                         reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
@@ -931,6 +931,14 @@ object PnApi {
             }
         }
         val merge = { res: JsonObject ->
+            // full40 diagnostics: one line per history reply for a channel I am not a member of (file pn_f1.log in the app files folder)
+            if (peer.type == "channel" && PnStore.getChannel(peer.id)?.role.isNullOrEmpty()) {
+                try {
+                    val f = java.io.File(org.telegram.messenger.ApplicationLoader.applicationContext.filesDir, "pn_f1.log")
+                    if (f.length() > 20000) f.delete()
+                    f.appendText(System.currentTimeMillis().toString() + " history ch=" + peer.id + " ok=" + PnClient.ok(res) + " n=" + (res.getAsJsonArray("messages")?.size() ?: -1) + " err=" + (if (PnClient.ok(res)) "" else PnClient.errorCode(res)) + " stored=" + PnStore.history("channel", peer.id, 5).size + "\n")
+                } catch (_: Throwable) {}
+            }
             if (PnClient.ok(res)) {
                 val ids = HashSet<Long>()
                 PnStore.inTx {

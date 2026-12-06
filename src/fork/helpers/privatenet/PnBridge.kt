@@ -19,6 +19,23 @@ object PnBridge {
     fun channelChatId(serverChannelId: Long) = CHANNEL_ID_BASE + serverChannelId
 
     /** Debounced per account: rebuild the native chat list from the local store. */
+    /** A channel/group is gone for me (deleted, kicked, or missing from the server list): clear local data and the stock dialog. */
+    @JvmStatic
+    fun dropChannel(serverId: Long) {
+        PnStore.purgeChannelLocal(serverId)
+        val slot = PnVirtualAccount.virtualSlot()
+        if (slot < 0) return
+        val did = -channelChatId(serverId)
+        AndroidUtilities.runOnUIThread {
+            try {
+                val mc = MessagesController.getInstance(slot)
+                org.telegram.messenger.MessagesStorage.getInstance(slot).deleteDialog(did, 3)
+                mc.deleteDialog(did, 0)
+                org.telegram.messenger.NotificationCenter.getInstance(slot).postNotificationName(org.telegram.messenger.NotificationCenter.dialogsNeedReload)
+            } catch (_: Throwable) {}
+        }
+    }
+
     fun sync() {
         val sess = PnCtx.cur
         val slot = sess.slot

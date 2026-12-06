@@ -309,7 +309,14 @@ object PnVirtualAccount {
                 var host = PnClient.serverUrl.replace(Regex("^[a-z]+://"), "").substringBefore("/")
                 if (host.startsWith("aboothmangram-server.") && host.endsWith(".workers.dev")) host = "t." + host.removePrefix("aboothmangram-server.")
                 if (host.isNotEmpty()) org.telegram.messenger.MessagesController.getInstance(s).linkPrefix = host
-                org.telegram.messenger.MessagesController.getInstance(s).storiesPosting = "disabled"
+                val mcs = org.telegram.messenger.MessagesController.getInstance(s)
+                // full40: stories are open to everyone (no Premium gate) and the client-side caps are lifted; the server keeps its own safety cap.
+                mcs.storiesPosting = "enabled"
+                val capPref = org.telegram.messenger.ApplicationLoader.applicationContext.getSharedPreferences("pn_story", android.content.Context.MODE_PRIVATE).getInt("cap", 1000)
+                val cap = if (capPref <= 0) Int.MAX_VALUE else capPref
+                mcs.storyExpiringLimitDefault = cap; mcs.storyExpiringLimitPremium = cap
+                mcs.storiesSentWeeklyLimitDefault = Int.MAX_VALUE; mcs.storiesSentWeeklyLimitPremium = Int.MAX_VALUE
+                mcs.storiesSentMonthlyLimitDefault = Int.MAX_VALUE; mcs.storiesSentMonthlyLimitPremium = Int.MAX_VALUE
             } catch (_: Throwable) {
             }
             val cfg = UserConfig.getInstance(s)

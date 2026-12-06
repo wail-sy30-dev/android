@@ -279,6 +279,16 @@ object PnStore {
         db.delete("channels", "id = ?", arrayOf(channelId.toString()))
     }
 
+    /** full40: a deleted/left channel leaves no trace: its messages and chat settings go too, so the chat list cannot rebuild it. */
+    @Synchronized
+    fun purgeChannelLocal(channelId: Long) {
+        val id = channelId.toString()
+        try { db.delete("messages", "peer_type = 'channel' AND peer_id = ?", arrayOf(id)) } catch (_: Throwable) {}
+        try { db.delete("dsettings", "peer_type = 'channel' AND peer_id = ?", arrayOf(id)) } catch (_: Throwable) {}
+        try { db.delete("tomb", "peer_type = 'channel' AND peer_id = ?", arrayOf(id)) } catch (_: Throwable) {}
+        db.delete("channels", "id = ?", arrayOf(id))
+    }
+
     @Synchronized
     fun saveMessage(msg: PnClient.PnMessage) {
         val myId = PnClient.me?.id ?: -1

@@ -18,8 +18,9 @@ import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 
 /**
- * In-memory copy of the notifications list. Fetched once, then kept current by the server's "reel.notify" push, so opening
- * the tab never re-requests the list. It is only re-fetched after a reconnect (stale) or on first use.
+ * Notifications list, kept on the phone (SharedPreferences, per account) and in memory. It opens instantly from the saved copy, then
+ * syncs only what changed (server since_ts) when the tab opens, after a reconnect, or after 60 s. The server's "reel.notify" push keeps it
+ * current while the app is open, "reel.notify.remove" undoes a like/follow that was taken back. A full refetch heals everything every 6 h.
  */
 object PnNotifCache {
     @Volatile var list: com.google.gson.JsonArray? = null
@@ -27,28 +28,100 @@ object PnNotifCache {
     @Volatile var hasMore = false
     @Volatile var loadingMore = false
     @Volatile var listener: Runnable? = null
+    @Volatile var lastSync = 0L      // server time of the last successful sync
+    @Volatile var lastFull = 0L      // device time of the last full fetch
+    @Volatile var lastSyncTry = 0L
+    private var loadedFor = -1L
+    private const val DAY = 86_400_000L
+
+    private fun prefs() = org.telegram.messenger.ApplicationLoader.applicationContext.getSharedPreferences("pn_notif_cache", Context.MODE_PRIVATE)
+    private fun uid(): Long = PnClient.me?.id ?: 0L
+
+    /** Load the saved copy once per account. */
+    @Synchronized @JvmStatic
+    fun ensureLoaded() {
+        val u = uid()
+        if (u == 0L || loadedFor == u) return
+        loadedFor = u
+        try {
+            val p = prefs()
+            val raw = p.getString("list_$u", null)
+            list = if (raw != null) com.google.gson.JsonParser.parseString(raw).asJsonArray else null
+            lastSync = p.getLong("sync_$u", 0L)
+            lastFull = p.getLong("full_$u", 0L)
+            if (list != null) hasMore = p.getBoolean("more_$u", false)
+        } catch (_: Throwable) { list = null }
+    }
+
+    @JvmStatic
+    fun save() {
+        val u = uid(); val l = list
+        if (u == 0L || l == null) return
+        try { prefs().edit().putString("list_$u", l.toString()).putLong("sync_$u", lastSync).putLong("full_$u", lastFull).putBoolean("more_$u", hasMore).apply() } catch (_: Throwable) {}
+    }
+
+    private fun key(o: JsonObject): String {
+        val kind = o.get("kind")?.asString ?: ""
+        val reel = o.get("reel_id")?.asInt ?: 0
+        val ts = o.get("ts")?.asLong ?: 0L
+        return if (kind == "comment") "c|$reel|${o.getAsJsonObject("from")?.get("id")?.asLong ?: 0L}|$ts" else "$kind|$reel|${ts / DAY}"
+    }
+
+    /** Put the fetched rows into the list: same key replaces, new keys are added, newest first, capped. */
+    @Synchronized @JvmStatic
+    fun merge(add: com.google.gson.JsonArray, replaceAll: Boolean) {
+        val map = LinkedHashMap<String, JsonObject>()
+        if (!replaceAll) list?.forEach { map[key(it.asJsonObject)] = it.asJsonObject }
+        add.forEach { map[key(it.asJsonObject)] = it.asJsonObject }
+        val rows = map.values.sortedByDescending { it.get("ts")?.asLong ?: 0L }.take(400)
+        val out = com.google.gson.JsonArray()
+        rows.forEach { out.add(it) }
+        list = out
+    }
 
     @JvmStatic
     fun onPush(o: JsonObject) {
+        ensureLoaded()
         val l = list ?: return
         val n = JsonObject()
         n.add("kind", o.get("kind")); n.add("reel_id", o.get("reel_id")); n.add("from", o.get("from"))
         if (o.has("thumb")) n.add("thumb", o.get("thumb"))
         if (o.has("text")) n.add("text", o.get("text"))
-        n.addProperty("ts", System.currentTimeMillis())
+        // server time when the push carries it (likes/follows do); the phone clock only for comments
+        n.addProperty("ts", o.get("ts")?.takeIf { !it.isJsonNull }?.asLong ?: System.currentTimeMillis())
         val grouped = o.get("kind")?.asString.let { it == "like" || it == "follow" }
         if (grouped) { n.addProperty("count", o.get("count")?.takeIf { !it.isJsonNull }?.asInt ?: 1) }
         val out = com.google.gson.JsonArray()
         out.add(n)
-        val day = 86_400_000L
-        val now = System.currentTimeMillis()
-        // a pushed like/follow replaces the same group (same kind and reel, same day) instead of adding a second row
+        val nk = key(n)
         l.forEach {
             val x = it.asJsonObject
-            val same = grouped && x.get("kind")?.asString == o.get("kind")?.asString && (x.get("reel_id")?.asInt ?: 0) == (o.get("reel_id")?.asInt ?: 0) && now / day == (x.get("ts")?.asLong ?: 0L) / day
-            if (!same && out.size() < 400) out.add(it)
+            if (!(grouped && key(x) == nk) && out.size() < 400) out.add(it)
         }
         list = out
+        save()
+        listener?.let { AndroidUtilities.runOnUIThread(it) }
+    }
+
+    /** A like/follow was taken back: shrink today's group (or drop it). */
+    @JvmStatic
+    fun onRemove(o: JsonObject) {
+        ensureLoaded()
+        val l = list ?: return
+        val kind = o.get("kind")?.asString ?: return
+        val reel = o.get("reel_id")?.asInt ?: 0
+        val out = com.google.gson.JsonArray()
+        var done = false
+        l.forEach {
+            val x = it.asJsonObject
+            if (!done && x.get("kind")?.asString == kind && (x.get("reel_id")?.asInt ?: 0) == reel) {
+                done = true
+                val c = x.get("count")?.takeIf { v -> !v.isJsonNull }?.asInt ?: 1
+                if (c > 1) { x.addProperty("count", c - 1); out.add(x) }
+            } else out.add(it)
+        }
+        list = out
+        save()
         listener?.let { AndroidUtilities.runOnUIThread(it) }
     }
 }
@@ -137,16 +210,35 @@ class PnNotifications(private val inTab: Boolean) : BaseFragment() {
 
     private fun load() {
         if (!::sess.isInitialized) return
+        PnNotifCache.ensureLoaded()
         val cached = PnNotifCache.list
-        if (cached != null && !PnNotifCache.stale) { render(cached); return }
+        if (cached != null) render(cached)
+        val now = System.currentTimeMillis()
+        val needFull = cached == null || now - PnNotifCache.lastFull > 6 * 3600_000L
+        val needSync = PnNotifCache.stale || now - PnNotifCache.lastSyncTry > 60_000L
+        if (!needFull && !needSync) return
+        PnNotifCache.lastSyncTry = now
+        val params = mutableMapOf<String, Any?>("limit" to 20)
+        if (!needFull && PnNotifCache.lastSync > 0) params["since_ts"] = PnNotifCache.lastSync - 2000
         PnCtx.with(sess) {
-            PnClient.requestWhenReady("reel.notifications", mapOf("limit" to 20)) { res ->
+            PnClient.requestWhenReady("reel.notifications", params) { res ->
                 AndroidUtilities.runOnUIThread {
                     if (!PnClient.ok(res)) return@runOnUIThread
-                    val arr = res.getAsJsonArray("notifications")
-                    PnNotifCache.list = arr ?: com.google.gson.JsonArray()
+                    val arr = res.getAsJsonArray("notifications") ?: com.google.gson.JsonArray()
+                    val isSince = params.containsKey("since_ts")
+                    val more = res.get("has_more")?.asBoolean ?: false
+                    if (isSince && more) {
+                        // too many changes for one page: take a clean full page instead
+                        PnNotifCache.lastSyncTry = 0L
+                        PnNotifCache.lastFull = 0L
+                        PnNotifCache.lastSync = 0L
+                        load(); return@runOnUIThread
+                    }
+                    PnNotifCache.merge(arr, !isSince)
+                    if (!isSince) { PnNotifCache.hasMore = more; PnNotifCache.lastFull = System.currentTimeMillis() }
+                    PnNotifCache.lastSync = res.get("now")?.takeIf { !it.isJsonNull }?.asLong ?: System.currentTimeMillis()
                     PnNotifCache.stale = false
-                    PnNotifCache.hasMore = res.get("has_more")?.asBoolean ?: false
+                    PnNotifCache.save()
                     render(PnNotifCache.list)
                 }
             }
@@ -167,6 +259,7 @@ class PnNotifications(private val inTab: Boolean) : BaseFragment() {
                     val l = PnNotifCache.list ?: return@runOnUIThread
                     add.forEach { l.add(it) }
                     PnNotifCache.hasMore = res.get("has_more")?.asBoolean ?: false
+                    PnNotifCache.save()
                     render(l)
                 }
             }
