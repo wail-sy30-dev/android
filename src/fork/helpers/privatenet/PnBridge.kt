@@ -168,7 +168,28 @@ object PnBridge {
             seenUsers.add(me.id)
         }
         for ((t, id) in peers) {
-            val b = dialogBits(t, id) ?: continue
+            val b = dialogBits(t, id)
+            if (b == null) {
+                // No stored message yet (a channel opened for the first time from Explore, or a chat with nobody written to).
+                // Stock treats an EMPTY dialog list as "nothing to do" and never asks for the history: the chat then shows the loading
+                // skeleton forever. Answer with a dialog that has top_message 0 so stock goes on to load the history itself.
+                val isCh = t == "channel"
+                if (!isCh && !PnStore.hasUser(id)) continue
+                val d = TLRPC.TL_dialog()
+                if (isCh) {
+                    d.id = -channelChatId(id)
+                    d.peer = TLRPC.TL_peerChannel().also { it.channel_id = channelChatId(id) }
+                    res.chats.add(makeChannel(id, PnStore.channelTitle(id), PnStore.channelUsername(id)))
+                } else {
+                    d.id = userPeerId(id)
+                    d.peer = TLRPC.TL_peerUser().also { it.user_id = d.id }
+                    if (seenUsers.add(id)) res.users.add(makeUser(id, PnStore.userTitle(id), PnStore.userUsername(id), ""))
+                }
+                d.top_message = 0
+                d.notify_settings = TLRPC.TL_peerNotifySettings()
+                res.dialogs.add(d)
+                continue
+            }
             b.chat?.let { res.chats.add(it) }
             if (b.user != null && seenUsers.add(id)) res.users.add(b.user)
             res.messages.add(b.msg)

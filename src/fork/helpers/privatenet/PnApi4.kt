@@ -364,7 +364,21 @@ object PnApi4 {
                 val peers = req.peers.mapNotNull { dp ->
                     (dp as? TLRPC.TL_inputDialogPeer)?.peer?.let { p -> PnApi.resolve(p) }
                 }.map { it.type to it.id }
-                PnApi.reply(onComplete, ts, PnBridge.buildPeerDialogs(peers), null)
+                // a channel with nothing stored yet: fetch its newest posts first so the dialog carries a real top message
+                val missing = peers.filter { it.first == "channel" && PnStore.history("channel", it.second, 1).isEmpty() }
+                if (missing.isEmpty()) {
+                    PnApi.reply(onComplete, ts, PnBridge.buildPeerDialogs(peers), null)
+                    return true
+                }
+                val left = java.util.concurrent.atomic.AtomicInteger(missing.size)
+                for ((_, cid) in missing) {
+                    PnClient.requestWhenReady("channel.history", mapOf("channel" to cid, "limit" to 30)) { res ->
+                        try {
+                            if (PnClient.ok(res)) PnStore.inTx { res.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) } }
+                        } catch (_: Throwable) {}
+                        if (left.decrementAndGet() <= 0) PnApi.reply(onComplete, ts, PnBridge.buildPeerDialogs(peers), null)
+                    }
+                }
                 return true
             }
             is TLRPC.TL_messages_getUnreadMentions -> {
