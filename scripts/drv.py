@@ -52,17 +52,12 @@ nodes=snap("phone")
 eds=[x for x in nodes if "EditText" in (x.get("class") or "")]
 log("edits",len(eds),[ (e.get("text"),e.get("resource-id")) for e in eds])
 if NUM and len(eds)>=2:
-    tap(eds[0]); sh("adb shell input keyevent KEYCODE_MOVE_END"); 
-    for _ in range(6): sh("adb shell input keyevent KEYCODE_DEL")
-    typ("98"); 
-    tap(eds[1]); sh("adb shell input keyevent KEYCODE_MOVE_END")
-    for _ in range(25): sh("adb shell input keyevent KEYCODE_DEL")
-    typ(NUM[2:])
     ab=find(nodes,"Abu Othman server",("text",))
     log("abu checkbox",ab is not None)
-    if ab is not None:
-        tap(ab); time.sleep(1)
-        tap(eds[1]); sh("adb shell input keyevent KEYCODE_MOVE_END")
+    if ab is not None: tap(ab); time.sleep(1)
+    tap(eds[1]); sh("adb shell input keyevent KEYCODE_MOVE_END")
+    for _ in range(25): sh("adb shell input keyevent KEYCODE_DEL")
+    typ(NUM[1:])
     time.sleep(1); nodes=snap("typed")
     d=find(nodes,"Done|التالي|Next|تم",("content-desc","text"))
     log("done btn",d is not None)
@@ -77,7 +72,7 @@ if NUM and len(eds)>=2:
         pp=find(nodes,"^(Continue|Allow|While using|OK)$",("text",))
         if pp is not None: tap(pp); time.sleep(2); continue
         for nd in nodes:
-            m=re.search(r"(?<!\d)(\d{6})(?!\d)",(nd.get("text") or "")+" "+(nd.get("content-desc") or ""))
+            m=re.search(r"(?:Code|code|\u0627\u0644\u0631\u0645\u0632|\u0631\u0645\u0632)\D{0,6}(\d{5,6})",(nd.get("text") or "")+" "+(nd.get("content-desc") or ""))
             if m: code=m.group(1); break
         if code: break
         time.sleep(1)
