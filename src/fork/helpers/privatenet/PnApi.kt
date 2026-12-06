@@ -279,7 +279,12 @@ object PnApi {
                 }
                 PnClient.requestWhenReady("msg.delete", mapOf("channel" to sid, "ids" to ids)) { res ->
                     if (PnClient.ok(res)) {
-                        PnLive.deleted("channel", sid, res.getAsJsonArray("ids")?.map { it.asLong } ?: emptyList())
+                        val done = res.getAsJsonArray("ids")?.map { it.asLong } ?: emptyList()
+                        if (done.isEmpty()) {
+                            reply(onComplete, ts, null, error("MESSAGE_DELETE_FORBIDDEN"))
+                            return@requestWhenReady
+                        }
+                        PnLive.deleted("channel", sid, done)
                         reply(onComplete, ts, affected(slot), null)
                     } else {
                         reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))

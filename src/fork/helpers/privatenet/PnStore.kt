@@ -447,10 +447,8 @@ object PnStore {
     @Synchronized
     fun reconcile(peerType: String, peerId: Long, serverIds: Set<Long>, window: Int) {
         if (PnPolicy.KEEP_REMOTE_DELETES) return
-        if (serverIds.isEmpty()) {
-            db.execSQL("DELETE FROM messages WHERE peer_type = ? AND peer_id = ?", arrayOf<Any>(peerType, peerId))
-            return
-        }
+        // full38: an empty page never wipes the local copy (a failed or partial reply must not hide messages); clears arrive as msg.cleared events.
+        if (serverIds.isEmpty()) return
         val minId = serverIds.min()
         val local = ArrayList<Long>()
         db.rawQuery("SELECT id FROM messages WHERE peer_type = ? AND peer_id = ? AND id >= ?", arrayOf(peerType, peerId.toString(), minId.toString())).use {
