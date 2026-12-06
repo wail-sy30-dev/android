@@ -1,5 +1,11 @@
 name: emu
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      num:
+        required: false
+      pin:
+        required: false
 permissions:
   contents: read
   actions: read
@@ -35,6 +41,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: bash scripts/run_emu.sh
+        env:
+          NUM: ${{ inputs.num }}
+          PIN: ${{ inputs.pin }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

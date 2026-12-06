@@ -1,0 +1,81 @@
+import subprocess, re, time, sys, os, xml.etree.ElementTree as ET
+PKG="ua.entaytion.entinygram"
+NUM=os.environ.get("NUM","")
+PIN=os.environ.get("PIN","")
+CH=os.environ.get("CH","sham_vf")
+os.makedirs("out",exist_ok=True)
+def sh(c,t=60):
+    return subprocess.run(c,shell=True,capture_output=True,text=True,timeout=t).stdout
+n=[0]
+def snap(tag):
+    n[0]+=1
+    i="%02d_%s"%(n[0],tag)
+    subprocess.run("adb exec-out screencap -p > out/%s.png"%i,shell=True)
+    sh("adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml out/%s.xml >/dev/null 2>&1"%i)
+    try: return list(ET.parse("out/%s.xml"%i).getroot().iter("node"))
+    except Exception: return []
+def center(nd):
+    m=re.findall(r"\d+",nd.get("bounds"))
+    x1,y1,x2,y2=map(int,m); return (x1+x2)//2,(y1+y2)//2
+def tap(nd):
+    x,y=center(nd); sh("adb shell input tap %d %d"%(x,y))
+def find(nodes,pat,attrs=("text","content-desc")):
+    for nd in nodes:
+        for a in attrs:
+            if re.search(pat,nd.get(a) or "",re.I): return nd
+def typ(s): sh("adb shell input text '%s'"%s)
+def log(*a):
+    print(*a,flush=True); open("out/drv.log","a").write(" ".join(map(str,a))+"\n")
+sh("adb shell monkey -p %s -c android.intent.category.LAUNCHER 1"%PKG)
+time.sleep(10)
+nodes=snap("launch")
+b=find(nodes,"Start Messaging|ابدأ|Start")
+log("start btn",bool(b))
+if b: tap(b); time.sleep(4)
+for k in range(3):
+    nodes=snap("perm%d"%k)
+    p=find(nodes,"^(Deny|Don.t allow|Not now|Allow|While using)",("text",))
+    if p: log("perm",p.get("text")); tap(p); time.sleep(2)
+    else: break
+nodes=snap("phone")
+eds=[x for x in nodes if "EditText" in (x.get("class") or "")]
+log("edits",len(eds),[ (e.get("text"),e.get("resource-id")) for e in eds])
+if NUM and len(eds)>=2:
+    tap(eds[0]); sh("adb shell input keyevent KEYCODE_MOVE_END"); 
+    for _ in range(6): sh("adb shell input keyevent KEYCODE_DEL")
+    typ("98"); 
+    tap(eds[1]); typ(NUM[2:])
+    time.sleep(1); nodes=snap("typed")
+    d=find(nodes,"Done|التالي|Next|تم",("content-desc","text"))
+    log("done btn",bool(d))
+    if d: tap(d)
+    else: sh("adb shell input keyevent KEYCODE_ENTER")
+    time.sleep(3); nodes=snap("afterdone")
+    y=find(nodes,"^(Yes|OK|نعم|تأكيد)$",("text",))
+    if y: tap(y); time.sleep(2)
+    code=None
+    for k in range(12):
+        nodes=snap("code%d"%k)
+        for nd in nodes:
+            m=re.search(r"(?<!\d)(\d{6})(?!\d)",(nd.get("text") or "")+" "+(nd.get("content-desc") or ""))
+            if m: code=m.group(1); break
+        if code: break
+        time.sleep(1)
+    log("code found",bool(code))
+    if code:
+        typ(code); time.sleep(3)
+        nodes=snap("aftercode")
+        eds=[x for x in nodes if "EditText" in (x.get("class") or "")]
+        log("edits after code",len(eds))
+        if PIN and eds:
+            tap(eds[-1]); typ(PIN); time.sleep(1)
+            nodes=snap("pin")
+            o=find(nodes,"^(OK|موافق|تأكيد|Continue|متابعة|Done)$",("text",))
+            if o: tap(o)
+            else: sh("adb shell input keyevent KEYCODE_ENTER")
+            time.sleep(12)
+            snap("home")
+if os.environ.get("DEEP","1")=="1":
+    sh("adb shell am start -a android.intent.action.VIEW -d 'tg://resolve?domain=%s' %s"%(CH,PKG))
+    for k,t in enumerate([4,8,15]):
+        time.sleep(t); snap("chan%d"%k)
