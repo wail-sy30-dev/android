@@ -38,15 +38,15 @@ for k in range(40):
     time.sleep(3)
     nodes=quick() if k%5 else snap("launch")
     b=find(nodes,"Start Messaging|ابدأ")
-    if b: break
-log("start btn",bool(b),len(nodes))
-if b: tap(b)
+    if b is not None: break
+log("start btn",b is not None,len(nodes))
+if b is not None: tap(b)
 else: sh("adb shell input tap 160 560")
 time.sleep(4)
 for k in range(3):
     nodes=snap("perm%d"%k)
     p=find(nodes,"^(Deny|Don.t allow|Not now|Allow|While using)",("text",))
-    if p: log("perm",p.get("text")); tap(p); time.sleep(2)
+    if p is not None: log("perm",p.get("text")); tap(p); time.sleep(2)
     else: break
 nodes=snap("phone")
 eds=[x for x in nodes if "EditText" in (x.get("class") or "")]
@@ -58,12 +58,12 @@ if NUM and len(eds)>=2:
     tap(eds[1]); typ(NUM[2:])
     time.sleep(1); nodes=snap("typed")
     d=find(nodes,"Done|التالي|Next|تم",("content-desc","text"))
-    log("done btn",bool(d))
-    if d: tap(d)
+    log("done btn",d is not None)
+    if d is not None: tap(d)
     else: sh("adb shell input keyevent KEYCODE_ENTER")
     time.sleep(3); nodes=snap("afterdone")
     y=find(nodes,"^(Yes|OK|نعم|تأكيد)$",("text",))
-    if y: tap(y); time.sleep(2)
+    if y is not None: tap(y); time.sleep(2)
     code=None
     for k in range(12):
         nodes=snap("code%d"%k)
@@ -82,7 +82,7 @@ if NUM and len(eds)>=2:
             tap(eds[-1]); typ(PIN); time.sleep(1)
             nodes=snap("pin")
             o=find(nodes,"^(OK|موافق|تأكيد|Continue|متابعة|Done)$",("text",))
-            if o: tap(o)
+            if o is not None: tap(o)
             else: sh("adb shell input keyevent KEYCODE_ENTER")
             time.sleep(12)
             snap("home")
