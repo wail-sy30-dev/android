@@ -27,9 +27,12 @@ def typ(s): sh("adb shell input text '%s'"%s)
 def log(*a):
     print(*a,flush=True); open("out/drv.log","a").write(" ".join(map(str,a))+"\n")
 sh("adb shell monkey -p %s -c android.intent.category.LAUNCHER 1"%PKG)
-time.sleep(10)
-nodes=snap("launch")
-b=find(nodes,"Start Messaging|ابدأ|Start")
+b=None
+for k in range(40):
+    time.sleep(3)
+    nodes=snap("launch") if k%5==0 else (lambda: (sh("adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1"), list(ET.parse("/tmp/u.xml").getroot().iter("node")))[1])()
+    b=find(nodes,"Start Messaging|ابدأ")
+    if b: break
 log("start btn",bool(b))
 if b: tap(b); time.sleep(4)
 for k in range(3):
