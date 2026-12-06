@@ -321,6 +321,10 @@ class PnSession(var slot: Int) {
                 is Boolean -> obj.addProperty(k, v)
                 null -> obj.add(k, null)
                 is com.google.gson.JsonElement -> obj.add(k, v)
+                // full45: a List/array must go out as a JSON array. It used to be sent as the text "[1, 2]", which the server rejects (bad_request): that was why deletes never worked
+                is Collection<*> -> { val ja = com.google.gson.JsonArray(); for (x in v) when (x) { is Number -> ja.add(x); is String -> ja.add(x); is Boolean -> ja.add(x); null -> {}; else -> ja.add(x.toString()) }; obj.add(k, ja) }
+                is LongArray -> { val ja = com.google.gson.JsonArray(); for (x in v) ja.add(x); obj.add(k, ja) }
+                is IntArray -> { val ja = com.google.gson.JsonArray(); for (x in v) ja.add(x); obj.add(k, ja) }
                 else -> obj.addProperty(k, v.toString())
             }
         }
