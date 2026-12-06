@@ -28,6 +28,43 @@ object PnStories {
 
     private val HOURS = intArrayOf(1, 3, 6, 12, 24, 48, 72, 120, 168)
 
+    private fun capPrefs() = org.telegram.messenger.ApplicationLoader.applicationContext.getSharedPreferences("pn_story", android.content.Context.MODE_PRIVATE)
+
+    /** Live-story limit on this phone: 0 = unlimited (the server keeps its own safety limit). */
+    @JvmStatic fun capValue(): Int = capPrefs().getInt("cap", 1000)
+
+    @JvmStatic
+    fun capTitle(): String {
+        val ar = java.util.Locale.getDefault().language == "ar"
+        val v = capValue()
+        val s = if (v <= 0) (if (ar) "بلا حد" else "Unlimited") else v.toString()
+        return (if (ar) "حد القصص: " else "Story limit: ") + s
+    }
+
+    @JvmStatic
+    fun applyCap() {
+        try {
+            val slot = PnVirtualAccount.virtualSlot()
+            if (slot < 0) return
+            val v = capValue(); val cap = if (v <= 0) Int.MAX_VALUE else v
+            val mc = org.telegram.messenger.MessagesController.getInstance(slot)
+            mc.storyExpiringLimitDefault = cap; mc.storyExpiringLimitPremium = cap
+        } catch (_: Throwable) {}
+    }
+
+    /** Picker: 5, 100, 1000, unlimited. The server also keeps a safety limit per user (200 live, 20 per hour at present). */
+    @JvmStatic
+    fun pickCap(ctx: android.content.Context, done: Runnable) {
+        val ar = java.util.Locale.getDefault().language == "ar"
+        val vals = intArrayOf(5, 100, 1000, 0)
+        val labels = arrayOf("5", "100", "1000", if (ar) "بلا حد" else "Unlimited")
+        android.app.AlertDialog.Builder(ctx)
+            .setTitle(if (ar) "الحد الأقصى للقصص النشطة" else "Most live stories at once")
+            .setItems(labels) { _, i -> capPrefs().edit().putInt("cap", vals[i]).apply(); applyCap(); done.run() }
+            .setNegativeButton(if (ar) "إلغاء" else "Cancel", null)
+            .show()
+    }
+
     /** Asks how long the story stays up (1 hour to 7 days). Blocks the worker thread; returns 0 when canceled. */
     private fun askHours(): Int {
         val ar = java.util.Locale.getDefault().language == "ar"

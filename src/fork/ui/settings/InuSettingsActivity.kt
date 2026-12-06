@@ -116,8 +116,13 @@ class InuSettingsActivity : SettingsPageActivity() {
             items.add(mkSubPageButton(BUTTON_PN_STK_IMPORT, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnStickerUi.importTitle()))
             items.add(mkSubPageButton(BUTTON_PN_STK_CREATE, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnStickerUi.createTitle()))
             items.add(mkSubPageButton(BUTTON_PN_REELS, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnReels.title()))
+            items.add(mkSubPageButton(BUTTON_PN_STORY_CAP, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnStories.capTitle()))
+            items.add(UItem.asCheck(BUTTON_PN_HIDE_EXPLORE, desu.inugram.helpers.privatenet.PnExplore.hideLabel()).setChecked(desu.inugram.helpers.privatenet.PnExplore.isHidden()))
             items.add(UItem.asShadow(null))
         }
+
+        // on our server's account this page lists only what we added; stock and beta accounts keep every category
+        if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(org.telegram.messenger.UserConfig.selectedAccount)) return
 
         // "What's New" row removed (not shown in AboOthmanGram)
 
@@ -171,6 +176,8 @@ class InuSettingsActivity : SettingsPageActivity() {
             BUTTON_PN_STK_IMPORT -> { desu.inugram.helpers.privatenet.PnVirtualAccount.ensureCtx(); desu.inugram.helpers.privatenet.PnStickerUi.showImport(ctx) }
             BUTTON_PN_STK_CREATE -> { desu.inugram.helpers.privatenet.PnVirtualAccount.ensureCtx(); desu.inugram.helpers.privatenet.PnStickerUi.showCreate(ctx) { i -> startActivityForResult(i, desu.inugram.helpers.privatenet.PnStickerUi.REQ_PICK) } }
             BUTTON_PN_REELS -> desu.inugram.helpers.privatenet.PnReels.open(this)
+            BUTTON_PN_STORY_CAP -> desu.inugram.helpers.privatenet.PnStories.pickCap(ctx) { try { listView.adapter.update(true) } catch (_: Throwable) { } }
+            BUTTON_PN_HIDE_EXPLORE -> { desu.inugram.helpers.privatenet.PnExplore.toggleHide(); try { listView.adapter.update(true) } catch (_: Throwable) { } }
             BUTTON_PN_MIGRATE -> desu.inugram.helpers.privatenet.PnMigrate.showDialog(ctx)
             BUTTON_PN_MIGRATE_SRV -> desu.inugram.helpers.privatenet.PnMigrateServer.showDialog(ctx)
             BUTTON_PN_MIGRATE_SRV_BETA -> desu.inugram.helpers.privatenet.PnMigrateServer.showDialog(ctx, true)
@@ -211,6 +218,8 @@ class InuSettingsActivity : SettingsPageActivity() {
         private val BUTTON_PN_STK_IMPORT = InuUtils.generateId()
         private val BUTTON_PN_STK_CREATE = InuUtils.generateId()
         private val BUTTON_PN_REELS = InuUtils.generateId()
+        private val BUTTON_PN_STORY_CAP = InuUtils.generateId()
+        private val BUTTON_PN_HIDE_EXPLORE = InuUtils.generateId()
 
         @JvmField
         val PAGE = SearchRegistry.Page(
