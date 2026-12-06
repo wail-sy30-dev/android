@@ -138,7 +138,34 @@ class PnSession(var slot: Int) {
 
     // ---- connection ----
 
+    private var resumeHooked = false
+    private var lastResumeSync = 0L
+
+    /** full43: when the app comes back to the foreground, catch up on deletes/edits/membership missed meanwhile (same reads as a reconnect, at most once a minute). */
+    private fun hookResume() {
+        if (resumeHooked) return
+        resumeHooked = true
+        try {
+            (org.telegram.messenger.ApplicationLoader.applicationContext as? android.app.Application)?.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+                override fun onActivityResumed(a: android.app.Activity) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastResumeSync < 60_000L) return
+                    lastResumeSync = now
+                    if (ws == null) { connect(); return }
+                    if (isReady && token != null && !syncing) try { syncFromServer() } catch (_: Throwable) {}
+                }
+                override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+                override fun onActivityStarted(a: android.app.Activity) {}
+                override fun onActivityPaused(a: android.app.Activity) {}
+                override fun onActivityStopped(a: android.app.Activity) {}
+                override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+                override fun onActivityDestroyed(a: android.app.Activity) {}
+            })
+        } catch (_: Throwable) {}
+    }
+
     fun connect() {
+        hookResume()
         if (ws != null || serverUrl.isEmpty()) return
         manualClose = false
         val socket = PnWs(serverUrl, object : PnWs.Listener {
