@@ -43,9 +43,9 @@ log("start btn",b is not None,len(nodes))
 if b is not None: tap(b)
 else: sh("adb shell input tap 160 560")
 time.sleep(4)
-for k in range(3):
+for k in range(6):
     nodes=snap("perm%d"%k)
-    p=find(nodes,"^(Deny|Don.t allow|Not now|Allow|While using)",("text",))
+    p=find(nodes,"^(Continue|Deny|Don.t allow|Not now|Allow|While using|OK)$",("text",))
     if p is not None: log("perm",p.get("text")); tap(p); time.sleep(2)
     else: break
 nodes=snap("phone")
