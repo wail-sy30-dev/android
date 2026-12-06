@@ -97,9 +97,9 @@ if NUM and len(eds)>=2:
             nodes=snap("pin2")
             o=find(nodes,"^(OK|Continue)$",("text",))
             if o is not None: tap(o)
-            time.sleep(12)
-            snap("home")
+            for k in range(8):
+                time.sleep(20); snap("home%d"%k)
 if os.environ.get("DEEP","1")=="1":
     sh("adb shell am start -a android.intent.action.VIEW -d 'tg://resolve?domain=%s' %s"%(CH,PKG))
-    for k,t in enumerate([4,8,15]):
+    for k,t in enumerate([3,3,5,10,20,30]):
         time.sleep(t); snap("chan%d"%k)
