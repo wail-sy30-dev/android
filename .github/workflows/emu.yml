@@ -1,0 +1,42 @@
+name: emu
+on: workflow_dispatch
+permissions:
+  contents: read
+  actions: read
+jobs:
+  emu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: actions/download-artifact@v4
+        with:
+          name: entinygram-17ede402d1b1138dd3c8af3b54362d9a91c9310b-unsigned-arm64
+          path: apk
+          github-token: ${{ github.token }}
+          repository: wail-sy30-dev/android
+          run-id: 47646751862
+      - name: Sign
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          A=$(ls apk/*.apk | head -1)
+          keytool -genkeypair -keystore k.jks -storepass android -keypass android -alias a -keyalg RSA -keysize 2048 -validity 10 -dname CN=t
+          $BT/zipalign -f -p 4 "$A" al.apk
+          $BT/apksigner sign --ks k.jks --ks-pass pass:android --out app.apk al.apk
+          ls -la app.apk
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/run_emu.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emu-out
+          path: out/
