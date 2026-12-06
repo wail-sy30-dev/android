@@ -1,0 +1,28 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationActivity.java
+index d9b8d4b4..65b04770 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationActivity.java
+@@ -773,13 +773,17 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
+         passwordEnabledDetailRow = -1;
+         if (!loading && currentPassword != null && passwordEntered) {
+             if (currentPassword.has_password) {
++                final boolean pn = desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount);
+                 changePasswordRow = rowCount++;
+-                turnPasswordOffRow = rowCount++;
+-                emailRow = rowCount;
+-                if (currentPassword.has_recovery) {
+-                    changeRecoveryEmailRow = rowCount++;
+-                } else {
+-                    setRecoveryEmailRow = rowCount++;
++                // our server account: the password is the login password, so no "turn off" and no recovery email
++                if (!pn) {
++                    turnPasswordOffRow = rowCount++;
++                    emailRow = rowCount;
++                    if (currentPassword.has_recovery) {
++                        changeRecoveryEmailRow = rowCount++;
++                    } else {
++                        setRecoveryEmailRow = rowCount++;
++                    }
+                 }
+                 passwordEnabledDetailRow = rowCount++;
+             } else {

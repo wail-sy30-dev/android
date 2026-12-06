@@ -30,7 +30,7 @@ Subject: privatenet: hide privacy rows the private server does not support, wire
          securitySectionRow = rowCount++;
 -        passwordRow = rowCount++;
 -        autoDeleteMesages = rowCount++;
-+        passwordRow = pn ? -1 : rowCount++;
++        passwordRow = rowCount++;
 +        autoDeleteMesages = pn ? -1 : rowCount++;
          passcodeRow = rowCount++;
 -        if (getMessagesController().config.settingsDisplayPasskeys.get() && Build.VERSION.SDK_INT >= 28 && BuildVars.SUPPORTS_PASSKEYS) {
