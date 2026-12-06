@@ -1,0 +1,33 @@
+From fc286bb48748a7d53ddd81f87ce8c0f38d82d1f4 Mon Sep 17 00:00:00 2001
+From: a <a@a>
+Date: Sun, 6 Dec 2026 14:13:07 +0300
+Subject: [PATCH] privatenet: no automatic media download, media loads on tap
+
+---
+ .../main/java/org/telegram/messenger/DownloadController.java   | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/DownloadController.java b/TMessagesProj/src/main/java/org/telegram/messenger/DownloadController.java
+index 724ba180..a84b1694 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/DownloadController.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/DownloadController.java
+@@ -230,6 +230,8 @@ public class DownloadController extends BaseController implements NotificationCe
+         }
+     }
+ 
++    /** privatenet: nothing downloads by itself (photos, videos, files, audio); media loads only when the user taps it. */
++    public static boolean PN_NO_AUTO_DOWNLOAD = true;
+     public Preset lowPreset;
+     public Preset mediumPreset;
+     public Preset highPreset;
+@@ -623,6 +625,7 @@ public class DownloadController extends BaseController implements NotificationCe
+     }
+ 
+     public boolean canDownloadMedia(int type, long size) {
++        if (PN_NO_AUTO_DOWNLOAD) return false;
+         Preset preset;
+         int networkType = ApplicationLoader.getAutodownloadNetworkType();
+         if (networkType == StatsController.TYPE_WIFI) {
+-- 
+2.34.1
+

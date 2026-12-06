@@ -14,8 +14,8 @@ object PnPolicy {
     /** My own edit is stored only on this device. false = send it to the server as before. */
     const val OWN_EDIT_LOCAL_ONLY = false
 
-    /** Needs a server op "msg.count"; off until the server has it. */
-    const val SERVER_COUNT = false
+    /** Uses the server op "msg.count" (live since new14). */
+    const val SERVER_COUNT = true
 
     fun localDelete(peerType: String, peerId: Long, ids: List<Long>) {
         if (ids.isEmpty()) return

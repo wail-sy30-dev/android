@@ -34,6 +34,11 @@ object PnExplore {
     private var channels = Section()
     private var groups = Section()
     @Volatile var stale = true
+    private const val MAX_AGE = 6L * 3600_000L
+    private const val CHECK_GAP = 10L * 60_000L
+    private var syncedAt = 0L
+    private var checkedAt = 0L
+    private var ver = -1L
     @Volatile var listener: Runnable? = null
     private var busy = false
 
@@ -56,6 +61,7 @@ object PnExplore {
         // other server or account: nothing from the previous one stays in memory
         channels = Section(); groups = Section()
         loadedKey = k
+        syncedAt = 0L; checkedAt = 0L; ver = -1L
         stale = true
         try {
             val s = prefs().getString(k, null) ?: return
@@ -66,6 +72,8 @@ object PnExplore {
                 into.more = so.get("more")?.asBoolean == true
             }
             rd("channels", channels); rd("groups", groups)
+            syncedAt = o.get("ts")?.asLong ?: 0L
+            ver = o.get("ver")?.asLong ?: -1L
             stale = false
         } catch (_: Throwable) {}
     }
@@ -75,6 +83,7 @@ object PnExplore {
             val o = JsonObject()
             fun wr(n: String, s: Section) { val so = JsonObject(); so.add("items", s.items); so.addProperty("more", s.more); o.add(n, so) }
             wr("channels", channels); wr("groups", groups)
+            o.addProperty("ts", syncedAt); o.addProperty("ver", ver)
             prefs().edit().putString(loadedKey, o.toString()).apply()
         } catch (_: Throwable) {}
     }
@@ -136,10 +145,18 @@ object PnExplore {
         PnVirtualAccount.ensureCtx()
         val sess = PnCtx.cur
         PnCtx.with(sess) {
-            PnClient.requestWhenReady("explore.list", mapOf("limit" to PAGE)) { res ->
+            val params = mutableMapOf<String, Any?>("limit" to PAGE)
+            // only a server that knows explore.ver answers "not modified"; an old server ignores this and sends the list
+            if (ver >= 0 && (channels.items.size() + groups.items.size()) > 0) params["since_ver"] = ver
+            PnClient.requestWhenReady("explore.list", params) { res ->
                 AndroidUtilities.runOnUIThread {
                     busy = false
                     if (!PnClient.ok(res)) return@runOnUIThread
+                    if (res.get("not_modified")?.asBoolean == true) {
+                        stale = false; syncedAt = System.currentTimeMillis(); checkedAt = syncedAt
+                        save(); return@runOnUIThread
+                    }
+                    ver = res.get("ver")?.takeIf { !it.isJsonNull }?.asLong ?: -1L
                     fun fill(n: String, s: Section) {
                         val so = res.getAsJsonObject(n) ?: return
                         while (s.items.size() > 0) s.items.remove(0)
@@ -148,7 +165,44 @@ object PnExplore {
                     }
                     fill("channels", channels); fill("groups", groups)
                     stale = false
+                    syncedAt = System.currentTimeMillis(); checkedAt = syncedAt
                     save(); fire()
+                }
+            }
+        }
+    }
+
+    /** Cheap check of the cached cards (one IN query, 30 ids at most): drops channels and groups the server no longer lists, refreshes counts. */
+    fun checkCached() {
+        ensureLoaded()
+        if (busy) return
+        val ids = (channels.items.take(15) + groups.items.take(15)).mapNotNull { it.asJsonObject.get("id")?.asLong }
+        if (ids.isEmpty()) return
+        busy = true
+        PnVirtualAccount.ensureCtx()
+        val sess = PnCtx.cur
+        PnCtx.with(sess) {
+            PnClient.requestWhenReady("explore.counts", mapOf("ids" to ids)) { res ->
+                AndroidUtilities.runOnUIThread {
+                    busy = false
+                    if (!PnClient.ok(res)) return@runOnUIThread
+                    checkedAt = System.currentTimeMillis()
+                    val gone = res.getAsJsonArray("gone")?.map { it.asLong }?.toSet() ?: emptySet()
+                    val counts = res.getAsJsonObject("counts")
+                    var changed = false
+                    for (s in listOf(channels, groups)) {
+                        var i = 0
+                        while (i < s.items.size()) {
+                            val o = s.items.get(i).asJsonObject
+                            val id = o.get("id")?.asLong ?: -1L
+                            if (id in gone) { s.items.remove(i); changed = true; continue }
+                            val c = counts?.get(id.toString())?.takeIf { !it.isJsonNull }?.asLong
+                            if (c != null && c != (o.get("members")?.asLong ?: 0L)) { o.addProperty("members", c); changed = true }
+                            i++
+                        }
+                        if (changed) sorted(s)
+                    }
+                    if (changed) { save(); fire() }
                 }
             }
         }
@@ -237,7 +291,11 @@ object PnExplore {
             listener = Runnable { render() }
             render()
             // one request only when nothing is stored yet or after a reconnect
-            if (stale && PnVirtualAccount.hasSession()) resync()
+            if (PnVirtualAccount.hasSession()) {
+                val now = System.currentTimeMillis()
+                if (stale || now - syncedAt > MAX_AGE) resync()
+                else if (now - checkedAt > CHECK_GAP) checkCached()
+            }
         }
 
         override fun onPause() { super.onPause(); listener = null }
