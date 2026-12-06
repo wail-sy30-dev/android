@@ -52,6 +52,11 @@ object PnApi4 {
             is TLRPC.TL_messages_deleteMessages -> {
                 val ids = req.id.map { it.toLong() }
                 val byPeer = ids.groupBy { PnStore.dmPeerOf(it) }
+                if (PnPolicy.LOCAL_DELETE_ONLY) {
+                    for ((pid, list) in byPeer) if (pid != null) PnPolicy.localDelete("user", pid, list)
+                    PnApi.reply(onComplete, ts, PnApi.affected(slot()), null)
+                    return true
+                }
                 val both = req.revoke
                 var left = byPeer.size
                 if (left == 0) { PnApi.reply(onComplete, ts, PnApi.affected(slot()), null); return true }
@@ -259,6 +264,15 @@ object PnApi4 {
             is TLRPC.TL_messages_deleteHistory -> {
                 val peer = PnApi.resolve(req.peer) ?: return false
                 if (peer.type != "user") return false
+                if (PnPolicy.LOCAL_DELETE_ONLY) {
+                    PnPolicy.localDelete("user", peer.id, PnStore.storedIds("user", peer.id, req.max_id.toLong()))
+                    val r0 = TLRPC.TL_messages_affectedHistory()
+                    r0.pts = MessagesStorage.getInstance(slot()).lastPtsValue
+                    r0.pts_count = 0
+                    r0.offset = 0
+                    PnApi.reply(onComplete, ts, r0, null)
+                    return true
+                }
                 val params = mutableMapOf<String, Any?>("peer" to peer.id, "both" to req.revoke)
                 if (req.max_id > 0) params["max_id"] = req.max_id.toLong()
                 PnClient.requestWhenReady("msg.clear", params) { res ->
@@ -278,6 +292,15 @@ object PnApi4 {
             }
             is TLRPC.TL_channels_deleteHistory -> {
                 val sid = PnApi.channelServerId(req.channel) ?: return false
+                if (PnPolicy.LOCAL_DELETE_ONLY) {
+                    PnPolicy.localDelete("channel", sid, PnStore.storedIds("channel", sid, req.max_id.toLong()))
+                    val r0 = TLRPC.TL_messages_affectedHistory()
+                    r0.pts = MessagesStorage.getInstance(slot()).lastPtsValue
+                    r0.pts_count = 0
+                    r0.offset = 0
+                    PnApi.reply(onComplete, ts, r0, null)
+                    return true
+                }
                 val params = mutableMapOf<String, Any?>("channel" to sid)
                 if (req.max_id > 0) params["max_id"] = req.max_id.toLong()
                 PnClient.requestWhenReady("channel.clear", params) { res ->

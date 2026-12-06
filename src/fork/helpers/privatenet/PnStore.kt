@@ -24,7 +24,9 @@ object PnStore {
             val slot = PnCtx.slot
             synchronized(dbs) {
                 return dbs.getOrPut(slot) {
-                    Helper(ApplicationLoader.applicationContext, "aboothmangram_pn_acct_$slot.db").writableDatabase
+                    Helper(ApplicationLoader.applicationContext, "aboothmangram_pn_acct_$slot.db").writableDatabase.also {
+                        it.execSQL("CREATE TABLE IF NOT EXISTS tomb (peer_type TEXT NOT NULL, peer_id INTEGER NOT NULL, id INTEGER NOT NULL, PRIMARY KEY (peer_type, peer_id, id))")
+                    }
                 }
             }
         }
@@ -289,6 +291,7 @@ object PnStore {
             peerType = "user"
             peerId = if (msg.fromId == myId) msg.toId else msg.fromId
         }
+        if (isTomb(peerType, peerId, msg.id)) return
         val v = ContentValues()
         v.put("id", msg.id)
         v.put("peer_type", peerType)
@@ -310,6 +313,15 @@ object PnStore {
         v.put("grouped", msg.groupId)
         v.put("svc", msg.svc)
         v.put("ents", msg.ents)
+        if (PnPolicy.KEEP_REMOTE_EDITS) {
+            db.rawQuery("SELECT text, ents, edited FROM messages WHERE peer_type = ? AND peer_id = ? AND id = ?", arrayOf(peerType, peerId.toString(), msg.id.toString())).use { c ->
+                if (c.moveToFirst() && (c.getString(0) != msg.text || c.getLong(2) != msg.edited)) {
+                    v.put("text", c.getString(0))
+                    v.put("ents", c.getString(1))
+                    v.put("edited", c.getLong(2))
+                }
+            }
+        }
         db.insertWithOnConflict("messages", null, v, SQLiteDatabase.CONFLICT_REPLACE)
         msg.from?.let { saveUser(it) }
     }
@@ -320,6 +332,39 @@ object PnStore {
         v.put("ents", ents)
         db.update("messages", v, "peer_type = ? AND peer_id = ? AND id = ?", arrayOf(peerType, peerId.toString(), id.toString()))
     }
+
+    @Synchronized
+    fun tombstone(peerType: String, peerId: Long, ids: List<Long>) {
+        for (id in ids) db.execSQL("INSERT OR IGNORE INTO tomb (peer_type, peer_id, id) VALUES (?, ?, ?)", arrayOf<Any>(peerType, peerId, id))
+    }
+
+    @Synchronized
+    fun isTomb(peerType: String, peerId: Long, id: Long): Boolean =
+        db.rawQuery("SELECT 1 FROM tomb WHERE peer_type = ? AND peer_id = ? AND id = ?", arrayOf(peerType, peerId.toString(), id.toString())).use { it.moveToFirst() }
+
+    @Synchronized
+    fun storedIds(peerType: String, peerId: Long, maxId: Long): List<Long> {
+        val out = ArrayList<Long>()
+        db.rawQuery("SELECT id FROM messages WHERE peer_type = ? AND peer_id = ? AND id < ?" + (if (maxId > 0) " AND id <= ?" else ""), (if (maxId > 0) arrayOf(peerType, peerId.toString(), SVC_BASE.toString(), maxId.toString()) else arrayOf(peerType, peerId.toString(), SVC_BASE.toString()))).use { while (it.moveToNext()) out.add(it.getLong(0)) }
+        return out
+    }
+
+    @Synchronized
+    fun editLocal(peerType: String, peerId: Long, id: Long, text: String, ents: String) {
+        val v = ContentValues()
+        v.put("text", text)
+        v.put("ents", ents)
+        v.put("edited", System.currentTimeMillis())
+        db.update("messages", v, "peer_type = ? AND peer_id = ? AND id = ?", arrayOf(peerType, peerId.toString(), id.toString()))
+    }
+
+    @Synchronized
+    fun countMessages(peerType: String, peerId: Long): Int =
+        db.rawQuery("SELECT COUNT(*) FROM messages WHERE peer_type = ? AND peer_id = ? AND id < ?", arrayOf(peerType, peerId.toString(), SVC_BASE.toString())).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
+    @Synchronized
+    fun rankFromNewest(peerType: String, peerId: Long, id: Long): Int =
+        db.rawQuery("SELECT COUNT(*) FROM messages WHERE peer_type = ? AND peer_id = ? AND id >= ? AND id < ?", arrayOf(peerType, peerId.toString(), id.toString(), SVC_BASE.toString())).use { if (it.moveToFirst()) it.getInt(0) else 1 }
 
     @Synchronized
     fun deleteMessages(peerType: String, peerId: Long, ids: List<Long>) {
@@ -401,6 +446,7 @@ object PnStore {
     /** Drop local rows the server no longer has inside the window it just returned. */
     @Synchronized
     fun reconcile(peerType: String, peerId: Long, serverIds: Set<Long>, window: Int) {
+        if (PnPolicy.KEEP_REMOTE_DELETES) return
         if (serverIds.isEmpty()) {
             db.execSQL("DELETE FROM messages WHERE peer_type = ? AND peer_id = ?", arrayOf<Any>(peerType, peerId))
             return

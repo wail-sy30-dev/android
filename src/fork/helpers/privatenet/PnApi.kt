@@ -229,6 +229,16 @@ object PnApi {
         when (req) {
             is TLRPC.TL_messages_editMessage -> {
                 val peer = resolve(req.peer) ?: return false
+                if (PnPolicy.OWN_EDIT_LOCAL_ONLY) {
+                    val text0 = req.message ?: ""
+                    val ep = mutableMapOf<String, Any?>()
+                    PnEnts.put(ep, req.entities, text0, true)
+                    val ents0 = (ep["ents"] as? com.google.gson.JsonArray)?.takeIf { it.size() > 0 }?.toString() ?: ""
+                    PnStore.editLocal(peer.type, peer.id, req.id.toLong(), text0, ents0)
+                    PnLive.replace(peer.type, peer.id, req.id.toLong())
+                    reply(onComplete, ts, emptyUpdates(), null)
+                    return true
+                }
                 val params = mutableMapOf<String, Any?>("mid" to req.id.toLong(), "text" to (req.message ?: ""))
                 if (peer.type == "channel") params["channel"] = peer.id
                 PnEnts.put(params, req.entities, req.message ?: "", true)
@@ -262,6 +272,11 @@ object PnApi {
             is TLRPC.TL_channels_deleteMessages -> {
                 val sid = channelServerId(req.channel) ?: return false
                 val ids = req.id.map { it.toLong() }
+                if (PnPolicy.LOCAL_DELETE_ONLY) {
+                    PnPolicy.localDelete("channel", sid, ids)
+                    reply(onComplete, ts, affected(slot), null)
+                    return true
+                }
                 PnClient.requestWhenReady("msg.delete", mapOf("channel" to sid, "ids" to ids)) { res ->
                     if (PnClient.ok(res)) {
                         PnLive.deleted("channel", sid, res.getAsJsonArray("ids")?.map { it.asLong } ?: emptyList())
