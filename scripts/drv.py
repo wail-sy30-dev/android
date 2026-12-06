@@ -39,8 +39,10 @@ for k in range(40):
     nodes=quick() if k%5 else snap("launch")
     b=find(nodes,"Start Messaging|ابدأ")
     if b: break
-log("start btn",bool(b))
-if b: tap(b); time.sleep(4)
+log("start btn",bool(b),len(nodes))
+if b: tap(b)
+else: sh("adb shell input tap 160 560")
+time.sleep(4)
 for k in range(3):
     nodes=snap("perm%d"%k)
     p=find(nodes,"^(Deny|Don.t allow|Not now|Allow|While using)",("text",))
