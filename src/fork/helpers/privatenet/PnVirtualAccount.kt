@@ -274,6 +274,7 @@ object PnVirtualAccount {
 
     /** Sign the account out: forget the session and clear its Telegram slot. */
     fun remove(sess: PnSession) {
+        try { PnNotifCache.clearFor(sess.me?.id ?: 0L) } catch (_: Throwable) {}
         val slot = sess.slot
         PnCtx.with(sess) { sess.signOut() }
         synchronized(this) {

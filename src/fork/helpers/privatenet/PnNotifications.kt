@@ -41,7 +41,8 @@ object PnNotifCache {
     @Synchronized @JvmStatic
     fun ensureLoaded() {
         val u = uid()
-        if (u == 0L || loadedFor == u) return
+        if (u == 0L) { list = null; loadedFor = -1L; return } // no signed-in account: never keep another account's list in memory
+        if (loadedFor == u) return
         loadedFor = u
         try {
             val p = prefs()
@@ -51,6 +52,17 @@ object PnNotifCache {
             lastFull = p.getLong("full_$u", 0L)
             if (list != null) hasMore = p.getBoolean("more_$u", false)
         } catch (_: Throwable) { list = null }
+    }
+
+    /** Account removed (logout, delete, ban): drop its saved copy and its "seen" time so nothing of it can show for another login. */
+    @Synchronized @JvmStatic
+    fun clearFor(u: Long) {
+        if (u == 0L) return
+        try {
+            prefs().edit().remove("list_$u").remove("sync_$u").remove("full_$u").remove("more_$u").apply()
+            org.telegram.messenger.ApplicationLoader.applicationContext.getSharedPreferences("pn_notif", Context.MODE_PRIVATE).edit().remove("seen_$u").apply()
+        } catch (_: Throwable) {}
+        if (loadedFor == u) { list = null; lastSync = 0L; lastFull = 0L; hasMore = false; loadedFor = -1L }
     }
 
     @JvmStatic
@@ -188,12 +200,12 @@ class PnNotifications(private val inTab: Boolean) : BaseFragment() {
 
     override fun onResume() {
         super.onResume()
-        seenAt = prefs().getLong("seen", 0L)
+        seenAt = prefs().getLong("seen_" + PnClient.me?.id, 0L)
         PnNotifCache.listener = Runnable { render(PnNotifCache.list) }
         load()
     }
 
-    override fun onPause() { super.onPause(); PnNotifCache.listener = null; prefs().edit().putLong("seen", System.currentTimeMillis()).apply() }
+    override fun onPause() { super.onPause(); PnNotifCache.listener = null; prefs().edit().putLong("seen_" + PnClient.me?.id, System.currentTimeMillis()).apply() }
 
     private fun render(arr: com.google.gson.JsonArray?) {
         val lin = box ?: return

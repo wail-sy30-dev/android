@@ -324,6 +324,7 @@ object PnExplore {
     class ExploreFragment : BaseFragment() {
         private var box: LinearLayout? = null
         private var query = ""
+        private var accAll = false
         private fun dp(v: Int) = AndroidUtilities.dp(v.toFloat())
         private fun t(en: String, a: String) = PnReels.t(en, a)
         private fun col(k: Int) = Theme.getColor(k)
@@ -339,22 +340,34 @@ object PnExplore {
             actionBar.setTitle(t("Explore channels and groups", "استكشاف القنوات والمجموعات"))
             actionBar.setBackgroundColor(col(Theme.key_actionBarDefault))
             actionBar.setTitleColor(col(Theme.key_actionBarDefaultTitle))
+            // stock-style search box: rounded field, magnifier, clear contrast in light and dark themes
             val et = android.widget.EditText(context)
             et.hint = t("Search", "بحث")
-            et.setHintTextColor(0xB3FFFFFF.toInt())
-            et.setTextColor(col(Theme.key_actionBarDefaultTitle))
+            et.setHintTextColor(col(Theme.key_dialogSearchHint))
+            et.setTextColor(col(Theme.key_dialogSearchText))
             et.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f)
             et.maxLines = 1
             et.isSingleLine = true
-            et.setPadding(dp(16), 0, dp(16), 0)
-            val sg = GradientDrawable(); sg.cornerRadius = dp(10).toFloat(); sg.setColor(0x33FFFFFF)
-            et.background = sg
+            et.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            et.setBackgroundColor(0)
+            et.setPadding(dp(8), 0, dp(12), 0)
+            et.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            val sg = GradientDrawable(); sg.cornerRadius = dp(10).toFloat(); sg.setColor(col(Theme.key_dialogSearchBackground))
+            val field = LinearLayout(context)
+            field.orientation = LinearLayout.HORIZONTAL
+            field.gravity = Gravity.CENTER_VERTICAL
+            field.background = sg
+            val mag = android.widget.ImageView(context)
+            mag.setImageResource(org.telegram.messenger.R.drawable.smiles_inputsearch)
+            mag.colorFilter = android.graphics.PorterDuffColorFilter(col(Theme.key_dialogSearchIcon), android.graphics.PorterDuff.Mode.MULTIPLY)
+            field.addView(mag, LinearLayout.LayoutParams(dp(24), dp(24)).also { it.marginStart = dp(10) })
+            field.addView(et, LinearLayout.LayoutParams(0, -1, 1f))
             et.addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(x: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun onTextChanged(x: CharSequence?, a: Int, b: Int, c: Int) {}
                 override fun afterTextChanged(x: android.text.Editable?) { query = x?.toString()?.trim()?.lowercase() ?: ""; render() }
             })
-            bar.addView(et, LinearLayout.LayoutParams(-1, dp(42)).also { it.setMargins(dp(12), 0, dp(12), dp(10)) })
+            bar.addView(field, LinearLayout.LayoutParams(-1, dp(42)).also { it.setMargins(dp(12), 0, dp(12), dp(10)) })
             // the action bar (title) sits on top; the search strip sits right under it, same blue
             val topOff = dp(56) + AndroidUtilities.statusBarHeight
             val barH = topOff + dp(42) + dp(10)
@@ -502,7 +515,7 @@ object PnExplore {
             hs.addView(r, FrameLayout.LayoutParams(-2, -2))
             val myId = PnClient.me?.id ?: 0L
             val shown = accounts.map { it.asJsonObject }.filter { o ->
-                (o.get("id")?.asLong ?: 0L) != myId && (query.isEmpty() ||
+                (o.get("id")?.asLong ?: 0L) != myId && !(o.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "").isBlank() && (query.isEmpty() ||
                     (o.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "").lowercase().contains(query) ||
                     (o.get("username")?.takeIf { !it.isJsonNull }?.asString ?: "").lowercase().contains(query))
             }
@@ -515,7 +528,26 @@ object PnExplore {
                 r.addView(e)
                 return hs
             }
-            shown.forEach { r.addView(accountCard(c, it)) }
+            if (accAll) {
+                // full list: wrap into rows of 3 under the header
+                val grid = LinearLayout(c)
+                grid.orientation = LinearLayout.VERTICAL
+                grid.setPadding(dp(8), dp(4), dp(8), dp(8))
+                shown.chunked(3).forEach { rowItems ->
+                    val gr = LinearLayout(c)
+                    gr.orientation = LinearLayout.HORIZONTAL
+                    rowItems.forEach { gr.addView(accountCard(c, it)) }
+                    grid.addView(gr)
+                }
+                return grid
+            }
+            val first = shown.take(10)
+            first.forEach { r.addView(accountCard(c, it)) }
+            if (shown.size > first.size) {
+                val mc = moreCard(c, "account")
+                mc.setOnClickListener { accAll = true; render() }
+                r.addView(mc)
+            }
             return hs
         }
 
@@ -538,16 +570,6 @@ object PnExplore {
             tv.gravity = Gravity.CENTER
             tv.ellipsize = android.text.TextUtils.TruncateAt.END
             v.addView(tv, LinearLayout.LayoutParams(dp(78), -2).also { it.topMargin = dp(6) })
-            if (un.isNotEmpty()) {
-                val sub = TextView(c)
-                sub.text = "@$un"
-                sub.setTextColor(col(Theme.key_windowBackgroundWhiteGrayText))
-                sub.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11f)
-                sub.maxLines = 1
-                sub.gravity = Gravity.CENTER
-                sub.ellipsize = android.text.TextUtils.TruncateAt.END
-                v.addView(sub, LinearLayout.LayoutParams(dp(78), -2))
-            }
             v.setBackgroundResource(android.R.drawable.list_selector_background)
             v.setOnClickListener {
                 if (id <= 0) return@setOnClickListener

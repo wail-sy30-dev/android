@@ -36,6 +36,14 @@ object PnBridge {
         }
     }
 
+    /** Build and hand over the dialog list now (used right after a join so the new chat is in the list when the join answers). */
+    fun syncNow() {
+        val sess = PnCtx.cur
+        if (sess.slot < 0) return
+        try { PnCtx.with(sess) { doSync() } } catch (_: Throwable) {}
+        sync()
+    }
+
     fun sync() {
         val sess = PnCtx.cur
         val slot = sess.slot

@@ -227,6 +227,12 @@ object PnApi {
         if (PnMedia.handle(req, onComplete, ts)) return true
         if (PnApi2.handle(req, onComplete, ts)) return true
         when (req) {
+            is TLRPC.TL_messages_getMessageEditData -> {
+                // stock asks this before opening the edit field; without an answer it shows "you can't edit this message" (rights are enforced by the server on msg.edit)
+                if (resolve(req.peer) == null) return false
+                reply(onComplete, ts, TLRPC.TL_messages_messageEditData(), null)
+                return true
+            }
             is TLRPC.TL_messages_editMessage -> {
                 val peer = resolve(req.peer) ?: return false
                 if (PnPolicy.OWN_EDIT_LOCAL_ONLY) {
@@ -249,7 +255,10 @@ object PnApi {
                         PnLive.replace(peer.type, peer.id, m.id)
                         reply(onComplete, ts, emptyUpdates(), null)
                     } else {
-                        reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
+                        val code = PnClient.errorCode(res)
+                        // the server no longer has this post: it was a stale local copy, drop it so it cannot stay on screen
+                        if (code == "message_not_found") PnLive.deleted(peer.type, peer.id, listOf(req.id.toLong()))
+                        reply(onComplete, ts, null, error(tgError(code)))
                     }
                 }
                 return true
@@ -281,10 +290,19 @@ object PnApi {
                     if (PnClient.ok(res)) {
                         val done = res.getAsJsonArray("ids")?.map { it.asLong } ?: emptyList()
                         if (done.isEmpty()) {
-                            reply(onComplete, ts, null, error("MESSAGE_DELETE_FORBIDDEN"))
+                            val r = PnStore.getChannel(sid)?.role
+                            if (r == "owner" || r == "admin") {
+                                // I may delete here, so "nothing deleted" means the server no longer has these posts: remove the stale local copies
+                                PnLive.deleted("channel", sid, ids)
+                                reply(onComplete, ts, affected(slot), null)
+                            } else {
+                                reply(onComplete, ts, null, error("MESSAGE_DELETE_FORBIDDEN"))
+                            }
                             return@requestWhenReady
                         }
                         PnLive.deleted("channel", sid, done)
+                        val r2 = PnStore.getChannel(sid)?.role
+                        if (r2 == "owner" || r2 == "admin") { val gone = ids.filter { it !in done }; if (gone.isNotEmpty()) PnLive.deleted("channel", sid, gone) }
                         reply(onComplete, ts, affected(slot), null)
                     } else {
                         reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
@@ -476,7 +494,7 @@ object PnApi {
                                 PnStore.inTx { hr.getAsJsonArray("messages")?.forEach { m -> val pm = PnClient.parseMessage(m.asJsonObject); ids.add(pm.id); PnStore.saveMessage(pm) } }
                                 PnFresh.mark("channel", sid)
                             }
-                            PnBridge.sync()
+                            PnBridge.syncNow()
                             reply(onComplete, ts, updatesWithChannel(sid), null)
                         }
                     } else {
@@ -992,6 +1010,15 @@ object PnApi {
         }
     }
 
+    /** A user we hold no row for must not go out as a stub named by its id: the stock cache would keep that name over the good one. */
+    private fun addStoredUser(res: TLRPC.messages_Messages, id: Long) {
+        if (!PnStore.hasUser(id)) {
+            val known = try { org.telegram.messenger.MessagesController.getInstance(PnCtx.slot).getUser(PnBridge.userPeerId(id)) != null } catch (_: Throwable) { false }
+            if (known) return
+        }
+        res.users.add(PnBridge.makeUser(id, PnStore.userTitle(id), PnStore.userUsername(id), ""))
+    }
+
     internal fun build(peer: Peer, rows: List<PnStore.StoredMessage>): TLRPC.messages_Messages {
         val res: TLRPC.messages_Messages = if (peer.type == "channel") {
             TLRPC.TL_messages_channelMessages().also { it.pts = 1 }
@@ -1007,12 +1034,10 @@ object PnApi {
         if (peer.type == "channel") {
             res.chats.add(PnBridge.makeChannel(peer.id, PnStore.channelTitle(peer.id), PnStore.channelUsername(peer.id)))
         } else if (seen.add(peer.id)) {
-            res.users.add(PnBridge.makeUser(peer.id, PnStore.userTitle(peer.id), PnStore.userUsername(peer.id), ""))
+            addStoredUser(res, peer.id)
         }
         for (m in rows) {
-            if (seen.add(m.fromId)) {
-                res.users.add(PnBridge.makeUser(m.fromId, PnStore.userTitle(m.fromId), PnStore.userUsername(m.fromId), ""))
-            }
+            if (seen.add(m.fromId)) addStoredUser(res, m.fromId)
             res.messages.add(PnBridge.makeMessage(m, peer.type, peer.id, false))
         }
         res.count = rows.size

@@ -175,6 +175,7 @@ class PnSession(var slot: Int) {
     }
 
     fun signOut() {
+        try { PnNotifCache.clearFor(me?.id ?: 0L) } catch (_: Throwable) {}
         tokenMem = null
         if (slot >= 0) prefs.edit().remove("acct_${slot}_token").apply()
         me = null

@@ -1,0 +1,27 @@
+From 386bb76fa99825d181a43e1816a3f3e2a9a96ac9 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 16:09:01 +0300
+Subject: [PATCH] privatenet: search bar shows the total on empty query (count
+ 0 from the empty-query reply is not 'no results')
+
+---
+ TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+index 2985fc35..bb376abd 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -28966,6 +28966,9 @@ public class ChatActivity extends BaseFragment implements
+             sideControlsButtonsLayout.setButtonEnabled(ChatActivitySideControlsButtonsLayout.BUTTON_SEARCH_UP, (mask & (reversed ? 2 : 1)) != 0, true);
+             sideControlsButtonsLayout.setButtonEnabled(ChatActivitySideControlsButtonsLayout.BUTTON_SEARCH_DOWN, (mask & (reversed ? 1 : 2)) != 0, true);
+         }
++        if (count == 0 && TextUtils.isEmpty(searchingQuery) && searchingReaction == null && !searchingFiltered && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
++            count = -1;
++        }
+         searchLastCount = count;
+         searchLastIndex = num;
+         updateSearchCountText();
+-- 
+2.34.1
+
