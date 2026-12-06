@@ -923,11 +923,35 @@ object PnApi {
             }
             val oldest = PnStore.history(peer.type, peer.id, 3000).filter { it.id < PnStore.SVC_BASE }.minOfOrNull { it.id } ?: 0L
             val params = if (peer.type == "channel") mapOf("channel" to peer.id, "limit" to 100, "before_id" to oldest) else mapOf("peer" to peer.id, "limit" to 100, "before_id" to oldest)
-            PnClient.requestWhenReady(if (peer.type == "channel") "channel.history" else "msg.history", params) { res ->
-                var n = 0
-                if (PnClient.ok(res)) PnStore.inTx { res.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)); n++ } }
-                if (n == 0) exhausted = true
-                more()
+            val live = {
+                PnClient.requestWhenReady(if (peer.type == "channel") "channel.history" else "msg.history", params) { res ->
+                    var n = 0
+                    if (PnClient.ok(res)) PnStore.inTx { res.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)); n++ } }
+                    if (n == 0) exhausted = true
+                    more()
+                }
+            }
+            if (peer.type != "channel" || oldest <= 0L) { live(); return }
+            // E: try a sealed static page first (one file instead of 100 DB reads); any doubt falls back to channel.history
+            PnClient.requestWhenReady("snap.page", mapOf("channel" to peer.id, "before_id" to oldest)) { sr ->
+                val mid = if (PnClient.ok(sr)) sr.get("media_id")?.takeIf { !it.isJsonNull }?.asString else null
+                if (mid == null) { live(); return@requestWhenReady }
+                Thread {
+                    var n = 0
+                    try {
+                        val body = PnMedia.fetchSnapPage(mid)
+                        if (body != null) {
+                            val arr = com.google.gson.JsonParser.parseString(body).asJsonObject.getAsJsonArray("messages")
+                            PnStore.inTx {
+                                arr?.forEach {
+                                    val m = PnClient.parseMessage(it.asJsonObject)
+                                    if (m.id < oldest) { PnStore.saveMessage(m); n++ }
+                                }
+                            }
+                        }
+                    } catch (_: Throwable) { n = 0 }
+                    if (n == 0) live() else more()
+                }.start()
             }
         }
         val merge = { res: JsonObject ->

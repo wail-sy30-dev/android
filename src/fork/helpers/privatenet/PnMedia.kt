@@ -253,6 +253,23 @@ object PnMedia {
         }
     }
 
+    /** E: download one sealed history page (JSON, same shape as channel.history). Blocking, call off the UI thread. Null on any failure. */
+    fun fetchSnapPage(mediaId: String): String? {
+        if (!HEX32.matches(mediaId)) return null
+        val tok = PnClient.token() ?: return null
+        return try {
+            val c = URL(baseUrl() + "/media/" + mediaId).openConnection() as HttpURLConnection
+            c.connectTimeout = 15000
+            c.readTimeout = 30000
+            c.setRequestProperty("Authorization", "Bearer $tok")
+            if (c.responseCode != 200) { c.disconnect(); return null }
+            val b = c.inputStream.use { it.readBytes() }
+            if (b.isEmpty() || b.size > 4 * 1024 * 1024) null else String(b, Charsets.UTF_8)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     /** Upload a finished sticker image (png/webp); returns the media id or null. Blocking, call off the UI thread. */
     fun uploadSticker(data: ByteArray, mime: String, w: Int, h: Int): String? {
         val tok = PnClient.token() ?: return null
