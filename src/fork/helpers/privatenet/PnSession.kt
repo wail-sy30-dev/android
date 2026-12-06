@@ -205,7 +205,7 @@ class PnSession(var slot: Int) {
     }
 
     fun connect() {
-        hookResume()
+        // full43: no client-initiated resume sync (server-signal only)
         if (ws != null || serverUrl.isEmpty()) return
         manualClose = false
         val socket = PnWs(serverUrl, object : PnWs.Listener {
