@@ -290,19 +290,11 @@ object PnApi {
                     if (PnClient.ok(res)) {
                         val done = res.getAsJsonArray("ids")?.map { it.asLong } ?: emptyList()
                         if (done.isEmpty()) {
-                            val r = PnStore.getChannel(sid)?.role
-                            if (r == "owner" || r == "admin") {
-                                // I may delete here, so "nothing deleted" means the server no longer has these posts: remove the stale local copies
-                                PnLive.deleted("channel", sid, ids)
-                                reply(onComplete, ts, affected(slot), null)
-                            } else {
-                                reply(onComplete, ts, null, error("MESSAGE_DELETE_FORBIDDEN"))
-                            }
+                            // full43: the server deleted nothing: show an error, never hide the post only on this device
+                            reply(onComplete, ts, null, error("MESSAGE_DELETE_FORBIDDEN"))
                             return@requestWhenReady
                         }
                         PnLive.deleted("channel", sid, done)
-                        val r2 = PnStore.getChannel(sid)?.role
-                        if (r2 == "owner" || r2 == "admin") { val gone = ids.filter { it !in done }; if (gone.isNotEmpty()) PnLive.deleted("channel", sid, gone) }
                         reply(onComplete, ts, affected(slot), null)
                     } else {
                         reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
