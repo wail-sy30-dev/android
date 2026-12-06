@@ -92,7 +92,8 @@ if NUM and len(eds)>=2:
             f2=find(nodes,"^(Done|Next)$",("content-desc",))
             if f2 is not None: tap(f2)
             else: sh("adb shell input tap 272 364")
-            time.sleep(2)
+            for w in (1,3,6,10):
+                time.sleep(w); nodes=snap("pinwait%d"%w)
             nodes=snap("pin2")
             o=find(nodes,"^(OK|Continue)$",("text",))
             if o is not None: tap(o)
