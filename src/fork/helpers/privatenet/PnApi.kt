@@ -287,6 +287,7 @@ object PnApi {
                     return true
                 }
                 PnClient.requestWhenReady("msg.delete", mapOf("channel" to sid, "ids" to ids)) { res ->
+                    PnLive.logDel("send channel reply ok=" + PnClient.ok(res) + " ids=" + ids.size + " done=" + (res.getAsJsonArray("ids")?.size() ?: -1))
                     if (PnClient.ok(res)) {
                         val done = res.getAsJsonArray("ids")?.map { it.asLong } ?: emptyList()
                         if (done.isEmpty()) {

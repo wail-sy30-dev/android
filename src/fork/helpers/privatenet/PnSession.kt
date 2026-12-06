@@ -422,6 +422,7 @@ class PnSession(var slot: Int) {
                 PnLive.replace("channel", m.channelId, m.id)
             }
             "msg.deleted" -> {
+                PnLive.logDel("event recv msg.deleted " + obj.toString().take(120))
                 if (PnPolicy.KEEP_REMOTE_DELETES) return
                 val peer = obj.get("peer").asLong
                 PnLive.deleted("user", peer, obj.getAsJsonArray("ids").map { it.asLong })
@@ -432,6 +433,7 @@ class PnSession(var slot: Int) {
                 PnLive.deleted("user", peer, obj.getAsJsonArray("ids")?.map { it.asLong } ?: emptyList())
             }
             "channel.msg.deleted" -> {
+                PnLive.logDel("event recv channel.msg.deleted " + obj.toString().take(120))
                 if (PnPolicy.KEEP_REMOTE_DELETES) return
                 val cid = obj.getAsJsonObject("channel").get("id").asLong
                 PnLive.deleted("channel", cid, obj.getAsJsonArray("ids").map { it.asLong })

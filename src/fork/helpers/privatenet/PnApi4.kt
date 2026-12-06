@@ -57,7 +57,7 @@ object PnApi4 {
                     PnApi.reply(onComplete, ts, PnApi.affected(slot()), null)
                     return true
                 }
-                val both = req.revoke
+                val both = true // DMs: always delete for both sides
                 var left = byPeer.size
                 if (left == 0) { PnApi.reply(onComplete, ts, PnApi.affected(slot()), null); return true }
                 for ((pid, list) in byPeer) {
@@ -67,6 +67,7 @@ object PnApi4 {
                         continue
                     }
                     PnClient.requestWhenReady("msg.delete", mapOf("peer" to pid, "ids" to list, "both" to both)) { res ->
+                        PnLive.logDel("send dm reply ok=" + PnClient.ok(res) + " ids=" + list.size)
                         if (PnClient.ok(res)) PnLive.deleted("user", pid, res.getAsJsonArray("ids")?.map { it.asLong } ?: list)
                         if (--left <= 0) PnApi.reply(onComplete, ts, PnApi.affected(slot()), null)
                     }

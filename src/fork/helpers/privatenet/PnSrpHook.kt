@@ -43,7 +43,7 @@ object PnSrpHook {
         val a = TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow()
         a.salt1 = ByteArray(32).also { rnd.nextBytes(it) }
         a.salt2 = ByteArray(32).also { rnd.nextBytes(it) }
-        a.g = 2
+        a.g = 3 // this prime is a safe prime with p mod 8 = 3 and p mod 3 = 2: stock isGoodPrime accepts it only with g = 3 (g = 2 gave ALGO_INVALID)
         a.p = hex(P_HEX)
         return a
     }
@@ -64,7 +64,8 @@ object PnSrpHook {
             }
         }
         p.new_algo = algo()
-        p.new_secure_algo = TLRPC.TL_securePasswordKdfAlgoUnknown()
+        // stock canHandleCurrentPassword rejects an Unknown secure algo ("your app is old" dialog), so give a known one
+        p.new_secure_algo = TLRPC.TL_securePasswordKdfAlgoPBKDF2HMACSHA512iter100000().also { it.salt = ByteArray(32).also { b -> rnd.nextBytes(b) } }
         p.secure_random = ByteArray(32).also { rnd.nextBytes(it) }
         return p
     }

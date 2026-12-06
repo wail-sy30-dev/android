@@ -1,6 +1,7 @@
 package desu.inugram.helpers.privatenet
 
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.ApplicationLoader
 import org.telegram.messenger.MessageObject
 import org.telegram.messenger.MessagesController
 import org.telegram.messenger.MessagesStorage
@@ -63,24 +64,33 @@ object PnLive {
         }
     }
 
+    fun logDel(msg: String) {
+        try {
+            val f = java.io.File(ApplicationLoader.applicationContext.filesDir, "pn_del.log")
+            if (f.length() > 20000) f.delete()
+            f.appendText(System.currentTimeMillis().toString() + " " + msg + "\n")
+        } catch (_: Throwable) {}
+    }
+
     fun deleted(peerType: String, peerId: Long, ids: List<Long>) {
         val s = slot()
         if (s < 0 || ids.isEmpty()) return
         PnStore.deleteMessages(peerType, peerId, ids)
         AndroidUtilities.runOnUIThread {
+            val list = ArrayList<Int>()
+            for (i in ids) list.add(i.toInt())
+            val did = dialogId(peerType, peerId)
+            val chanId = if (peerType == "channel") PnBridge.channelChatId(peerId) else 0L
+            val ms = MessagesStorage.getInstance(s)
+            // each step on its own: a failure in one must never stop the live UI update (full44)
+            try { ms.markMessagesAsDeleted(did, list, true, true, 0, 0, true) } catch (t: Throwable) { logDel("mark failed " + t) }
+            try { ms.updateDialogsWithDeletedMessages(did, chanId, list, null) } catch (t: Throwable) { logDel("dialogs failed " + t) }
             try {
-                val list = ArrayList<Int>()
-                for (i in ids) list.add(i.toInt())
-                val did = dialogId(peerType, peerId)
-                val ms = MessagesStorage.getInstance(s)
-                ms.markMessagesAsDeleted(did, list, true, true, 0, 0)
-                val chanId = if (peerType == "channel") PnBridge.channelChatId(peerId) else 0L
-                ms.updateDialogsWithDeletedMessages(did, chanId, list, null)
                 val nc = NotificationCenter.getInstance(s)
-                nc.postNotificationName(NotificationCenter.messagesDeleted, list, chanId, false, false, false, 0)
+                nc.postNotificationName(NotificationCenter.messagesDeleted, list, chanId, false, false, false, 0, null, true) // userInitiated: the fork's save-deleted archive must not keep it
                 nc.postNotificationName(NotificationCenter.dialogsNeedReload)
-            } catch (_: Throwable) {
-            }
+                logDel("deleted " + peerType + " " + peerId + " n=" + list.size)
+            } catch (t: Throwable) { logDel("notify failed " + t) }
         }
     }
 
