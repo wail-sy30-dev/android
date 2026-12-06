@@ -14,6 +14,12 @@ def snap(tag):
     sh("adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml out/%s.xml >/dev/null 2>&1"%i)
     try: return list(ET.parse("out/%s.xml"%i).getroot().iter("node"))
     except Exception: return []
+def quick():
+    try:
+        if os.path.exists("/tmp/u.xml"): os.remove("/tmp/u.xml")
+        sh("adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1")
+        return list(ET.parse("/tmp/u.xml").getroot().iter("node"))
+    except Exception: return []
 def center(nd):
     m=re.findall(r"\d+",nd.get("bounds"))
     x1,y1,x2,y2=map(int,m); return (x1+x2)//2,(y1+y2)//2
@@ -30,7 +36,7 @@ sh("adb shell monkey -p %s -c android.intent.category.LAUNCHER 1"%PKG)
 b=None
 for k in range(40):
     time.sleep(3)
-    nodes=snap("launch") if k%5==0 else (lambda: (sh("adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml /tmp/u.xml >/dev/null 2>&1"), list(ET.parse("/tmp/u.xml").getroot().iter("node")))[1])()
+    nodes=quick() if k%5 else snap("launch")
     b=find(nodes,"Start Messaging|ابدأ")
     if b: break
 log("start btn",bool(b))
