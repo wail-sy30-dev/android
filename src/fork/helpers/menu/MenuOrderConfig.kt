@@ -276,7 +276,7 @@ class MainTabsMenuConfig(key: String) : MenuOrderConfig<MainTabsMenuConfig.Item>
             get() = when (this) {
                 FEED -> FeedHelper.isEnabled()
                 PLUGINS -> !BuildConfig.INU_PLUGINLESS
-                REELS, NOTIFICATIONS, EXPLORE -> desu.inugram.helpers.privatenet.PnVirtualAccount.hasSession()
+                REELS, NOTIFICATIONS, EXPLORE -> desu.inugram.helpers.privatenet.PnVirtualAccount.hasSession() && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(org.telegram.messenger.UserConfig.selectedAccount)
                 else -> true
             }
 
