@@ -106,12 +106,7 @@ class InuSettingsActivity : SettingsPageActivity() {
             items.add(UItem.asShadow(null))
         }
 
-        if (pnOurs && desu.inugram.helpers.privatenet.PnClient.isSignedIn) {
-            // every signed-in user: server-side migration via the runner (stored read-only Telegram session)
-            items.add(mkSubPageButton(BUTTON_PN_MIGRATE_SRV, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnMigrateServer.title()))
-            items.add(mkSubPageButton(BUTTON_PN_MIGRATE_SRV_BETA, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnMigrateServer.titleBeta()))
-            items.add(UItem.asShadow(null))
-        }
+        // full47: the two "Migrate via server" rows (admin / Telegram beta) are hidden on request; handlers stay unreachable.
 
         if (pnOurs && desu.inugram.helpers.privatenet.PnVirtualAccount.anySignedIn()) {
             items.add(mkSubPageButton(BUTTON_PN_STK_IMPORT, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnStickerUi.importTitle()))

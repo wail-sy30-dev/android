@@ -527,7 +527,7 @@ object PnReels {
                 "mine" -> call("reel.user", emptyMap(), cb)
                 "user" -> call("reel.user", mapOf("user_id" to userId), cb)
                 "saved" -> call("reel.saved", emptyMap(), cb)
-                else -> call("reel.feed", mapOf("exclude" to seen.toList().takeLast(250), "scope" to sc, "limit" to 10), cb)
+                else -> call("reel.feed", mutableMapOf<String, Any?>("exclude" to seen.toList().takeLast(250), "scope" to sc, "limit" to 10).also { m -> seen.minOrNull()?.let { m["before"] = it } }, cb)
             }
         }
 

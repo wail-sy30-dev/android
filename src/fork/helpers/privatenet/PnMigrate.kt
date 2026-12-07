@@ -335,9 +335,11 @@ object PnMigrate {
             .setView(box)
             .setPositiveButton(t("Start", "ابدأ"), null)
             .setNegativeButton(t("Close", "إغلاق"), null)
+            .setNeutralButton(t("Help", "مساعدة"), null)
             .create()
         d.setDismissDialogByButtons(false)
         d.show()
+        try { (d.getButton(android.content.DialogInterface.BUTTON_NEUTRAL) as android.widget.TextView).setOnClickListener { showHelp(ctx) } } catch (_: Throwable) { }
         fun neg() = d.getButton(android.content.DialogInterface.BUTTON_NEGATIVE) as android.widget.TextView
         fun pos() = d.getButton(android.content.DialogInterface.BUTTON_POSITIVE) as android.widget.TextView
         neg().setOnClickListener { d.dismiss() }
@@ -356,5 +358,45 @@ object PnMigrate {
                 }
             }
         }
+    }
+
+    /** Short step-by-step help, shown from the Help button of the transfer screen. Matches how the transfer really works. */
+    private fun showHelp(ctx: Context) {
+        val en = "What you need\n" +
+            "1) A real Telegram account added in this app (Settings > Add account > log in with the Telegram account that can see the source channel). Only used to read, nothing is posted on Telegram.\n" +
+            "2) Your private-network account selected (this screen only shows on it).\n" +
+            "3) A PUBLIC channel or group. Private invite links are not supported.\n\n" +
+            "How to run\n" +
+            "1) Type the channel as @name or t.me/name, then press Start.\n" +
+            "2) Keep the screen on and the app open. It reads the history, creates a new channel on this server (same name, description, photo and @username if it is free), then copies the posts one by one, oldest first, with their photos, videos, voice and files.\n" +
+            "3) It pauses between posts to protect your Telegram account, so a big channel takes a long time.\n\n" +
+            "What to expect\n" +
+            "- The new channel appears in your chats on the private-network account, owned by you.\n" +
+            "- Up to 3000 posts per channel. Files bigger than 100 MB are skipped.\n" +
+            "- Original dates, views, reactions and members are not copied.\n\n" +
+            "Stop and resume\n" +
+            "Press Stop at any time. Progress is saved after every post. Run again with the same channel and it continues where it stopped, in the same new channel."
+        val ar = "ما تحتاجه\n" +
+            "١) حساب تلغرام حقيقي مضاف في هذا التطبيق (الإعدادات > إضافة حساب > سجّل الدخول بحساب تلغرام الذي يرى القناة المصدر). يُستخدم للقراءة فقط ولا يُنشر شيء على تلغرام.\n" +
+            "٢) حسابك في الشبكة الخاصة محدد (هذه الشاشة تظهر عليه فقط).\n" +
+            "٣) قناة أو مجموعة عامة. روابط الدعوة الخاصة غير مدعومة.\n\n" +
+            "طريقة التشغيل\n" +
+            "١) اكتب القناة بصيغة @الاسم أو t.me/الاسم ثم اضغط ابدأ.\n" +
+            "٢) أبقِ الشاشة مضاءة والتطبيق مفتوحًا. يقرأ السجل وينشئ قناة جديدة على هذا الخادم (بنفس الاسم والوصف والصورة والمعرّف إن كان متاحًا) ثم ينسخ المنشورات واحدًا واحدًا من الأقدم، مع الصور والفيديو والصوت والملفات.\n" +
+            "٣) يتمهّل بين المنشورات لحماية حسابك في تلغرام، لذلك تأخذ القناة الكبيرة وقتًا طويلًا.\n\n" +
+            "ما الذي ستراه\n" +
+            "- تظهر القناة الجديدة في محادثات حسابك في الشبكة الخاصة، وأنت مالكها.\n" +
+            "- حتى ٣٠٠٠ منشور لكل قناة. الملفات الأكبر من ١٠٠ ميغابايت تُتجاوز (يُذكر عددها في النهاية).\n" +
+            "- لا تُنقل التواريخ الأصلية ولا المشاهدات ولا التفاعلات ولا الأعضاء.\n\n" +
+            "الإيقاف والاستئناف\n" +
+            "اضغط إيقاف في أي وقت. يُحفظ التقدّم بعد كل منشور. شغّل النقل مرة أخرى بنفس القناة فيكمل من حيث توقّف في نفس القناة الجديدة."
+        try {
+            val h = AlertDialog.Builder(ctx)
+                .setTitle(t("How to transfer", "طريقة النقل"))
+                .setMessage(t(en, ar))
+                .setPositiveButton(t("Got it", "حسنًا"), null)
+                .create()
+            h.show()
+        } catch (_: Throwable) { }
     }
 }
