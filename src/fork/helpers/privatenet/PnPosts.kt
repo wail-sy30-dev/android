@@ -757,14 +757,6 @@ object PnPosts {
                 return v
             }
             roundBtn(R.drawable.msg_delete) { clearImage() }
-            roundBtn(R.drawable.msg_edit) { openStockPicker() }
-            roundBtn(R.drawable.ic_ab_other) { anchor ->
-                val pm = android.widget.PopupMenu(act, anchor)
-                pm.menu.add(0, 1, 0, t("Replace image", "استبدال الصورة"))
-                pm.menu.add(0, 2, 1, t("Remove image", "إزالة الصورة"))
-                pm.setOnMenuItemClickListener { mi -> if (mi.itemId == 1) openStockPicker() else clearImage(); true }
-                pm.show()
-            }
             holder.addView(btns, FrameLayout.LayoutParams(-2, -2).also { it.leftMargin = dp(10); it.topMargin = dp(10) })
             root.addView(holder, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(8) })
             val tools = LinearLayout(act)
