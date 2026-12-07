@@ -25,6 +25,14 @@ object PnVirtualAccount {
     private val sessions = LinkedHashMap<Int, PnSession>()
     private var loaded = false
 
+    /** Lock-free copy of [sessions] for readers on the UI thread (the lock is held during disk writes). */
+    @Volatile private var snap: Map<Int, PnSession> = emptyMap()
+    private fun publish() { snap = HashMap(sessions) }
+    fun peekSession(slot: Int): PnSession? {
+        if (!loaded) load()
+        return snap[slot]
+    }
+
     private fun prefs() = ApplicationLoader.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     @Synchronized
@@ -46,14 +54,14 @@ object PnVirtualAccount {
             }
             for (str in set) {
                 val slot = str.toIntOrNull() ?: continue
-                sessions[slot] = PnSession(slot)
+                sessions[slot] = PnSession(slot); publish()
             }
         } catch (_: Throwable) {
         }
     }
 
     private fun saveSlots() {
-        prefs().edit().putStringSet(KEY_SLOTS, sessions.keys.map { it.toString() }.toSet()).commit()
+        prefs().edit().putStringSet(KEY_SLOTS, sessions.keys.map { it.toString() }.toSet()).apply()
     }
 
     /** True when any account is signed in to our server, read from the saved sessions (no waiting for the async startup). */
@@ -104,7 +112,7 @@ object PnVirtualAccount {
         load()
         sessions[account]?.let { sess ->
             try { PnCtx.with(sess) { sess.signOut() } } catch (_: Throwable) {}
-            sessions.remove(account)
+            sessions.remove(account); publish()
             saveSlots()
         }
     }
@@ -113,6 +121,7 @@ object PnVirtualAccount {
     fun dropStale(account: Int) {
         load()
         if (sessions.remove(account) != null) {
+            publish()
             saveSlots()
             diag("login: dropped stale session of slot $account")
         }
@@ -133,6 +142,7 @@ object PnVirtualAccount {
         pending.remove(account)
         sess.bindSlot(account)
         sessions[account] = sess
+        publish()
         saveSlots()
     }
 
@@ -172,7 +182,7 @@ object PnVirtualAccount {
     @JvmStatic
     fun onVirtualInit(account: Int) {
         val s = sessionFor(account) ?: return
-        AndroidUtilities.runOnUIThread { PnCtx.with(s) { PnBridge.primeCache(); PnBridge.sync(); s.connect() } }
+        PnBridge.primeCacheAsync(s) { PnBridge.sync(); s.connect() }
     }
 
     @JvmStatic
@@ -251,7 +261,7 @@ object PnVirtualAccount {
             !sessions.containsKey(it) && !UserConfig.getInstance(it).isClientActivated
         } ?: return false
         sess.bindSlot(s)
-        sessions[s] = sess
+        sessions[s] = sess; publish()
         saveSlots()
         return true
     }
@@ -281,7 +291,7 @@ object PnVirtualAccount {
         val slot = sess.slot
         PnCtx.with(sess) { sess.signOut() }
         synchronized(this) {
-            sessions.remove(slot)
+            sessions.remove(slot); publish()
             saveSlots()
         }
         if (slot >= 0) {

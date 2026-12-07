@@ -238,7 +238,13 @@ object PnMigrateServer {
                                 jobActive = true
                                 mode = "migrating"
                                 msg(lastLoginMsg, statusText(job))
-                                ui { neg().text = t("Cancel migration", "إلغاء النقل") }
+                                PnMigrateService.update(statusText(job))
+                                ui {
+                                    neg().text = t("Cancel migration", "إلغاء النقل")
+                                    // full54: Hide closes the dialog; the server job keeps running and reports in the notification
+                                    neu().text = t("Hide", "إخفاء")
+                                    neu().setOnClickListener { d.dismiss() }
+                                }
                             }
                         }
                     }
@@ -257,10 +263,19 @@ object PnMigrateServer {
                         val j = if (PnClient.ok(sr)) sr.getAsJsonObject("job") else null
                         if (j != null) {
                             msg(lastLoginMsg, statusText(j))
+                            PnMigrateService.update(statusText(j))
                             val st = jstr(j, "status")
                             if (st == "done" || st == "failed" || st == "cancelled") {
                                 jobActive = false; jobId = 0L; mode = "ready"
-                                ui { neg().text = t("Close", "إغلاق"); pos().isEnabled = true }
+                                PnMigrateService.stop()
+                                ui {
+                                    neg().text = t("Close", "إغلاق"); pos().isEnabled = true
+                                    neu().text = t("Log out and delete", "تسجيل الخروج والحذف")
+                                    neu().setOnClickListener {
+                                        neu().isEnabled = false
+                                        call("tg.logout", emptyMap()) { _ -> ui { neu().isEnabled = true } }
+                                    }
+                                }
                             }
                         }
                     }

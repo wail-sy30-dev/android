@@ -65,9 +65,12 @@ object PnBridge {
      * Cold start: hand every cached user, channel and group (and the signed-in account) to the stock caches
      * before any request goes out, so nothing renders as "Deleted account" while the server is still unreachable.
      */
-    fun primeCache() {
+    /** Users and channels of the current account read from the local database (heavy: call off the main thread). */
+    class Prime(val slot: Int, val users: ArrayList<TLRPC.User>, val chats: ArrayList<TLRPC.Chat>)
+
+    fun computePrime(): Prime? {
         val slot = PnVirtualAccount.virtualSlot()
-        if (slot < 0) return
+        if (slot < 0) return null
         try {
             val users = ArrayList<TLRPC.User>()
             val seen = HashSet<Long>()
@@ -80,21 +83,57 @@ object PnBridge {
             for (c in PnStore.allChannels()) {
                 chats.add(makeChannel(c.id, c.title, c.username))
             }
-            val mc = MessagesController.getInstance(slot)
-            mc.putUsers(users, false)
-            mc.putChats(chats, false)
-            org.telegram.messenger.MessagesStorage.getInstance(slot).putUsersAndChats(users, chats, true, true)
+            return Prime(slot, users, chats)
+        } catch (_: Throwable) {
+            return null
+        }
+    }
+
+    /** Hands the prepared users/channels to the Telegram core (cheap; main thread). */
+    fun applyPrime(p: Prime?) {
+        if (p == null) return
+        try {
+            val mc = MessagesController.getInstance(p.slot)
+            mc.putUsers(p.users, false)
+            mc.putChats(p.chats, false)
+            org.telegram.messenger.MessagesStorage.getInstance(p.slot).putUsersAndChats(p.users, p.chats, true, true)
         } catch (_: Throwable) {
         }
     }
 
+    /** Kept for callers that run on a worker already. */
+    fun primeCache() = applyPrime(computePrime())
+
+    /** full54: reads the local database on a worker thread and applies the result on the main thread (it used to read everything on the UI thread at launch). */
+    fun primeCacheAsync(sess: PnSession, then: () -> Unit = {}) {
+        Thread {
+            val p = try { PnCtx.with(sess) { computePrime() } } catch (_: Throwable) { null }
+            AndroidUtilities.runOnUIThread {
+                try { PnCtx.with(sess) { applyPrime(p); then() } } catch (_: Throwable) { }
+            }
+        }.start()
+    }
+
     private fun doSync() {
-        val slot = PnVirtualAccount.virtualSlot()
+        val sess = PnCtx.cur
+        val slot = sess.slot
         if (slot < 0) return
-        primeCache()
-        val res = buildDialogs()
-        MessagesController.getInstance(slot)
-            .processLoadedDialogs(res, null, null, 0, 0, res.dialogs.size, 3, false, false, false)
+        // full54: build everything on a worker thread, only hand the result to the Telegram core on the main thread
+        Thread {
+            try {
+                val p = PnCtx.with(sess) { computePrime() }
+                val res = PnCtx.with(sess) { buildDialogs() }
+                AndroidUtilities.runOnUIThread {
+                    try {
+                        PnCtx.with(sess) {
+                            applyPrime(p)
+                            MessagesController.getInstance(slot)
+                                .processLoadedDialogs(res, null, null, 0, 0, res.dialogs.size, 3, false, false, false)
+                        }
+                    } catch (_: Throwable) { }
+                }
+            } catch (_: Throwable) { }
+        }.start()
     }
 
     private class DialogBits(val d: TLRPC.TL_dialog, val msg: TLRPC.Message, val chat: TLRPC.Chat?, val user: TLRPC.User?)

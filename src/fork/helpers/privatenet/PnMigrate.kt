@@ -133,19 +133,47 @@ object PnMigrate {
         return null
     }
 
+    /** Downloads an audio document's cover art and returns it as JPEG bytes (null when there is none or it fails). */
+    private fun waitThumb(acc: Int, m: TLRPC.Message, ps: TLRPC.PhotoSize): ByteArray? {
+        return try {
+            val fl = FileLoader.getInstance(acc)
+            val doc = (m.media as? TLRPC.TL_messageMediaDocument)?.document ?: return null
+            fl.loadFile(ImageLocation.getForDocument(ps, doc), m, "jpg", FileLoader.PRIORITY_NORMAL, 1)
+            val deadline = System.currentTimeMillis() + 60_000
+            while (System.currentTimeMillis() < deadline && !stop) {
+                val tf = fl.getPathToAttach(ps, true)
+                if (tf != null && tf.exists() && tf.length() > 0 && !tf.name.endsWith(".temp")) return tf.readBytes()
+                Thread.sleep(500)
+            }
+            null
+        } catch (_: Throwable) { null }
+    }
+
     /** Runs the whole migration on a background thread; [status] gets progress lines (called off the UI thread). */
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
+
     fun start(link: String, status: (String) -> Unit, done: (Boolean) -> Unit) {
         if (!ENABLED) { done(false); return }
         if (running) { status(t("A migration is already running.", "هناك عملية نقل قيد التنفيذ بالفعل.")); return }
         running = true; stop = false
+        // full54: foreground service + wake lock so the copy survives the screen going off; progress goes to the notification
+        PnMigrateService.start(PnMigrateService.defaultText())
+        try {
+            val pm = ApplicationLoader.applicationContext.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+            wakeLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "aboothmangram:migrate").also { it.acquire(6 * 60 * 60 * 1000L) }
+        } catch (_: Throwable) { }
+        val wrapped: (String) -> Unit = { msg -> PnMigrateService.update(msg); status(msg) }
         Thread {
             var ok = false
             try {
-                ok = work(link, status)
+                ok = work(link, wrapped)
             } catch (t: Throwable) {
-                status(t("Failed: ", "فشلت العملية: ") + t.javaClass.simpleName + " " + (t.message ?: ""))
+                wrapped(t("Failed: ", "فشلت العملية: ") + t.javaClass.simpleName + " " + (t.message ?: ""))
             } finally {
                 running = false
+                try { wakeLock?.let { if (it.isHeld) it.release() } } catch (_: Throwable) { }
+                wakeLock = null
+                PnMigrateService.stop()
                 done(ok)
             }
         }.start()
@@ -188,7 +216,8 @@ object PnMigrate {
         if (all.isEmpty()) { status(t("The source has no posts to copy.", "لا توجد منشورات في المصدر لنقلها.")); return false }
 
         // 2) the new channel on our server (created once; resume reuses it)
-        val key = "src_" + chat.id
+        // full54: progress belongs to one server account (a second account must not resume into the first account's channel)
+        val key = "src_" + (sess.me?.id ?: 0L) + "_" + chat.id
         val saved = prefs().getString(key, null)
         var newId = saved?.substringBefore('|')?.toLongOrNull() ?: 0L
         var lastDone = saved?.substringAfter('|', "0")?.toIntOrNull() ?: 0
@@ -228,6 +257,7 @@ object PnMigrate {
                     val err = arrayOf("")
                     var mime = "image/jpeg"; var name = "photo.jpg"; var w = 0; var h = 0; var dur = 0
                     var voice = false; var wave: ByteArray? = null; var round = false; var video = false
+                    var title = ""; var performer = ""; var cover: ByteArray? = null
                     val isPhoto = media is TLRPC.TL_messageMediaPhoto
                     if (media is TLRPC.TL_messageMediaDocument) {
                         val d = media.document
@@ -235,11 +265,18 @@ object PnMigrate {
                         for (a in d.attributes) {
                             if (a is TLRPC.TL_documentAttributeFilename && !a.file_name.isNullOrEmpty()) name = a.file_name
                             if (a is TLRPC.TL_documentAttributeVideo) { w = a.w; h = a.h; dur = a.duration.toInt(); round = a.round_message; video = true }
-                            if (a is TLRPC.TL_documentAttributeAudio) { dur = a.duration.toInt(); voice = a.voice; val wf = a.waveform; if (wf != null && wf.isNotEmpty() && wf.size <= 384) wave = wf }
+                            if (a is TLRPC.TL_documentAttributeAudio) { dur = a.duration.toInt(); voice = a.voice; val wf = a.waveform; if (wf != null && wf.isNotEmpty() && wf.size <= 384) wave = wf; if (!a.voice) { title = a.title ?: ""; performer = a.performer ?: "" } }
                         }
                     }
                     val thumb = if (video || mime.startsWith("video/")) try { PnAvatar.firstFrame(f.absolutePath) } catch (_: Throwable) { null } else null
-                    mediaId = PnMedia.uploadLocalFile(token, f, mime, name, isPhoto, w, h, dur, err, voice, wave, round, thumb)
+                    // full54: music keeps its title/performer and the cover art (the document thumb, re-uploaded as an image)
+                    if (mime.startsWith("audio/") && !voice && media is TLRPC.TL_messageMediaDocument) {
+                        try {
+                            val ps = FileLoader.getClosestPhotoSizeWithSize(media.document.thumbs, 640)
+                            if (ps != null) cover = waitThumb(acc, m, ps)
+                        } catch (_: Throwable) { }
+                    }
+                    mediaId = PnMedia.uploadLocalFile(token, f, mime, name, isPhoto, w, h, dur, err, voice, wave, round, thumb ?: cover, title, performer)
                     if (mediaId == null) status(t("Media of post " + m.id + " could not be uploaded (" + err[0] + "), copying the text only.", "تعذّر رفع وسائط المنشور " + m.id + " (" + err[0] + ")، سيتم نقل النص فقط."))
                     try { f.delete() } catch (_: Throwable) { }
                 } else {
@@ -343,17 +380,23 @@ object PnMigrate {
         fun neg() = d.getButton(android.content.DialogInterface.BUTTON_NEGATIVE) as android.widget.TextView
         fun pos() = d.getButton(android.content.DialogInterface.BUTTON_POSITIVE) as android.widget.TextView
         neg().setOnClickListener { d.dismiss() }
+        fun neu() = d.getButton(android.content.DialogInterface.BUTTON_NEUTRAL) as android.widget.TextView
         pos().setOnClickListener {
             val link = input.text.toString()
             pos().isEnabled = false
             neg().text = t("Stop", "إيقاف")
             neg().setOnClickListener { cancel() }
+            // full54: Hide closes the dialog; the copy keeps running and reports in the notification
+            neu().text = t("Hide", "إخفاء")
+            neu().setOnClickListener { d.dismiss() }
             start(link, { msg -> AndroidUtilities.runOnUIThread { try { d.setMessage(msg) } catch (_: Throwable) { } } }) { _ ->
                 AndroidUtilities.runOnUIThread {
                     try {
                         pos().isEnabled = true
                         neg().text = t("Close", "إغلاق")
                         neg().setOnClickListener { d.dismiss() }
+                        neu().text = t("Help", "مساعدة")
+                        neu().setOnClickListener { showHelp(ctx) }
                     } catch (_: Throwable) { }
                 }
             }

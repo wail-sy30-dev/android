@@ -7,23 +7,24 @@ package desu.inugram.helpers.privatenet
  * screens: the selected account's session, or a pending sign-in session.
  */
 object PnCtx {
+    /** Fallback when no account is selected yet (pending sign-in). */
     @Volatile
     private var curField: PnSession = PnSession(-1)
-    @Volatile
-    private var depth = 0
+
+    /** full54: the explicit with(session) scope belongs to ONE thread; other threads (UI) never see it. */
+    private val override = ThreadLocal<PnSession?>()
 
     /**
-     * The session screens act on. Outside an explicit [with] scope it always follows the account selected in the
-     * app (the old plain field kept whichever session was set last, so a post could go out under the other account).
+     * The session screens act on: this thread's explicit with() scope, else the account selected in the app,
+     * else the pending sign-in session. The lookup is lock-free (it runs on the UI thread all the time).
      */
     var cur: PnSession
         get() {
-            if (depth == 0) {
-                try {
-                    val sel = PnVirtualAccount.sessionFor(org.telegram.messenger.UserConfig.selectedAccount)
-                    if (sel != null && sel.isSignedIn) return sel
-                } catch (_: Throwable) { }
-            }
+            override.get()?.let { return it }
+            try {
+                val sel = PnVirtualAccount.peekSession(org.telegram.messenger.UserConfig.selectedAccount)
+                if (sel != null && sel.isSignedIn) return sel
+            } catch (_: Throwable) { }
             return curField
         }
         set(v) { curField = v }
@@ -31,14 +32,12 @@ object PnCtx {
     val slot: Int get() = cur.slot
 
     fun <T> with(s: PnSession, f: () -> T): T {
-        val prev = curField
-        curField = s
-        depth++
+        val prev = override.get()
+        override.set(s)
         try {
             return f()
         } finally {
-            depth--
-            curField = prev
+            override.set(prev)
         }
     }
 }

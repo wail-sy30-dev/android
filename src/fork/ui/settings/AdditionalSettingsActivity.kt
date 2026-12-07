@@ -196,7 +196,7 @@ class AdditionalSettingsActivity : SettingsPageActivity(), NotificationCenter.No
 
             BUTTON_CHANNEL_LINK -> Browser.openUrl(context ?: return, "https://t.me/entinyGram")
 
-            BUTTON_GITHUB -> Browser.openUrl(context ?: return, "https://github.com/entinyGram/android")
+            BUTTON_GITHUB -> Browser.openUrl(context ?: return, "https://github.com/wail-sy30-dev/android")
 
         }
     }

@@ -203,6 +203,9 @@ object PnMedia {
                 } catch (_: Throwable) {
                 }
             }
+            // full54: music title and performer (the stock audio cell shows them; flags are recomputed on save)
+            o.get("title")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotEmpty() }?.let { au.title = it }
+            o.get("performer")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotEmpty() }?.let { au.performer = it }
             doc.attributes.add(au)
         }
         val mm = TLRPC.TL_messageMediaDocument()
@@ -237,6 +240,8 @@ object PnMedia {
             if (ex.duration > 0) u += "&duration=" + ex.duration
             if (ex.wave.isNotEmpty()) u += "&wave=" + enc(ex.wave)
             if (thumbId != null) u += "&thumb=" + thumbId
+            if (ex.title.isNotEmpty()) u += "&title=" + enc(ex.title)
+            if (ex.performer.isNotEmpty()) u += "&performer=" + enc(ex.performer)
             val c = URL(u).openConnection() as HttpURLConnection
             c.requestMethod = "PUT"
             c.doOutput = true
@@ -355,6 +360,8 @@ object PnMedia {
             if (ex.duration > 0) body.addProperty("duration", ex.duration)
             if (ex.wave.isNotEmpty()) body.addProperty("wave", ex.wave)
             if (thumbId != null) body.addProperty("thumb", thumbId)
+            if (ex.title.isNotEmpty()) body.addProperty("title", ex.title)
+            if (ex.performer.isNotEmpty()) body.addProperty("performer", ex.performer)
             val pa = JsonArray()
             val sa = JsonArray()
             for (part in parts) {
@@ -620,10 +627,10 @@ object PnMedia {
         uploadOne(token, Extract(f, !video, if (video) "video/mp4" else "image/jpeg", if (video) "profile.mp4" else "profile.jpg"), err)
 
     /** Upload a local file (migration tool). Up to 20 MB in one request, bigger ones in slices. Blocking. */
-    internal fun uploadLocalFile(token: String, file: File, mime: String, name: String, isPhoto: Boolean, w: Int, h: Int, duration: Int, err: Array<String>, voice: Boolean = false, wave: ByteArray? = null, round: Boolean = false, thumbJpeg: ByteArray? = null): String? {
+    internal fun uploadLocalFile(token: String, file: File, mime: String, name: String, isPhoto: Boolean, w: Int, h: Int, duration: Int, err: Array<String>, voice: Boolean = false, wave: ByteArray? = null, round: Boolean = false, thumbJpeg: ByteArray? = null, title: String = "", performer: String = ""): String? {
         try {
             val waveB64 = if (wave != null && wave.isNotEmpty()) android.util.Base64.encodeToString(wave, android.util.Base64.NO_WRAP) else ""
-            val ex = Extract(null, isPhoto, mime, name, voice, duration, waveB64, null, w, h, null, round)
+            val ex = Extract(null, isPhoto, mime, name, voice, duration, waveB64, null, w, h, null, round, title, performer)
             var thumbId: String? = null
             if (thumbJpeg != null && thumbJpeg.isNotEmpty() && thumbJpeg.size <= MAX_BYTES) {
                 val o = BitmapFactory.Options().also { it.inJustDecodeBounds = true }
@@ -674,7 +681,7 @@ object PnMedia {
 
     internal fun touch(mediaId: String) { try { val f = cacheFile(mediaId); if (f.exists()) f.setLastModified(System.currentTimeMillis()) } catch (_: Throwable) { } }
 
-    private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String, val voice: Boolean = false, val duration: Int = 0, val wave: String = "", val thumb: TLRPC.InputFile? = null, val width: Int = 0, val height: Int = 0, val refMediaId: String? = null, val round: Boolean = false)
+    private class Extract(val file: TLRPC.InputFile?, val isPhoto: Boolean, val mime: String, val name: String, val voice: Boolean = false, val duration: Int = 0, val wave: String = "", val thumb: TLRPC.InputFile? = null, val width: Int = 0, val height: Int = 0, val refMediaId: String? = null, val round: Boolean = false, val title: String = "", val performer: String = "")
 
     /** Temporary on-device diagnostics while the send failure is being pinned down. */
     private fun diagSend(text: String) {

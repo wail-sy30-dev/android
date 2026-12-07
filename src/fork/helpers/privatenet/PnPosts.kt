@@ -12,11 +12,14 @@ import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
 import android.util.TypedValue
+import android.view.GestureDetector
 import android.view.Gravity
+import android.view.ScaleGestureDetector
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -189,11 +192,16 @@ object PnPosts {
                 tv.setTextIsSelectable(false)
                 body.addView(tv, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(10) })
             }
-            val media = post.obj("media")
-            val mid = media?.get("id")?.takeIf { !it.isJsonNull }?.asString ?: ""
-            if (mid.isNotEmpty()) {
-                val mw = (media?.get("w")?.takeIf { !it.isJsonNull }?.asInt ?: 0).coerceAtLeast(1)
-                val mh = (media?.get("h")?.takeIf { !it.isJsonNull }?.asInt ?: 0).coerceAtLeast(1)
+            // full54: media_list for multi-image posts, media (first image) as the fallback for old posts
+            val mlist = ArrayList<JsonObject>()
+            post.arr("media_list")?.forEach { if (it.isJsonObject) mlist.add(it.asJsonObject) }
+            if (mlist.isEmpty()) post.obj("media")?.let { mlist.add(it) }
+            val mids = mlist.map { it.get("id")?.takeIf { x -> !x.isJsonNull }?.asString ?: "" }.filter { it.isNotEmpty() }
+            if (mids.size == 1) {
+                val media = mlist[0]
+                val mid = mids[0]
+                val mw = (media.get("w")?.takeIf { !it.isJsonNull }?.asInt ?: 0).coerceAtLeast(1)
+                val mh = (media.get("h")?.takeIf { !it.isJsonNull }?.asInt ?: 0).coerceAtLeast(1)
                 val iv = ImageView(ctx)
                 iv.scaleType = ImageView.ScaleType.CENTER_CROP
                 iv.setBackgroundColor(col(Theme.key_windowBackgroundGray))
@@ -205,7 +213,62 @@ object PnPosts {
                 val hh = (sw.toLong() * mh / mw).toInt().coerceIn(dp(120), dp(420))
                 body.addView(iv, LinearLayout.LayoutParams(-1, hh).also { it.topMargin = dp(10) })
                 loadImage(sess, mid) { b -> if (b != null) iv.setImageBitmap(b) }
-                iv.setOnClickListener { viewImage(mid) }
+                iv.setOnClickListener { viewImages(mids, 0) }
+            } else if (mids.size > 1) {
+                // full54: swipe gallery inside the card with a position badge, tap opens the viewer at that image
+                val sw = ctx.resources.displayMetrics.widthPixels - dp(28)
+                val hh = dp(320)
+                val wrap = FrameLayout(ctx)
+                val gal = object : HorizontalScrollView(ctx) {
+                    private var pw = 0
+                    var badge: TextView? = null
+                    init { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+                    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+                        super.onSizeChanged(w, h, ow, oh)
+                        pw = w
+                        val r = getChildAt(0) as? LinearLayout ?: return
+                        for (i in 0 until r.childCount) r.getChildAt(i).layoutParams = LinearLayout.LayoutParams(w, h)
+                    }
+                    override fun onScrollChanged(l: Int, t: Int, ol: Int, ot: Int) {
+                        super.onScrollChanged(l, t, ol, ot)
+                        if (pw > 0) badge?.text = "${(l + pw / 2) / pw + 1}/${mids.size}"
+                    }
+                    override fun onTouchEvent(ev: MotionEvent): Boolean {
+                        if ((ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) && pw > 0) {
+                            val p = ((scrollX + pw / 2) / pw).coerceIn(0, mids.size - 1)
+                            post { smoothScrollTo(p * pw, 0) }
+                        }
+                        return super.onTouchEvent(ev)
+                    }
+                }
+                val row = LinearLayout(ctx)
+                row.orientation = LinearLayout.HORIZONTAL
+                gal.addView(row, FrameLayout.LayoutParams(-2, -1))
+                for (i in mids.indices) {
+                    val iv = ImageView(ctx)
+                    iv.scaleType = ImageView.ScaleType.CENTER_CROP
+                    iv.setBackgroundColor(col(Theme.key_windowBackgroundGray))
+                    loadImage(sess, mids[i]) { b -> if (b != null) iv.setImageBitmap(b) }
+                    iv.setOnClickListener { viewImages(mids, i) }
+                    row.addView(iv)
+                }
+                wrap.addView(gal, FrameLayout.LayoutParams(-1, -1))
+                val badge = TextView(ctx)
+                badge.setTextColor(Color.WHITE)
+                badge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f)
+                val bg = GradientDrawable()
+                bg.cornerRadius = dp(10).toFloat()
+                bg.setColor(0x99000000.toInt())
+                badge.background = bg
+                badge.setPadding(dp(8), dp(3), dp(8), dp(3))
+                badge.text = "1/${mids.size}"
+                gal.badge = badge
+                wrap.addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.BOTTOM).also { it.rightMargin = dp(10); it.bottomMargin = dp(10) })
+                wrap.outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(10).toFloat()) }
+                }
+                wrap.clipToOutline = true
+                body.addView(wrap, LinearLayout.LayoutParams(-1, hh).also { it.topMargin = dp(10) })
             }
 
             val actions = LinearLayout(ctx)
@@ -312,16 +375,9 @@ object PnPosts {
             }
         }
 
-        private fun viewImage(mid: String) {
+        private fun viewImages(mids: List<String>, index: Int) {
             val act = host.fragment()?.parentActivity ?: return
-            val d = android.app.Dialog(act, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-            val iv = ImageView(act)
-            iv.setBackgroundColor(Color.BLACK)
-            iv.scaleType = ImageView.ScaleType.FIT_CENTER
-            loadImage(sess, mid) { b -> if (b != null) iv.setImageBitmap(b) }
-            iv.setOnClickListener { d.dismiss() }
-            d.setContentView(iv)
-            d.show()
+            Viewer(act, sess, mids, index).show()
         }
 
         private fun menu(post: JsonObject) {
@@ -681,23 +737,215 @@ object PnPosts {
         f.showDialog(sheet)
     }
 
+    // ---------------------------------------------------------------- full54: own image viewer (Telegram look)
+
+    /** Full-screen viewer: black background, swipe between images, pinch zoom, double tap, save to gallery. */
+    class Viewer(private val act: android.app.Activity, private val sess: PnSession, private val mids: List<String>, startIndex: Int) {
+        private val dialog = android.app.Dialog(act, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        private val bitmaps = HashMap<Int, Bitmap>()
+        private var index = startIndex.coerceIn(0, (mids.size - 1).coerceAtLeast(0))
+        private var pager: SnapPager? = null
+        private var label: TextView? = null
+
+        private inner class SnapPager(ctx: Context) : HorizontalScrollView(ctx) {
+            var onPage: ((Int) -> Unit)? = null
+            var pageW = 0
+            private var lastPage = -1
+            private var downX = 0f
+            init { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+            override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+                super.onSizeChanged(w, h, ow, oh)
+                pageW = w
+                val row = getChildAt(0) as? LinearLayout ?: return
+                for (i in 0 until row.childCount) row.getChildAt(i).layoutParams = LinearLayout.LayoutParams(w, h)
+                post { scrollTo(index * pageW, 0) }
+            }
+            override fun onScrollChanged(l: Int, t: Int, ol: Int, ot: Int) {
+                super.onScrollChanged(l, t, ol, ot)
+                if (pageW <= 0) return
+                val p = ((l + pageW / 2) / pageW).coerceIn(0, mids.size - 1)
+                if (p != lastPage) { lastPage = p; index = p; onPage?.invoke(p) }
+            }
+            override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+                if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) downX = ev.x
+                if ((ev.actionMasked == android.view.MotionEvent.ACTION_UP || ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL) && pageW > 0) {
+                    val p = ((scrollX + pageW / 2) / pageW).coerceIn(0, mids.size - 1)
+                    post { smoothScrollTo(p * pageW, 0) }
+                }
+                return super.onTouchEvent(ev)
+            }
+        }
+
+        /** Pinch zoom + double tap on one page. Single tap closes (Telegram look). */
+        private inner class ZoomView(ctx: Context) : ImageView(ctx) {
+            private val mat = Matrix()
+            private var base = 1f
+            private var zoom = 1f
+            private var bw = 0
+            private var bh = 0
+            var onTap: (() -> Unit)? = null
+            private val sd = ScaleGestureDetector(ctx, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScale(d: ScaleGestureDetector): Boolean {
+                    val nz = (zoom * d.scaleFactor).coerceIn(1f, 5f)
+                    val f = nz / zoom
+                    zoom = nz
+                    mat.postScale(f, f, d.focusX, d.focusY)
+                    clamp()
+                    imageMatrix = mat
+                    return true
+                }
+            })
+            private val gd = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: android.view.MotionEvent): Boolean = true
+                override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean { onTap?.invoke(); return true }
+                override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
+                    val target = if (zoom > 1.2f) 1f else 2.5f
+                    val f = target / zoom
+                    zoom = target
+                    if (target == 1f) fit() else { mat.postScale(f, f, e.x, e.y); clamp() }
+                    imageMatrix = mat
+                    return true
+                }
+                override fun onScroll(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, dx: Float, dy: Float): Boolean {
+                    if (zoom > 1f) {
+                        mat.postTranslate(-dx, -dy)
+                        clamp()
+                        imageMatrix = mat
+                    }
+                    return true
+                }
+            })
+            init { scaleType = ScaleType.MATRIX }
+            fun setBmp(b: Bitmap?) {
+                bw = b?.width ?: 0; bh = b?.height ?: 0
+                setImageBitmap(b)
+                fit()
+                imageMatrix = mat
+            }
+            private fun fit() {
+                mat.reset(); zoom = 1f
+                if (bw <= 0 || bh <= 0 || width <= 0 || height <= 0) return
+                base = minOf(width.toFloat() / bw, height.toFloat() / bh)
+                val dx = (width - bw * base) / 2f
+                val dy = (height - bh * base) / 2f
+                mat.setScale(base, base)
+                mat.postTranslate(dx, dy)
+            }
+            private fun clamp() {
+                val v = FloatArray(9); mat.getValues(v)
+                val cw = bw * base * zoom
+                val ch = bh * base * zoom
+                var tx = v[Matrix.MTRANS_X]
+                var ty = v[Matrix.MTRANS_Y]
+                tx = if (cw <= width) (width - cw) / 2f else tx.coerceIn(width - cw, 0f)
+                ty = if (ch <= height) (height - ch) / 2f else ty.coerceIn(height - ch, 0f)
+                v[Matrix.MTRANS_X] = tx; v[Matrix.MTRANS_Y] = ty
+                mat.setValues(v)
+            }
+            override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); fit(); imageMatrix = mat }
+            override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+                if (ev.pointerCount > 1 || zoom > 1f) parent?.requestDisallowInterceptTouchEvent(true)
+                sd.onTouchEvent(ev)
+                gd.onTouchEvent(ev)
+                return true
+            }
+        }
+
+        fun show() {
+            val root = FrameLayout(act)
+            root.setBackgroundColor(Color.BLACK)
+            val pager = SnapPager(act)
+            this.pager = pager
+            val row = LinearLayout(act)
+            row.orientation = LinearLayout.HORIZONTAL
+            pager.addView(row, FrameLayout.LayoutParams(-2, -1))
+            val views = ArrayList<ZoomView>()
+            for (i in mids.indices) {
+                val z = ZoomView(act)
+                z.onTap = { dialog.dismiss() }
+                views.add(z)
+                row.addView(z)
+            }
+            root.addView(pager, FrameLayout.LayoutParams(-1, -1))
+            val bar = LinearLayout(act)
+            bar.orientation = LinearLayout.HORIZONTAL
+            bar.gravity = Gravity.CENTER_VERTICAL
+            bar.setPadding(dp(16), dp(8), dp(8), dp(8))
+            val lbl = TextView(act)
+            lbl.setTextColor(Color.WHITE)
+            lbl.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
+            label = lbl
+            bar.addView(lbl, LinearLayout.LayoutParams(0, -2, 1f))
+            if (mids.size > 1) {
+                bar.visibility = View.VISIBLE
+            }
+            val save = ImageView(act)
+            save.setImageResource(R.drawable.msg_download)
+            save.setColorFilter(Color.WHITE)
+            save.setPadding(dp(10), dp(10), dp(10), dp(10))
+            save.setOnClickListener {
+                val b = bitmaps[index]
+                if (b != null) saveToGallery(b) else load(index) { }
+            }
+            bar.addView(save, LinearLayout.LayoutParams(dp(44), dp(44)))
+            val barBg = GradientDrawable()
+            barBg.setColor(0x66000000)
+            bar.background = barBg
+            root.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+            fun upd() { lbl.text = if (mids.size > 1) "${index + 1} " + t("of", "من") + " ${mids.size}" else "" }
+            pager.onPage = { p -> upd(); load(p) { b -> if (b != null) views[p].setBmp(b) } }
+            upd()
+            for (i in intArrayOf(index, index - 1, index + 1)) {
+                if (i in mids.indices) load(i) { b -> if (b != null) views[i].setBmp(b) }
+            }
+            dialog.setContentView(root)
+            dialog.show()
+        }
+
+        private fun load(i: Int, cb: (Bitmap?) -> Unit) {
+            bitmaps[i]?.let { cb(it); return }
+            loadImage(sess, mids[i]) { b -> if (b != null) bitmaps[i] = b; cb(b) }
+        }
+
+        private fun saveToGallery(bm: Bitmap) {
+            try {
+                val name = "AboOthmanGram_" + System.currentTimeMillis() + ".jpg"
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val v = android.content.ContentValues()
+                    v.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                    v.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    v.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AboOthmanGram")
+                    val uri = act.contentResolver.insert(android.provider.MediaStore.Images.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), v)
+                    if (uri != null) act.contentResolver.openOutputStream(uri)?.use { bm.compress(Bitmap.CompressFormat.JPEG, 95, it) } else throw java.io.IOException("no uri")
+                } else {
+                    val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "AboOthmanGram")
+                    dir.mkdirs()
+                    val fl = java.io.File(dir, name)
+                    fl.outputStream().use { bm.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+                    android.media.MediaScannerConnection.scanFile(act, arrayOf(fl.absolutePath), null, null)
+                }
+                toast(act, t("Saved to gallery", "تم الحفظ في المعرض"))
+            } catch (_: Throwable) {
+                toast(act, t("Could not save the image", "تعذر حفظ الصورة"))
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- compose
 
     class Compose(private val f: BaseFragment, private val onPosted: () -> Unit) {
         private var sess: PnSession = PnCtx.cur
-        private var imageFile: File? = null
-        private var imageW = 0
-        private var imageH = 0
-        private var preview: ImageView? = null
-        private var removeBtn: TextView? = null
+        // full54: up to 10 images per post
+        private class Img(val file: File, val w: Int, val h: Int, val bm: Bitmap)
+        private val images = ArrayList<Img>()
         private var busy: TextView? = null
         private var posting = false
         private var draft = ""
-        private var previewBm: Bitmap? = null
         private var inputRef: EditText? = null
         private var sheetRef: BottomSheet? = null
         private var holderRef: View? = null
         private var toolsRef: View? = null
+        private var stripRef: LinearLayout? = null
 
         fun show() {
             val act = f.parentActivity ?: return
@@ -742,43 +990,56 @@ object PnPosts {
             })
             root.addView(cnt, LinearLayout.LayoutParams(-1, -2))
             val holder = FrameLayout(act)
-            holder.visibility = if (imageFile != null) View.VISIBLE else View.GONE
+            holder.visibility = if (images.isNotEmpty()) View.VISIBLE else View.GONE
             holderRef = holder
-            val prev = ImageView(act)
-            prev.scaleType = ImageView.ScaleType.CENTER_CROP
-            prev.setBackgroundColor(0x11000000)
-            prev.outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(12).toFloat()) }
+            val scroll = HorizontalScrollView(act)
+            scroll.isHorizontalScrollBarEnabled = false
+            val strip = LinearLayout(act)
+            strip.orientation = LinearLayout.HORIZONTAL
+            stripRef = strip
+            scroll.addView(strip, FrameLayout.LayoutParams(-2, -2))
+            holder.addView(scroll, FrameLayout.LayoutParams(-1, -2))
+            fun rebuildStrip() {
+                strip.removeAllViews()
+                for (i in images.indices) {
+                    val img = images[i]
+                    val card = FrameLayout(act)
+                    val iv = ImageView(act)
+                    iv.scaleType = ImageView.ScaleType.CENTER_CROP
+                    iv.setBackgroundColor(0x11000000)
+                    iv.outlineProvider = object : android.view.ViewOutlineProvider() {
+                        override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(12).toFloat()) }
+                    }
+                    iv.clipToOutline = true
+                    iv.setImageBitmap(img.bm)
+                    card.addView(iv, FrameLayout.LayoutParams(dp(220), dp(180)))
+                    val del = ImageView(act)
+                    val g = GradientDrawable()
+                    g.shape = GradientDrawable.OVAL
+                    g.setColor(0xB0606060.toInt())
+                    del.background = g
+                    del.setImageResource(R.drawable.msg_delete)
+                    del.setColorFilter(Color.WHITE)
+                    del.scaleType = ImageView.ScaleType.CENTER
+                    del.setOnClickListener {
+                        try { img.file.delete() } catch (_: Throwable) { }
+                        images.remove(img)
+                        rebuildStrip()
+                        holder.visibility = if (images.isNotEmpty()) View.VISIBLE else View.GONE
+                    }
+                    card.addView(del, FrameLayout.LayoutParams(dp(36), dp(36)).also { it.leftMargin = dp(8); it.topMargin = dp(8) })
+                    strip.addView(card, LinearLayout.LayoutParams(-2, -2).also { it.rightMargin = dp(10) })
+                }
             }
-            prev.clipToOutline = true
-            preview = prev
-            previewBm?.let { if (imageFile != null) prev.setImageBitmap(it) }
-            holder.addView(prev, FrameLayout.LayoutParams(-1, dp(240)))
-            val btns = LinearLayout(act)
-            btns.orientation = LinearLayout.HORIZONTAL
-            fun roundBtn(res: Int, click: (View) -> Unit): ImageView {
-                val v = ImageView(act)
-                val g = GradientDrawable()
-                g.shape = GradientDrawable.OVAL
-                g.setColor(0xB0606060.toInt())
-                v.background = g
-                v.setImageResource(res)
-                v.setColorFilter(Color.WHITE)
-                v.scaleType = ImageView.ScaleType.CENTER
-                v.setOnClickListener { click(it) }
-                btns.addView(v, LinearLayout.LayoutParams(dp(40), dp(40)).also { it.rightMargin = dp(8) })
-                return v
-            }
-            roundBtn(R.drawable.msg_delete) { clearImage() }
-            holder.addView(btns, FrameLayout.LayoutParams(-2, -2).also { it.leftMargin = dp(10); it.topMargin = dp(10) })
+            rebuildStrip()
             root.addView(holder, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(8) })
             val tools = LinearLayout(act)
             tools.orientation = LinearLayout.HORIZONTAL
             tools.gravity = Gravity.CENTER_VERTICAL
-            tools.visibility = if (imageFile != null) View.GONE else View.VISIBLE
+            tools.visibility = if (images.size >= 10) View.GONE else View.VISIBLE
             toolsRef = tools
             val add = TextView(act)
-            add.text = t("Add image", "إضافة صورة")
+            add.text = t("Add images (up to 10)", "إضافة صور (حتى 10)")
             add.setTextColor(col(Theme.key_windowBackgroundWhiteBlueHeader))
             add.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
             add.setTypeface(AndroidUtilities.bold())
@@ -805,7 +1066,7 @@ object PnPosts {
             post.setOnClickListener {
                 if (posting) return@setOnClickListener
                 val s = input.text.toString().trim()
-                if (s.isEmpty() && imageFile == null) { toast(act, t("Write something or add an image", "اكتب شيئًا أو أضف صورة")); return@setOnClickListener }
+                if (s.isEmpty() && images.isEmpty()) { toast(act, t("Write something or add an image", "اكتب شيئًا أو أضف صورة")); return@setOnClickListener }
                 posting = true
                 b.text = t("Posting...", "جارٍ النشر...")
                 b.visibility = View.VISIBLE
@@ -835,7 +1096,7 @@ object PnPosts {
                 val alert = org.telegram.ui.Components.ChatAttachAlert(act, f, false, false)
                 alert.setStoryMediaPicker()
                 alert.setAllowEnterCaption(false)
-                alert.setMaxSelectedPhotos(1, false)
+                alert.setMaxSelectedPhotos(10 - images.size, false)
                 org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotos.clear()
                 org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotosOrder.clear()
                 var done = false
@@ -844,19 +1105,23 @@ object PnPosts {
                         if (button != 7) return
                         val order = org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotosOrder
                         val photos = org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotos
-                        val entry = (if (order.isEmpty()) null else photos[order[0]]) as? org.telegram.messenger.MediaController.PhotoEntry
-                        // full53: try the edited file, the original path and the MediaStore uri in turn (a single path failed with "file not found")
-                        val cands = ArrayList<android.net.Uri>()
-                        fun addFile(p: String?) { if (!p.isNullOrEmpty()) { val fl = File(p); if (fl.exists() && fl.length() > 0) cands.add(android.net.Uri.fromFile(fl)) } }
-                        addFile(entry?.imagePath); addFile(entry?.path)
-                        if (entry != null && entry.imageId > 0 && !entry.isVideo) cands.add(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, entry.imageId.toLong()))
-                        val path = if (cands.isEmpty()) null else "x"
+                        // full54: every selected photo in order; full53: try the edited file, the original path and the MediaStore uri in turn
+                        val all = ArrayList<List<android.net.Uri>>()
+                        for (key in order) {
+                            val entry = photos[key] as? org.telegram.messenger.MediaController.PhotoEntry ?: continue
+                            if (entry.isVideo) continue
+                            val cands = ArrayList<android.net.Uri>()
+                            fun addFile(p: String?) { if (!p.isNullOrEmpty()) { val fl = File(p); if (fl.exists() && fl.length() > 0) cands.add(android.net.Uri.fromFile(fl)) } }
+                            addFile(entry.imagePath); addFile(entry.path)
+                            if (entry.imageId > 0) cands.add(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, entry.imageId.toLong()))
+                            if (cands.isNotEmpty()) all.add(cands)
+                        }
                         done = true
                         try { alert.dismiss() } catch (_: Throwable) { }
                         org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotos.clear()
                         org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotosOrder.clear()
-                        if (path == null) { AndroidUtilities.runOnUIThread { show() }; return }
-                        onImage(cands)
+                        if (all.isEmpty()) { AndroidUtilities.runOnUIThread { show() }; return }
+                        onImages(all)
                     }
                 })
                 alert.setOnDismissListener(android.content.DialogInterface.OnDismissListener { if (!done) AndroidUtilities.runOnUIThread { show() } })
@@ -889,71 +1154,70 @@ object PnPosts {
                     if (!picked) AndroidUtilities.runOnUIThread { show() }
                 }
             }
-            pick.setMaxSelectedPhotos(1, false)
+            pick.setMaxSelectedPhotos(10 - images.size, false)
             pick.setDelegate(object : org.telegram.ui.PhotoAlbumPickerActivity.PhotoAlbumPickerActivityDelegate {
                 override fun didSelectPhotos(photos: java.util.ArrayList<org.telegram.messenger.SendMessagesHelper.SendingMediaInfo>, notify: Boolean, scheduleDate: Int) {
                     // the picker closes itself after the delegate returns; finishing it here too popped the screen below it (the old crash-out)
                     picked = true
-                    val info = photos.firstOrNull()
-                    val uri = info?.path?.let { android.net.Uri.fromFile(File(it)) } ?: info?.uri
-                    if (uri == null) { AndroidUtilities.runOnUIThread { show() }; return }
-                    onImage(uri)
+                    val all = ArrayList<List<android.net.Uri>>()
+                    for (info in photos) {
+                        val uri = info.path?.let { android.net.Uri.fromFile(File(it)) } ?: info.uri ?: continue
+                        all.add(listOf(uri))
+                    }
+                    if (all.isEmpty()) { AndroidUtilities.runOnUIThread { show() }; return }
+                    onImages(all)
                 }
                 override fun startPhotoSelectActivity() {}
             })
             f.presentFragment(pick)
         }
 
-        private fun clearImage() {
-            previewBm = null
-            try { imageFile?.delete() } catch (_: Throwable) { }
-            imageFile = null
-            holderRef?.visibility = View.GONE
-            toolsRef?.visibility = View.VISIBLE
-        }
+        fun onImage(uri: android.net.Uri) = onImages(listOf(listOf(uri)))
 
-        fun onImage(uri: android.net.Uri) = onImage(listOf(uri))
+        fun onImage(uris: List<android.net.Uri>) = onImages(listOf(uris))
 
-        fun onImage(uris: List<android.net.Uri>) {
+        /** full54: one candidate list per selected image (the first candidate that decodes wins, as in full53). */
+        fun onImages(all: List<List<android.net.Uri>>) {
             val act = f.parentActivity ?: return
             Thread {
                 try {
-                    // first candidate that actually opens and decodes
-                    var uri: android.net.Uri? = null
-                    for (u in uris) {
-                        try {
-                            val ob = BitmapFactory.Options()
-                            ob.inJustDecodeBounds = true
-                            act.contentResolver.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, ob) }
-                            if (ob.outWidth > 0) { uri = u; break }
-                        } catch (_: Throwable) { }
-                    }
-                    if (uri == null) { toast(act, t("Could not read the image", "تعذر قراءة الصورة")); AndroidUtilities.runOnUIThread { show() }; return@Thread }
-                    val o = BitmapFactory.Options()
-                    o.inJustDecodeBounds = true
-                    act.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, o) }
-                    var s = 1
-                    while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 1280) s *= 2
-                    val o2 = BitmapFactory.Options()
-                    o2.inSampleSize = s
-                    var bm = act.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, o2) }
-                    if (bm == null) { toast(act, t("Unreadable image", "صورة غير صالحة")); return@Thread }
-                    var rot = 0
-                    try {
-                        act.contentResolver.openInputStream(uri)!!.use {
-                            val ex = android.media.ExifInterface(it)
-                            rot = when (ex.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) { 6 -> 90; 3 -> 180; 8 -> 270; else -> 0 }
+                    val room = 10 - images.size
+                    val added = ArrayList<Img>()
+                    for (cands in all.take(room.coerceAtLeast(0))) {
+                        // first candidate that actually opens and decodes
+                        var uri: android.net.Uri? = null
+                        for (u in cands) {
+                            try {
+                                val ob = BitmapFactory.Options()
+                                ob.inJustDecodeBounds = true
+                                act.contentResolver.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, ob) }
+                                if (ob.outWidth > 0) { uri = u; break }
+                            } catch (_: Throwable) { }
                         }
-                    } catch (_: Throwable) { }
-                    if (rot != 0) { val m = Matrix(); m.postRotate(rot.toFloat()); bm = Bitmap.createBitmap(bm!!, 0, 0, bm.width, bm.height, m, true) }
-                    val out = File(act.cacheDir, "pn_post_img.jpg")
-                    out.outputStream().use { bm!!.compress(Bitmap.CompressFormat.JPEG, 86, it) }
-                    val w = bm!!.width
-                    val h = bm.height
+                        if (uri == null) continue
+                        val o = BitmapFactory.Options()
+                        o.inJustDecodeBounds = true
+                        act.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, o) }
+                        var s = 1
+                        while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 1280) s *= 2
+                        val o2 = BitmapFactory.Options()
+                        o2.inSampleSize = s
+                        var bm = act.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, o2) } ?: continue
+                        var rot = 0
+                        try {
+                            act.contentResolver.openInputStream(uri)!!.use {
+                                val ex = android.media.ExifInterface(it)
+                                rot = when (ex.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) { 6 -> 90; 3 -> 180; 8 -> 270; else -> 0 }
+                            }
+                        } catch (_: Throwable) { }
+                        if (rot != 0) { val m = Matrix(); m.postRotate(rot.toFloat()); bm = Bitmap.createBitmap(bm, 0, 0, bm.width, bm.height, m, true) }
+                        val out = File(act.cacheDir, "pn_post_img_" + System.currentTimeMillis() + "_" + added.size + ".jpg")
+                        out.outputStream().use { bm.compress(Bitmap.CompressFormat.JPEG, 86, it) }
+                        added.add(Img(out, bm.width, bm.height, bm))
+                    }
+                    if (added.isEmpty()) { toast(act, t("Could not read the image", "تعذر قراءة الصورة")); AndroidUtilities.runOnUIThread { show() }; return@Thread }
                     AndroidUtilities.runOnUIThread {
-                        try { imageFile?.delete() } catch (_: Throwable) { }
-                        imageFile = out; imageW = w; imageH = h
-                        previewBm = bm
+                        images.addAll(added)
                         show()
                     }
                 } catch (_: Throwable) { toast(act, t("Could not read the image", "تعذر قراءة الصورة")); AndroidUtilities.runOnUIThread { show() } }
@@ -962,24 +1226,28 @@ object PnPosts {
 
         private fun publish(text: String, done: (Boolean) -> Unit) {
             val act = f.parentActivity
-            val file = imageFile
+            val imgs = ArrayList(images)
             val s = sess
             Thread {
                 try {
-                    var mid: String? = null
-                    if (file != null) {
+                    val mids = ArrayList<String>()
+                    for (img in imgs) {
                         val token = s.token
                         if (token == null) { AndroidUtilities.runOnUIThread { toast(act, t("Not signed in", "غير مسجّل الدخول")); done(false) }; return@Thread }
                         val err = arrayOf("")
-                        PnCtx.with(s) { mid = PnMedia.uploadLocalFile(token, file, "image/jpeg", "post.jpg", true, imageW, imageH, 0, err) }
+                        var mid: String? = null
+                        PnCtx.with(s) { mid = PnMedia.uploadLocalFile(token, img.file, "image/jpeg", "post.jpg", true, img.w, img.h, 0, err) }
                         if (mid == null) { AndroidUtilities.runOnUIThread { toast(act, t("Upload failed", "فشل الرفع") + " " + err[0]); done(false) }; return@Thread }
+                        mids.add(mid!!)
                     }
                     val p = HashMap<String, Any?>()
                     p["text"] = text
-                    if (mid != null) p["media_id"] = mid
+                    if (mids.size == 1) p["media_id"] = mids[0]
+                    if (mids.size > 1) p["media_ids"] = mids
                     call(s, "post.create", p) { res ->
                         if (PnClient.ok(res)) {
-                            try { file?.delete() } catch (_: Throwable) { }
+                            for (img in imgs) try { img.file.delete() } catch (_: Throwable) { }
+                            images.clear()
                             toast(act, t("Posted", "تم النشر"))
                             done(true)
                         } else {
