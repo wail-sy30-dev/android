@@ -18,14 +18,15 @@ import org.telegram.tgnet.TLRPC
 
 object ArchiveMediaHelper {
     private const val TAG = "ArchiveMediaHelper"
-    private const val FOLDER = "entinyGram/Saved Attachments"
+    private const val FOLDER = "AboOthmanGram/Saved Attachments"
+    private const val LEGACY_FOLDER = "entinyGram/Saved Attachments"
 
     private val downloads: File
         get() = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS)
 
     private fun privateRoot() = File(ApplicationLoader.applicationContext.filesDir, "entinyGram/media")
 
-    internal fun archiveRoots(): List<File> = listOf(File(downloads, FOLDER), privateRoot())
+    internal fun archiveRoots(): List<File> = listOf(File(downloads, FOLDER), File(downloads, LEGACY_FOLDER), privateRoot())
 
     private val savedDirs = HashMap<Long, File>()
 

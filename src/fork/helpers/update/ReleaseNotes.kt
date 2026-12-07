@@ -39,6 +39,7 @@ object ReleaseNotes {
             callback(cached)
             return
         }
+        if (true) { callback(null); return }
         Utilities.globalQueue.postRunnable {
             val releases = runCatching { fetch(lang) }.getOrNull()
             AndroidUtilities.runOnUIThread {

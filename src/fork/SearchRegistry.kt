@@ -145,7 +145,7 @@ object SearchRegistry {
         (slugByItemId[itemId] ?: collectedItemIdToSlug[itemId])?.let { linkFor(it) }
 
     private fun linkFor(slug: String): String =
-        if (InuConfig.SETTINGS_WEB_LINKS.value) "https://t.me/entinySettings/$slug" else "tg://entinySettings/$slug"
+        if (InuConfig.SETTINGS_WEB_LINKS.value) "https://t.me/aboothmangramSettings/$slug" else "tg://aboothmangramSettings/$slug"
 
     private val builtResults = ArrayList<WeakReference<ProfileActivity.SearchAdapter.SearchResult>>()
 
@@ -153,7 +153,7 @@ object SearchRegistry {
     fun refreshLinks() {
         for (ref in builtResults) {
             val result = ref.get() ?: continue
-            result.link = linkFor(result.link.substringAfter("entinySettings/"))
+            result.link = linkFor(result.link.substringAfter("Settings/"))
         }
     }
 
@@ -236,15 +236,16 @@ object SearchRegistry {
             web -> {
                 if (uri.host != "t.me" && uri.host != "telegram.me") return false
                 val path = uri.pathSegments
-                if (!path.firstOrNull().equals("entinySettings", ignoreCase = true)) return false
+                if (!path.firstOrNull().equals("entinySettings", ignoreCase = true) && !path.firstOrNull().equals("aboothmangramSettings", ignoreCase = true)) return false
                 // entiny: a bare number is a post of the @entinySettings channel, leave it to telegram
                 path.drop(1).takeIf { it.lastOrNull()?.all(Char::isDigit) == false } ?: return false
             }
 
-            uri.host.equals("entinySettings", ignoreCase = true) || uri.host.equals("settings", ignoreCase = true) -> uri.pathSegments
+            uri.host.equals("entinySettings", ignoreCase = true) || uri.host.equals("aboothmangramSettings", ignoreCase = true) || uri.host.equals("settings", ignoreCase = true) -> uri.pathSegments
             uri.host == null -> uri.schemeSpecificPart?.removePrefix("//")?.let { ssp ->
                 when {
                     ssp.startsWith("entinySettings/", ignoreCase = true) -> ssp.substring("entinySettings/".length).split('/')
+                    ssp.startsWith("aboothmangramSettings/", ignoreCase = true) -> ssp.substring("aboothmangramSettings/".length).split('/')
                     ssp.startsWith("settings/", ignoreCase = true) -> ssp.substring("settings/".length).split('/')
                     else -> null
                 }

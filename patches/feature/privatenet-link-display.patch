@@ -41,7 +41,7 @@ Subject: privatenet: channel and group links show @username and copy our own ser
                      } else {
                          setLoadingSpan(null);
 -                        String urlFinal = getMessagesController().linkPrefix + "/" + usernameRaw;
-+                        String urlFinal = (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) ? "https://" : "") + getMessagesController().linkPrefix + "/" + usernameRaw;
++                        String urlFinal = desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) ? ("@" + usernameRaw).replaceFirst("^@+", "@") : getMessagesController().linkPrefix + "/" + usernameRaw;
                          if (currentChat == null || !currentChat.noforwards) {
                              AndroidUtilities.addToClipboard(urlFinal);
                              undoView.showWithAction(0, UndoView.ACTION_USERNAME_COPIED, null);

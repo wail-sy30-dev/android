@@ -954,7 +954,7 @@
     <string name="InuHideDevBadges">Disable aboOthmanGram badges</string>
     <string name="InuHideDevBadgesInfo">They don\'t mean anything, don\'t give any advantage — just a thank-you from the developer</string>
     <string name="InuSettingsWebLinks">Convenient link copying</string>
-    <string name="InuSettingsWebLinksInfo">Copy links to settings as https://t.me/entinySettings/…</string>
+    <string name="InuSettingsWebLinksInfo">Copy links to settings as https://t.me/aboothmangramSettings/…</string>
     <string name="InuHideDialogPreview">Hide last message preview</string>
     <string name="InuHideDialogPreviewInfo">Show the last message in the chat list under a spoiler</string>
     <string name="InuHideDividers">Disable dividers</string>

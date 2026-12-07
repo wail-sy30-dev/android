@@ -41,7 +41,7 @@ import java.util.concurrent.TimeUnit
 
 object ChatExportHelper {
 
-    const val FILENAME_SUFFIX = ".entiny-chat.json"
+    const val FILENAME_SUFFIX = ".aboothmangram-chat.json"
     private const val PAGE_SIZE = 100
     private const val MAX_CONCURRENT_DOWNLOADS = 6
     private const val STALL_TIMEOUT_MS = 30_000L

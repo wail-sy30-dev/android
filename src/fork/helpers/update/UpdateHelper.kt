@@ -129,6 +129,8 @@ object UpdateHelper {
     }
 
     fun checkForCustomUpdate(force: Boolean, whenDone: Runnable?) {
+        // aboothmangram: update checks against the upstream repo are disabled
+        if (true) { whenDone?.run(); return }
         if (!InuConfig.UPDATES_ENABLED.value) { whenDone?.run(); return }
         if (!force && System.currentTimeMillis() - InuConfig.UPDATE_LAST_CHECK_MS.value < CHECK_INTERVAL_MS) {
             whenDone?.run(); return
@@ -282,6 +284,7 @@ object UpdateHelper {
     }
 
     fun check(callback: ((CheckResult) -> Unit)?) {
+        if (true) { callback?.invoke(CheckResult.Error("updates are disabled")); return }
         val account = UserConfig.selectedAccount
         if (!InuConfig.UPDATES_ENABLED.value) {
             callback?.invoke(CheckResult.Error("updates are disabled"))
