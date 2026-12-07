@@ -36,6 +36,8 @@ import java.io.File
 
 private fun JsonObject.str(k: String): String = get(k)?.takeIf { !it.isJsonNull }?.asString ?: ""
 private fun JsonObject.lng(k: String): Long = get(k)?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+private fun JsonObject.obj(k: String): JsonObject? = get(k)?.takeIf { it.isJsonObject }?.asJsonObject
+private fun JsonObject.arr(k: String): com.google.gson.JsonArray? = get(k)?.takeIf { it.isJsonArray }?.asJsonArray
 private fun JsonObject.bool(k: String): Boolean = get(k)?.takeIf { !it.isJsonNull }?.asBoolean ?: false
 
 /**
@@ -122,7 +124,7 @@ object PnPosts {
             val body = LinearLayout(ctx)
             body.orientation = LinearLayout.VERTICAL
             body.setPadding(dp(14), dp(12), dp(14), dp(4))
-            val user = post.getAsJsonObject("user")
+            val user = post.obj("user")
             val sid = user?.get("id")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
             val nm = name(user)
 
@@ -175,7 +177,7 @@ object PnPosts {
                 tv.setTextIsSelectable(false)
                 body.addView(tv, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(10) })
             }
-            val media = post.getAsJsonObject("media")
+            val media = post.obj("media")
             val mid = media?.get("id")?.takeIf { !it.isJsonNull }?.asString ?: ""
             if (mid.isNotEmpty()) {
                 val mw = (media?.get("w")?.takeIf { !it.isJsonNull }?.asInt ?: 0).coerceAtLeast(1)
@@ -211,7 +213,7 @@ object PnPosts {
                 setAction(like, post.bool("liked"), post.lng("likes").toInt())
                 call(sess, "post.like", mapOf("post_id" to post.lng("id"), "on" to !was)) { res ->
                     if (PnClient.ok(res)) {
-                        val p = res.getAsJsonObject("post")
+                        val p = res.obj("post")
                         if (p != null) {
                             post.addProperty("liked", p.bool("liked"))
                             post.addProperty("likes", p.lng("likes"))
@@ -267,7 +269,7 @@ object PnPosts {
 
         private fun sharePost(post: JsonObject) {
             val txt = post.str("text")
-            val nm = name(post.getAsJsonObject("user"))
+            val nm = name(post.obj("user"))
             val s = if (txt.isEmpty()) nm else "$nm:\n$txt"
             try {
                 val i = Intent(Intent.ACTION_SEND)
@@ -461,8 +463,8 @@ object PnPosts {
                 failed = false
                 loaded = true
                 items.clear()
-                res.getAsJsonArray("posts")?.forEach { items.add(it.asJsonObject) }
-                more = res.get("more")?.asBoolean == true
+                res.arr("posts")?.forEach { if (it.isJsonObject) items.add(it.asJsonObject) }
+                more = res.bool("more")
                 seq = res.get("seq")?.takeIf { !it.isJsonNull }?.asLong ?: seq
                 val y = scroll.scrollY
                 render()
@@ -482,8 +484,8 @@ object PnPosts {
                 loading = false
                 if (g != gen || !PnClient.ok(res)) return@call
                 val have = items.map { it.lng("id") }.toHashSet()
-                res.getAsJsonArray("posts")?.forEach { val o = it.asJsonObject; if (have.add(o.lng("id"))) items.add(o) }
-                more = res.get("more")?.asBoolean == true
+                res.arr("posts")?.forEach { if (!it.isJsonObject) return@forEach; val o = it.asJsonObject; if (have.add(o.lng("id"))) items.add(o) }
+                more = res.bool("more")
                 render()
             }
         }
@@ -492,7 +494,7 @@ object PnPosts {
         fun poll() {
             if (!loaded || loading || seq < 0) return
             call(sess, "post.poll", mapOf("seq" to seq)) { res ->
-                if (PnClient.ok(res) && res.get("changed")?.asBoolean == true) refresh(false)
+                if (PnClient.ok(res) && res.bool("changed")) refresh(false)
             }
         }
 
@@ -555,7 +557,7 @@ object PnPosts {
             val line = LinearLayout(act)
             line.orientation = LinearLayout.HORIZONTAL
             line.setPadding(0, dp(8), 0, dp(8))
-            val u = c.getAsJsonObject("user")
+            val u = c.obj("user")
             val av = PnAvatarView(act)
             av.set(u, name(u))
             line.addView(av, LinearLayout.LayoutParams(dp(34), dp(34)))
@@ -602,8 +604,8 @@ object PnPosts {
         listBox.addView(emptyTv)
         call(sess, "post.comments", mapOf("post_id" to pid, "limit" to 50)) { res ->
             if (PnClient.ok(res)) {
-                val arr = res.getAsJsonArray("comments")
-                arr?.forEach { addRow(it.asJsonObject, false) }
+                val arr = res.arr("comments")
+                arr?.forEach { if (it.isJsonObject) addRow(it.asJsonObject, false) }
                 if (arr == null || arr.size() == 0) emptyTv.visibility = View.VISIBLE
             } else emptyTv.visibility = View.VISIBLE
         }
@@ -635,7 +637,7 @@ object PnPosts {
                 if (PnClient.ok(res)) {
                     input.setText("")
                     emptyTv.visibility = View.GONE
-                    res.getAsJsonObject("comment")?.let { addRow(it, true) }
+                    res.obj("comment")?.let { addRow(it, true) }
                     total = res.get("comments")?.takeIf { !it.isJsonNull }?.asInt ?: (total + 1)
                     onCount(total)
                 } else toast(act, t("Could not send", "تعذر الإرسال") + " " + PnClient.errorCode(res))
