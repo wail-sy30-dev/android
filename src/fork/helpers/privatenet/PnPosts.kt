@@ -27,6 +27,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.google.gson.JsonArray
+import org.telegram.tgnet.TLRPC
 import com.google.gson.JsonObject
 import desu.inugram.helpers.dialogs.MainTabsHelper
 import org.telegram.messenger.AndroidUtilities
@@ -737,27 +738,181 @@ object PnPosts {
         f.showDialog(sheet)
     }
 
-    // ---------------------------------------------------------------- full55: post-image viewer (old full53 look)
+    // ---------------------------------------------------------------- full55: post-image viewer (stock Telegram viewer + legacy fallback)
     /**
-     * full55: the OLD (full53) post-image viewer is back: one full-screen ImageView, fit-to-screen, tap to close.
-     * The full54 pager/zoom viewer mis-rendered on his phone (the dialog window defaulted to wrap-content, so the
-     * pager collapsed into a small band). Multi-image posts: prev/next arrows + position in a small bottom bar,
-     * plus the save-to-gallery button. No pinch zoom here (the old viewer never had it).
+     * full55: post images open in the STOCK Telegram photo viewer, album style (swipe between the post's images,
+     * "n of N" in the title, full zoom). The images are downloaded to the local media cache first and registered
+     * with FileLoader.setLocalPathTo, so the viewer shows them as local, view-only entries. Our own save button
+     * floats in the top corner and saves the current image to the gallery. If anything fails (exception, missing
+     * file, failed download, the viewer refuses to open) the legacy viewer below opens instead: single image,
+     * fit to screen, tap to close, with a small bar (prev/next, n/N, save).
      */
     class Viewer(private val act: android.app.Activity, private val sess: PnSession, private val mids: List<String>, startIndex: Int) {
-        private val dialog = android.app.Dialog(act, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        private val start = startIndex.coerceIn(0, (mids.size - 1).coerceAtLeast(0))
         private val bitmaps = HashMap<Int, Bitmap>()
-        private var index = startIndex.coerceIn(0, (mids.size - 1).coerceAtLeast(0))
+        private var dialog: android.app.Dialog? = null
         private var image: ImageView? = null
         private var label: TextView? = null
+        private var index = start
+        private var saveOverlay: View? = null
 
         fun show() {
+            Thread {
+                val prepared = prepareStock()
+                AndroidUtilities.runOnUIThread {
+                    if (prepared == null || !openStock(prepared)) showLegacy()
+                }
+            }.start()
+        }
+
+        private class Stock(val files: ArrayList<File>, val msgs: ArrayList<org.telegram.messenger.MessageObject>)
+
+        /** Downloads every image of the post to the local cache and builds local view-only message entries. */
+        private fun prepareStock(): Stock? {
+            return try {
+                val token = sess.token ?: return null
+                val slot = sess.slot
+                val files = ArrayList<File>()
+                val msgs = ArrayList<org.telegram.messenger.MessageObject>()
+                val now = (System.currentTimeMillis() / 1000).toInt()
+                for ((k, m) in mids.withIndex()) {
+                    var f: File? = null
+                    PnCtx.with(sess) { f = PnMedia.cachedFile(token, m) }
+                    val ff = f
+                    if (ff == null || !ff.exists() || ff.length() <= 0) return null
+                    val o = BitmapFactory.Options()
+                    o.inJustDecodeBounds = true
+                    BitmapFactory.decodeFile(ff.absolutePath, o)
+                    if (o.outWidth <= 0 || o.outHeight <= 0) return null
+                    val loc = TLRPC.TL_fileLocation()
+                    loc.dc_id = 2
+                    loc.volume_id = 7_900_000_000L + m.hashCode().toLong().and(0xffffffL)
+                    loc.local_id = k + 1
+                    loc.secret = 0
+                    val sz = TLRPC.TL_photoSize()
+                    sz.type = "y"
+                    sz.w = o.outWidth
+                    sz.h = o.outHeight
+                    sz.size = ff.length().toInt()
+                    sz.location = loc
+                    val photo = TLRPC.TL_photo()
+                    photo.id = 7_900_000_000L + k
+                    photo.date = now
+                    photo.dc_id = 2
+                    photo.sizes.add(sz)
+                    org.telegram.messenger.FileLoader.getInstance(slot).setLocalPathTo(sz, ff.absolutePath)
+                    val msg = TLRPC.TL_message()
+                    msg.id = k + 1
+                    msg.date = now
+                    msg.message = ""
+                    msg.out = false
+                    msg.peer_id = TLRPC.TL_peerUser()
+                    msg.from_id = TLRPC.TL_peerUser()
+                    val media = TLRPC.TL_messageMediaPhoto()
+                    media.photo = photo
+                    media.flags = media.flags or 1
+                    msg.media = media
+                    msgs.add(org.telegram.messenger.MessageObject(slot, msg, false, false))
+                    files.add(ff)
+                }
+                Stock(files, msgs)
+            } catch (e: Throwable) {
+                org.telegram.messenger.FileLog.e("pn55: stock viewer prepare failed, using the legacy viewer", e)
+                null
+            }
+        }
+
+        private fun openStock(s: Stock): Boolean {
+            return try {
+                val pv = org.telegram.ui.PhotoViewer.getInstance()
+                pv.setParentActivity(act)
+                val n = s.msgs.size
+                val cur = intArrayOf(start)
+                val provider = object : org.telegram.ui.PhotoViewer.EmptyPhotoViewerProvider() {
+                    override fun getTitleFor(i: Int): CharSequence? =
+                        if (n > 1) "${i + 1} " + t("of", "\u0645\u0646") + " $n" else null
+                    override fun updatePhotoAtIndex(i: Int) { cur[0] = i }
+                    override fun willHidePhotoViewer() { removeSaveOverlay() }
+                    override fun onClose() { removeSaveOverlay() }
+                }
+                val ok = pv.openPhoto(s.msgs, start, 0L, 0L, 0L, provider)
+                if (ok) addSaveOverlay(s.files, cur)
+                ok
+            } catch (e: Throwable) {
+                org.telegram.messenger.FileLog.e("pn55: stock viewer open failed, using the legacy viewer", e)
+                removeSaveOverlay()
+                false
+            }
+        }
+
+        /** Our own save button, floating below the action bar in the top corner so it covers no stock control. */
+        private fun addSaveOverlay(files: ArrayList<File>, cur: IntArray) {
+            try {
+                if (saveOverlay != null) return
+                val iv = ImageView(act)
+                iv.setImageResource(R.drawable.msg_download)
+                iv.setColorFilter(Color.WHITE)
+                iv.setPadding(dp(10), dp(10), dp(10), dp(10))
+                val bg = GradientDrawable()
+                bg.setColor(0x66000000)
+                bg.cornerRadius = dp(24).toFloat()
+                iv.background = bg
+                iv.setOnClickListener {
+                    val f = files.getOrNull(cur[0]) ?: return@setOnClickListener
+                    saveFileToGallery(f)
+                }
+                val p = android.view.WindowManager.LayoutParams(
+                    dp(44), dp(44), android.view.WindowManager.LayoutParams.LAST_APPLICATION_WINDOW,
+                    android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                    android.graphics.PixelFormat.TRANSLUCENT)
+                p.gravity = Gravity.TOP or Gravity.END
+                p.x = dp(14)
+                p.y = dp(64)
+                act.windowManager.addView(iv, p)
+                saveOverlay = iv
+            } catch (_: Throwable) { }
+        }
+
+        private fun removeSaveOverlay() {
+            val v = saveOverlay ?: return
+            saveOverlay = null
+            try { act.windowManager.removeView(v) } catch (_: Throwable) { }
+        }
+
+        /** Saves an already-downloaded local file to the gallery without recompressing it. */
+        private fun saveFileToGallery(f: File) {
+            try {
+                val name = "AboOthmanGram_" + System.currentTimeMillis() + ".jpg"
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val v = android.content.ContentValues()
+                    v.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                    v.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                    v.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/AboOthmanGram")
+                    val uri = act.contentResolver.insert(android.provider.MediaStore.Images.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), v)
+                    if (uri != null) act.contentResolver.openOutputStream(uri)?.use { out -> f.inputStream().use { it.copyTo(out) } } else throw java.io.IOException("no uri")
+                } else {
+                    val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "AboOthmanGram")
+                    dir.mkdirs()
+                    val fl = File(dir, name)
+                    f.inputStream().use { inp -> fl.outputStream().use { inp.copyTo(it) } }
+                    android.media.MediaScannerConnection.scanFile(act, arrayOf(fl.absolutePath), null, null)
+                }
+                toast(act, t("Saved to gallery", "\u062A\u0645 \u0627\u0644\u062D\u0641\u0638 \u0641\u064A \u0627\u0644\u0645\u0639\u0631\u0636"))
+            } catch (_: Throwable) {
+                toast(act, t("Could not save the image", "\u062A\u0639\u0630\u0631 \u062D\u0641\u0638 \u0627\u0644\u0635\u0648\u0631\u0629"))
+            }
+        }
+
+        // ------------------------------------------------ legacy viewer (fallback): one fit-to-screen image, tap to close, bar with prev/next + n/N + save
+        private fun showLegacy() {
+            val dlg = android.app.Dialog(act, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+            dialog = dlg
             val root = FrameLayout(act)
             root.setBackgroundColor(Color.BLACK)
             val iv = ImageView(act)
             iv.setBackgroundColor(Color.BLACK)
             iv.scaleType = ImageView.ScaleType.FIT_CENTER
-            iv.setOnClickListener { dialog.dismiss() }
+            iv.setOnClickListener { dlg.dismiss() }
             image = iv
             root.addView(iv, FrameLayout.LayoutParams(-1, -1))
 
@@ -799,9 +954,9 @@ object PnPosts {
             if (mids.size > 1) bar.addView(arrow("\u203A", +1), LinearLayout.LayoutParams(dp(48), dp(48)))
             root.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
 
-            dialog.setContentView(root)
-            dialog.show()
-            dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            dlg.setContentView(root)
+            dlg.show()
+            dlg.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             upd()
             load(index) { b -> if (b != null) image?.setImageBitmap(b) }
         }
@@ -834,9 +989,9 @@ object PnPosts {
                     val uri = act.contentResolver.insert(android.provider.MediaStore.Images.Media.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), v)
                     if (uri != null) act.contentResolver.openOutputStream(uri)?.use { bm.compress(Bitmap.CompressFormat.JPEG, 95, it) } else throw java.io.IOException("no uri")
                 } else {
-                    val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "AboOthmanGram")
+                    val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "AboOthmanGram")
                     dir.mkdirs()
-                    val fl = java.io.File(dir, name)
+                    val fl = File(dir, name)
                     fl.outputStream().use { bm.compress(Bitmap.CompressFormat.JPEG, 95, it) }
                     android.media.MediaScannerConnection.scanFile(act, arrayOf(fl.absolutePath), null, null)
                 }
