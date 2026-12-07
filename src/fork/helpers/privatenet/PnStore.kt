@@ -14,7 +14,7 @@ import org.telegram.messenger.ApplicationLoader
  */
 object PnStore {
 
-    private const val DB_VERSION = 16
+    private const val DB_VERSION = 17
 
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
@@ -116,6 +116,10 @@ object PnStore {
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             try { db.execSQL("CREATE TABLE IF NOT EXISTS pcache (k TEXT PRIMARY KEY, v TEXT NOT NULL, ts INTEGER NOT NULL)") } catch (_: Throwable) {}
+            if (oldVersion < 17) {
+                // phone numbers of other people are private: drop every cached one (the server no longer sends them)
+                try { db.execSQL("UPDATE users SET number = ''") } catch (_: Throwable) {}
+            }
             if (oldVersion in 4..7) {
                 try { db.execSQL("ALTER TABLE messages ADD COLUMN fwd_name TEXT NOT NULL DEFAULT ''") } catch (_: Throwable) {}
                 try { db.execSQL("ALTER TABLE messages ADD COLUMN fwd_ts INTEGER NOT NULL DEFAULT 0") } catch (_: Throwable) {}
@@ -215,7 +219,7 @@ object PnStore {
         }
         v.put("id", u.id)
         // never overwrite a known name/number with an empty one (that renders as "deleted account")
-        v.put("number", if (u.number.isEmpty() && old != null) old[0] else u.number)
+        v.put("number", u.number)
         v.put("name", if (u.name.isEmpty() && old != null) old[1] else u.name)
         v.put("username", u.username ?: old?.get(2))
         v.put("photo", if (u.photo == 0L && old != null) old[3]!!.toLong() else u.photo)
@@ -552,7 +556,7 @@ object PnStore {
 
     fun userTitle(userId: Long): String =
         db.rawQuery("SELECT name, number FROM users WHERE id = ?", arrayOf(userId.toString())).use { c ->
-            if (c.moveToFirst()) c.getString(0).ifEmpty { c.getString(1) } else "$userId"
+            if (c.moveToFirst()) c.getString(0).ifEmpty { PnBridge.anonName(userId) } else "$userId"
         }
 
     fun userDeleted(userId: Long): Boolean =

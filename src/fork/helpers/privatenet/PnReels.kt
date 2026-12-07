@@ -103,6 +103,7 @@ object PnReels {
         try {
             val h = uri?.host?.lowercase() ?: return false
             if (!Regex("^(?:[tg]|aboothmangram-server)\\.[a-z0-9-]+\\.workers\\.dev$").matches(h)) return false
+            if (PnPosts.handleUri(uri)) return true
             val m = Regex("^/reel/(\\d{1,9})/?$").matchEntire(uri.encodedPath ?: "") ?: return false
             if (!PnVirtualAccount.hasSession()) return false
             val id = m.groupValues[1].toInt()

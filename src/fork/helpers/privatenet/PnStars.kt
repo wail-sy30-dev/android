@@ -240,7 +240,7 @@ object PnStars {
         res.getAsJsonArray("users")?.forEach {
             val u = PnClient.parseUser(it.asJsonObject) ?: return@forEach
             PnStore.saveUser(u)
-            out.add(PnBridge.makeUser(u.id, u.name.ifEmpty { u.number }, u.username, ""))
+            out.add(PnBridge.makeUser(u.id, u.name.ifEmpty { PnBridge.anonName(u.id) }, u.username, ""))
         }
         return out
     }

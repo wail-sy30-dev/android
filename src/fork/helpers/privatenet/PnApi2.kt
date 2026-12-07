@@ -83,7 +83,7 @@ object PnApi2 {
                         res.getAsJsonArray("users")?.forEach {
                             val u = PnClient.parseUser(it.asJsonObject) ?: return@forEach
                             PnStore.saveUser(u)
-                            out.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { u.number }, u.username, ""))
+                            out.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { PnBridge.anonName(u.id) }, u.username, ""))
                             val pb = TLRPC.TL_peerBlocked()
                             pb.peer_id = TLRPC.TL_peerUser().also { p -> p.user_id = PnBridge.userPeerId(u.id) }
                             pb.date = (System.currentTimeMillis() / 1000).toInt()

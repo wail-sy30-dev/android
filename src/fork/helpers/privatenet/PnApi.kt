@@ -795,7 +795,7 @@ object PnApi {
                             if (onlyAdmins && role != "owner" && role != "admin") return@forEach
                             if (query.isNotEmpty() && !(u.name.lowercase().contains(query) || (u.username ?: "").lowercase().contains(query) || u.number.contains(query))) return@forEach
                             PnStore.saveUser(u)
-                            r.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { u.number }, u.username, ""))
+                            r.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { PnBridge.anonName(u.id) }, u.username, ""))
                             if (banned) {
                                 val bp = TLRPC.TL_channelParticipantBanned()
                                 bp.peer = TLRPC.TL_peerUser().also { x -> x.user_id = PnVirtualAccount.ID_BASE + u.id }
@@ -1118,7 +1118,7 @@ object PnApi {
                     for (u in parseUsers(ur)) {
                         if (u.id == PnClient.me?.id) continue
                         PnStore.saveUser(u)
-                        out.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { u.number }, u.username, ""))
+                        out.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { PnBridge.anonName(u.id) }, u.username, ""))
                         out.results.add(peerUser(u.id))
                     }
                 }
@@ -1146,7 +1146,7 @@ object PnApi {
                 PnStore.saveUser(u)
                 val r = TLRPC.TL_contacts_resolvedPeer()
                 r.peer = peerUser(u.id)
-                r.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { u.number }, u.username, ""))
+                r.users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { PnBridge.anonName(u.id) }, u.username, ""))
                 reply(onComplete, ts, r, null)
             } else {
                 PnClient.requestWhenReady("channel.search", mapOf("query" to uname)) { cr ->

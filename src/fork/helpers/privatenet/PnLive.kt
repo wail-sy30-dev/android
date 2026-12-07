@@ -175,7 +175,7 @@ object PnLive {
         AndroidUtilities.runOnUIThread {
             try {
                 val users = ArrayList<TLRPC.User>()
-                users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { u.number }, u.username, ""))
+                users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { PnBridge.anonName(u.id) }, u.username, ""))
                 MessagesController.getInstance(s).putUsers(users, false)
                 MessagesStorage.getInstance(s).putUsersAndChats(users, null, true, true)
                 val nc = NotificationCenter.getInstance(s)

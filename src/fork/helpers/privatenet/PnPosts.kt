@@ -268,16 +268,36 @@ object PnPosts {
         }
 
         private fun sharePost(post: JsonObject) {
-            val txt = post.str("text")
-            val nm = name(post.obj("user"))
-            val s = if (txt.isEmpty()) nm else "$nm:\n$txt"
+            val f = host.fragment() ?: return
+            val act = f.parentActivity ?: return
+            val l = postLink(post.lng("id"))
             try {
-                val i = Intent(Intent.ACTION_SEND)
-                i.type = "text/plain"
-                i.putExtra(Intent.EXTRA_TEXT, s)
-                val act = host.fragment()?.parentActivity ?: return
-                act.startActivity(Intent.createChooser(i, t("Share", "مشاركة")))
-            } catch (_: Throwable) { }
+                // the stock in-app chat picker (same as sharing a reel), then the post link is sent from the private-network account
+                val slot = sess.slot
+                val args = android.os.Bundle().apply {
+                    putBoolean("onlySelect", true)
+                    putInt("dialogsType", org.telegram.ui.DialogsActivity.DIALOGS_TYPE_FORWARD)
+                    putBoolean("canSelectTopics", false)
+                    putBoolean("allowSwitchAccount", false)
+                }
+                val picker = org.telegram.ui.DialogsActivity(args)
+                picker.setCurrentAccount(slot)
+                picker.setDelegate { fragment, dids, _, _, _, _, _, _ ->
+                    val helper = org.telegram.messenger.SendMessagesHelper.getInstance(slot)
+                    for (key in dids) helper.sendMessage(org.telegram.messenger.SendMessagesHelper.SendMessageParams.of(l, key.dialogId, null, null, null, true, null, null, null, true, 0, 0, null, false))
+                    fragment.finishFragment()
+                    toast(act, t("Sent", "تم الإرسال"))
+                    true
+                }
+                f.presentFragment(picker)
+            } catch (_: Throwable) {
+                try {
+                    val i = Intent(Intent.ACTION_SEND)
+                    i.type = "text/plain"
+                    i.putExtra(Intent.EXTRA_TEXT, l)
+                    act.startActivity(Intent.createChooser(i, t("Share", "مشاركة")))
+                } catch (_: Throwable) { }
+            }
         }
 
         private fun viewImage(mid: String) {
@@ -660,6 +680,10 @@ object PnPosts {
         private var removeBtn: TextView? = null
         private var busy: TextView? = null
         private var posting = false
+        private var draft = ""
+        private var previewBm: Bitmap? = null
+        private var inputRef: EditText? = null
+        private var sheetRef: BottomSheet? = null
 
         fun show() {
             val act = f.parentActivity ?: return
@@ -676,6 +700,7 @@ object PnPosts {
             title.setTypeface(AndroidUtilities.bold())
             root.addView(title, LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(10) })
             val input = EditText(act)
+            inputRef = input
             input.hint = t("What's new?", "ماذا تريد أن تقول؟")
             input.setTextColor(col(Theme.key_dialogTextBlack))
             input.setHintTextColor(col(Theme.key_dialogTextHint))
@@ -689,11 +714,12 @@ object PnPosts {
             input.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
             input.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             root.addView(input, LinearLayout.LayoutParams(-1, -2))
+            if (draft.isNotEmpty()) input.setText(draft)
             val cnt = TextView(act)
             cnt.setTextColor(col(Theme.key_dialogTextGray2))
             cnt.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
             cnt.gravity = Gravity.END
-            cnt.text = "0/$MAX_CHARS"
+            cnt.text = draft.length.toString() + "/$MAX_CHARS"
             input.addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) {}
                 override fun onTextChanged(a: CharSequence?, b: Int, c: Int, d: Int) { cnt.text = (a?.length ?: 0).toString() + "/$MAX_CHARS" }
@@ -708,6 +734,7 @@ object PnPosts {
             }
             prev.clipToOutline = true
             preview = prev
+            previewBm?.let { if (imageFile != null) { prev.setImageBitmap(it); prev.visibility = View.VISIBLE } }
             root.addView(prev, LinearLayout.LayoutParams(dp(120), dp(120)).also { it.topMargin = dp(8) })
             val tools = LinearLayout(act)
             tools.orientation = LinearLayout.HORIZONTAL
@@ -718,22 +745,17 @@ object PnPosts {
             add.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
             add.setTypeface(AndroidUtilities.bold())
             add.setPadding(0, dp(10), dp(16), dp(10))
-            add.setOnClickListener {
-                val i = Intent(Intent.ACTION_GET_CONTENT)
-                i.type = "image/*"
-                i.addCategory(Intent.CATEGORY_OPENABLE)
-                pending = this
-                f.startActivityForResult(i, REQ_PICK_IMAGE)
-            }
+            add.setOnClickListener { openStockPicker() }
             tools.addView(add)
             val rm = TextView(act)
             rm.text = t("Remove image", "إزالة الصورة")
             rm.setTextColor(col(Theme.key_text_RedBold))
             rm.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
             rm.setPadding(0, dp(10), 0, dp(10))
-            rm.visibility = View.GONE
+            rm.visibility = if (imageFile == null) View.GONE else View.VISIBLE
             rm.setOnClickListener { clearImage() }
             removeBtn = rm
+            if (imageFile == null) rm.visibility = View.GONE
             tools.addView(rm)
             root.addView(tools, LinearLayout.LayoutParams(-1, -2))
             val b = TextView(act)
@@ -766,10 +788,31 @@ object PnPosts {
             }
             root.addView(post, LinearLayout.LayoutParams(-1, dp(48)).also { it.topMargin = dp(12) })
             sheet.setCustomView(root)
+            sheetRef = sheet
             f.showDialog(sheet)
         }
 
+        /** The stock Telegram gallery (albums, photo grid with select circles, camera). One photo; the sheet comes back with the image under the text. */
+        private fun openStockPicker() {
+            draft = inputRef?.text?.toString() ?: draft
+            try { sheetRef?.dismiss() } catch (_: Throwable) { }
+            val pick = org.telegram.ui.PhotoAlbumPickerActivity(org.telegram.ui.PhotoAlbumPickerActivity.SELECT_TYPE_ALL, false, false, null)
+            pick.setMaxSelectedPhotos(1, false)
+            pick.setDelegate(object : org.telegram.ui.PhotoAlbumPickerActivity.PhotoAlbumPickerActivityDelegate {
+                override fun didSelectPhotos(photos: java.util.ArrayList<org.telegram.messenger.SendMessagesHelper.SendingMediaInfo>, notify: Boolean, scheduleDate: Int) {
+                    try { pick.finishFragment() } catch (_: Throwable) { }
+                    val info = photos.firstOrNull()
+                    val uri = info?.path?.let { android.net.Uri.fromFile(File(it)) } ?: info?.uri
+                    if (uri == null) { AndroidUtilities.runOnUIThread { show() }; return }
+                    onImage(uri)
+                }
+                override fun startPhotoSelectActivity() {}
+            })
+            f.presentFragment(pick)
+        }
+
         private fun clearImage() {
+            previewBm = null
             try { imageFile?.delete() } catch (_: Throwable) { }
             imageFile = null
             preview?.visibility = View.GONE
@@ -804,11 +847,10 @@ object PnPosts {
                     AndroidUtilities.runOnUIThread {
                         try { imageFile?.delete() } catch (_: Throwable) { }
                         imageFile = out; imageW = w; imageH = h
-                        preview?.setImageBitmap(bm)
-                        preview?.visibility = View.VISIBLE
-                        removeBtn?.visibility = View.VISIBLE
+                        previewBm = bm
+                        show()
                     }
-                } catch (_: Throwable) { toast(act, t("Could not read the image", "تعذر قراءة الصورة")) }
+                } catch (_: Throwable) { toast(act, t("Could not read the image", "تعذر قراءة الصورة")); AndroidUtilities.runOnUIThread { show() } }
             }.start()
         }
 
@@ -851,6 +893,83 @@ object PnPosts {
         if (requestCode != REQ_PICK_IMAGE || resultCode != Activity.RESULT_OK) return
         val uri = data?.data ?: return
         pending?.onImage(uri)
+    }
+
+    fun postLink(id: Long): String {
+        var u = PnClient.serverUrl.replace("wss://", "https://").replace("ws://", "http://").trimEnd('/')
+        u = u.replace("://aboothmangram-server.", "://t.")
+        return u + "/post/" + id
+    }
+
+    /** Opens a shared post link (https://t.<account>.workers.dev/post/N) inside the app. */
+    @JvmStatic
+    fun handleUri(uri: android.net.Uri?): Boolean {
+        try {
+            val h = uri?.host?.lowercase() ?: return false
+            if (!Regex("^(?:[tg]|aboothmangram-server)\\.[a-z0-9-]+\\.workers\\.dev$").matches(h)) return false
+            val m = Regex("^/post/(\\d{1,12})/?$").matchEntire(uri.encodedPath ?: "") ?: return false
+            if (!PnVirtualAccount.hasSession()) return false
+            val id = m.groupValues[1].toLong()
+            AndroidUtilities.runOnUIThread {
+                val fr = org.telegram.ui.LaunchActivity.getLastFragment() ?: return@runOnUIThread
+                PnVirtualAccount.ensureCtx()
+                fr.presentFragment(SinglePostFragment(id))
+            }
+            return true
+        } catch (_: Throwable) {
+            return false
+        }
+    }
+
+    class SinglePostFragment(private val postId: Long) : BaseFragment(), Card.Host {
+        private var box: LinearLayout? = null
+        private var cur: JsonObject? = null
+        override fun fragment(): BaseFragment? = this
+        override fun onRemoved(id: Long) { finishFragment() }
+        override fun openComments(post: JsonObject, onCount: (Int) -> Unit) = showComments(this, PnCtx.cur, post, onCount)
+
+        override fun createView(context: Context): View {
+            PnVirtualAccount.ensureCtx()
+            actionBar.setBackButtonImage(R.drawable.ic_ab_back)
+            actionBar.setAllowOverlayTitle(true)
+            actionBar.setTitle(t("Post", "منشور"))
+            actionBar.setActionBarMenuOnItemClick(object : org.telegram.ui.ActionBar.ActionBar.ActionBarMenuOnItemClick() {
+                override fun onItemClick(id: Int) { if (id == -1) finishFragment() }
+            })
+            val sv = android.widget.ScrollView(context)
+            sv.setBackgroundColor(col(Theme.key_windowBackgroundWhite))
+            val b = LinearLayout(context)
+            b.orientation = LinearLayout.VERTICAL
+            sv.addView(b, FrameLayout.LayoutParams(-1, -2))
+            box = b
+            val msg = TextView(context)
+            msg.setTextColor(col(Theme.key_windowBackgroundWhiteGrayText))
+            msg.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
+            msg.gravity = Gravity.CENTER
+            msg.setPadding(dp(20), dp(40), dp(20), dp(40))
+            msg.text = t("Loading...", "جارٍ التحميل...")
+            b.addView(msg, LinearLayout.LayoutParams(-1, -2))
+            val s = PnCtx.cur
+            val p = HashMap<String, Any?>()
+            p["post_id"] = postId
+            PnCtx.with(s) {
+                PnClient.requestWhenReady("post.get", p) { res ->
+                    AndroidUtilities.runOnUIThread {
+                        val post = res.obj("post")
+                        b.removeAllViews()
+                        if (!PnClient.ok(res) || post == null) {
+                            msg.text = t("This post is no longer available", "هذا المنشور لم يعد متاحاً")
+                            b.addView(msg, LinearLayout.LayoutParams(-1, -2))
+                        } else {
+                            cur = post
+                            b.addView(Card(context, this@SinglePostFragment, s).build(post), LinearLayout.LayoutParams(-1, -2))
+                        }
+                    }
+                }
+            }
+            fragmentView = sv
+            return sv
+        }
     }
 
     // ---------------------------------------------------------------- the tab

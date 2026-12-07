@@ -10,6 +10,9 @@ import org.telegram.tgnet.TLRPC
  * and pushed through the stock dialog loader.
  */
 object PnBridge {
+    /** Display name for an account that has no name. Never the phone number: numbers are private. */
+    fun anonName(id: Long): String = PnReels.t("User", "\u0645\u0633\u062a\u062e\u062f\u0645") + " " + id
+
 
     const val CHANNEL_ID_BASE = 7_800_000_000L
 
@@ -71,7 +74,7 @@ object PnBridge {
             val me = PnClient.me
             if (me != null && seen.add(me.id)) users.add(makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
             for (u in PnStore.allUsers()) {
-                if (seen.add(u.id)) users.add(makeUser(u.id, u.name.ifEmpty { u.number }, u.username, ""))
+                if (seen.add(u.id)) users.add(makeUser(u.id, u.name.ifEmpty { PnBridge.anonName(u.id) }, u.username, ""))
             }
             val chats = ArrayList<TLRPC.Chat>()
             for (c in PnStore.allChannels()) {
