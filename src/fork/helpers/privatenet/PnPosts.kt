@@ -684,6 +684,8 @@ object PnPosts {
         private var previewBm: Bitmap? = null
         private var inputRef: EditText? = null
         private var sheetRef: BottomSheet? = null
+        private var holderRef: View? = null
+        private var toolsRef: View? = null
 
         fun show() {
             val act = f.parentActivity ?: return
@@ -726,19 +728,50 @@ object PnPosts {
                 override fun afterTextChanged(e: android.text.Editable?) {}
             })
             root.addView(cnt, LinearLayout.LayoutParams(-1, -2))
+            val holder = FrameLayout(act)
+            holder.visibility = if (imageFile != null) View.VISIBLE else View.GONE
+            holderRef = holder
             val prev = ImageView(act)
             prev.scaleType = ImageView.ScaleType.CENTER_CROP
-            prev.visibility = View.GONE
+            prev.setBackgroundColor(0x11000000)
             prev.outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(10).toFloat()) }
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, dp(12).toFloat()) }
             }
             prev.clipToOutline = true
             preview = prev
-            previewBm?.let { if (imageFile != null) { prev.setImageBitmap(it); prev.visibility = View.VISIBLE } }
-            root.addView(prev, LinearLayout.LayoutParams(dp(120), dp(120)).also { it.topMargin = dp(8) })
+            previewBm?.let { if (imageFile != null) prev.setImageBitmap(it) }
+            holder.addView(prev, FrameLayout.LayoutParams(-1, dp(240)))
+            val btns = LinearLayout(act)
+            btns.orientation = LinearLayout.HORIZONTAL
+            fun roundBtn(res: Int, click: (View) -> Unit): ImageView {
+                val v = ImageView(act)
+                val g = GradientDrawable()
+                g.shape = GradientDrawable.OVAL
+                g.setColor(0xB0606060.toInt())
+                v.background = g
+                v.setImageResource(res)
+                v.setColorFilter(Color.WHITE)
+                v.scaleType = ImageView.ScaleType.CENTER
+                v.setOnClickListener { click(it) }
+                btns.addView(v, LinearLayout.LayoutParams(dp(40), dp(40)).also { it.rightMargin = dp(8) })
+                return v
+            }
+            roundBtn(R.drawable.msg_delete) { clearImage() }
+            roundBtn(R.drawable.msg_edit) { openStockPicker() }
+            roundBtn(R.drawable.ic_ab_other) { anchor ->
+                val pm = android.widget.PopupMenu(act, anchor)
+                pm.menu.add(0, 1, 0, t("Replace image", "استبدال الصورة"))
+                pm.menu.add(0, 2, 1, t("Remove image", "إزالة الصورة"))
+                pm.setOnMenuItemClickListener { mi -> if (mi.itemId == 1) openStockPicker() else clearImage(); true }
+                pm.show()
+            }
+            holder.addView(btns, FrameLayout.LayoutParams(-2, -2).also { it.leftMargin = dp(10); it.topMargin = dp(10) })
+            root.addView(holder, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = dp(8) })
             val tools = LinearLayout(act)
             tools.orientation = LinearLayout.HORIZONTAL
             tools.gravity = Gravity.CENTER_VERTICAL
+            tools.visibility = if (imageFile != null) View.GONE else View.VISIBLE
+            toolsRef = tools
             val add = TextView(act)
             add.text = t("Add image", "إضافة صورة")
             add.setTextColor(col(Theme.key_windowBackgroundWhiteBlueHeader))
@@ -747,16 +780,6 @@ object PnPosts {
             add.setPadding(0, dp(10), dp(16), dp(10))
             add.setOnClickListener { openStockPicker() }
             tools.addView(add)
-            val rm = TextView(act)
-            rm.text = t("Remove image", "إزالة الصورة")
-            rm.setTextColor(col(Theme.key_text_RedBold))
-            rm.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
-            rm.setPadding(0, dp(10), 0, dp(10))
-            rm.visibility = if (imageFile == null) View.GONE else View.VISIBLE
-            rm.setOnClickListener { clearImage() }
-            removeBtn = rm
-            if (imageFile == null) rm.visibility = View.GONE
-            tools.addView(rm)
             root.addView(tools, LinearLayout.LayoutParams(-1, -2))
             val b = TextView(act)
             b.setTextColor(col(Theme.key_dialogTextGray2))
@@ -800,7 +823,7 @@ object PnPosts {
             pick.setMaxSelectedPhotos(1, false)
             pick.setDelegate(object : org.telegram.ui.PhotoAlbumPickerActivity.PhotoAlbumPickerActivityDelegate {
                 override fun didSelectPhotos(photos: java.util.ArrayList<org.telegram.messenger.SendMessagesHelper.SendingMediaInfo>, notify: Boolean, scheduleDate: Int) {
-                    try { pick.finishFragment() } catch (_: Throwable) { }
+                    // the picker closes itself after the delegate returns; finishing it here too popped the screen below it (the old crash-out)
                     val info = photos.firstOrNull()
                     val uri = info?.path?.let { android.net.Uri.fromFile(File(it)) } ?: info?.uri
                     if (uri == null) { AndroidUtilities.runOnUIThread { show() }; return }
@@ -815,8 +838,8 @@ object PnPosts {
             previewBm = null
             try { imageFile?.delete() } catch (_: Throwable) { }
             imageFile = null
-            preview?.visibility = View.GONE
-            removeBtn?.visibility = View.GONE
+            holderRef?.visibility = View.GONE
+            toolsRef?.visibility = View.VISIBLE
         }
 
         fun onImage(uri: android.net.Uri) {
