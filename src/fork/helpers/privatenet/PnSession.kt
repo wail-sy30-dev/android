@@ -466,7 +466,34 @@ class PnSession(var slot: Int) {
                 obj.get("user")?.takeIf { !it.isJsonNull }?.asLong ?: obj.get("peer").asLong,
                 obj.get("channel")?.takeIf { !it.isJsonNull }?.asLong ?: 0L,
             )
-            "msg.pinned", "msg.reactions" -> refreshOne(obj)
+            "msg.pinned" -> refreshOne(obj)
+            "msg.reactions" -> {
+                // full55: new servers carry the full reactions in the event - apply them right away, no extra round trip
+                val arr = obj.get("reactions")?.takeIf { it.isJsonArray }?.asJsonArray
+                val chId = obj.get("channel")?.takeIf { !it.isJsonNull }?.asLong
+                if (arr != null) {
+                    val mid = obj.get("id").asLong
+                    val my = me?.id ?: 0L
+                    for (e in arr) {
+                        val eo = e.asJsonObject
+                        val by = eo.getAsJsonArray("by")
+                        var mine = false
+                        if (by != null) for (b in by) { if (b.asLong == my) { mine = true; break } }
+                        eo.addProperty("mine", mine)
+                        eo.remove("by")
+                    }
+                    if (chId != null) {
+                        PnStore.setReactions("channel", chId, mid, arr.toString())
+                        PnLive.replace("channel", chId, mid)
+                        PnLive.reactions("channel", chId, mid)
+                    } else {
+                        val peer = obj.get("peer").asLong
+                        PnStore.setReactions("user", peer, mid, arr.toString())
+                        PnLive.replace("user", peer, mid)
+                        PnLive.reactions("user", peer, mid)
+                    }
+                } else refreshOne(obj)
+            }
             "msg.unpinned_all" -> {
                 val ch = obj.get("channel")?.takeIf { !it.isJsonNull }?.asLong
                 if (ch != null) PnLive.unpinnedAll("channel", ch)

@@ -737,169 +737,85 @@ object PnPosts {
         f.showDialog(sheet)
     }
 
-    // ---------------------------------------------------------------- full54: own image viewer (Telegram look)
-
-    /** Full-screen viewer: black background, swipe between images, pinch zoom, double tap, save to gallery. */
+    // ---------------------------------------------------------------- full55: post-image viewer (old full53 look)
+    /**
+     * full55: the OLD (full53) post-image viewer is back: one full-screen ImageView, fit-to-screen, tap to close.
+     * The full54 pager/zoom viewer mis-rendered on his phone (the dialog window defaulted to wrap-content, so the
+     * pager collapsed into a small band). Multi-image posts: prev/next arrows + position in a small bottom bar,
+     * plus the save-to-gallery button. No pinch zoom here (the old viewer never had it).
+     */
     class Viewer(private val act: android.app.Activity, private val sess: PnSession, private val mids: List<String>, startIndex: Int) {
         private val dialog = android.app.Dialog(act, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
         private val bitmaps = HashMap<Int, Bitmap>()
         private var index = startIndex.coerceIn(0, (mids.size - 1).coerceAtLeast(0))
-        private var pager: SnapPager? = null
+        private var image: ImageView? = null
         private var label: TextView? = null
-
-        private inner class SnapPager(ctx: Context) : HorizontalScrollView(ctx) {
-            var onPage: ((Int) -> Unit)? = null
-            var pageW = 0
-            private var lastPage = -1
-            private var downX = 0f
-            init { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
-            override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-                super.onSizeChanged(w, h, ow, oh)
-                pageW = w
-                val row = getChildAt(0) as? LinearLayout ?: return
-                for (i in 0 until row.childCount) row.getChildAt(i).layoutParams = LinearLayout.LayoutParams(w, h)
-                post { scrollTo(index * pageW, 0) }
-            }
-            override fun onScrollChanged(l: Int, t: Int, ol: Int, ot: Int) {
-                super.onScrollChanged(l, t, ol, ot)
-                if (pageW <= 0) return
-                val p = ((l + pageW / 2) / pageW).coerceIn(0, mids.size - 1)
-                if (p != lastPage) { lastPage = p; index = p; onPage?.invoke(p) }
-            }
-            override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
-                if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) downX = ev.x
-                if ((ev.actionMasked == android.view.MotionEvent.ACTION_UP || ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL) && pageW > 0) {
-                    val p = ((scrollX + pageW / 2) / pageW).coerceIn(0, mids.size - 1)
-                    post { smoothScrollTo(p * pageW, 0) }
-                }
-                return super.onTouchEvent(ev)
-            }
-        }
-
-        /** Pinch zoom + double tap on one page. Single tap closes (Telegram look). */
-        private inner class ZoomView(ctx: Context) : ImageView(ctx) {
-            private val mat = Matrix()
-            private var base = 1f
-            private var zoom = 1f
-            private var bw = 0
-            private var bh = 0
-            var onTap: (() -> Unit)? = null
-            private val sd = ScaleGestureDetector(ctx, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                override fun onScale(d: ScaleGestureDetector): Boolean {
-                    val nz = (zoom * d.scaleFactor).coerceIn(1f, 5f)
-                    val f = nz / zoom
-                    zoom = nz
-                    mat.postScale(f, f, d.focusX, d.focusY)
-                    clamp()
-                    imageMatrix = mat
-                    return true
-                }
-            })
-            private val gd = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
-                override fun onDown(e: android.view.MotionEvent): Boolean = true
-                override fun onSingleTapConfirmed(e: android.view.MotionEvent): Boolean { onTap?.invoke(); return true }
-                override fun onDoubleTap(e: android.view.MotionEvent): Boolean {
-                    val target = if (zoom > 1.2f) 1f else 2.5f
-                    val f = target / zoom
-                    zoom = target
-                    if (target == 1f) fit() else { mat.postScale(f, f, e.x, e.y); clamp() }
-                    imageMatrix = mat
-                    return true
-                }
-                override fun onScroll(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, dx: Float, dy: Float): Boolean {
-                    if (zoom > 1f) {
-                        mat.postTranslate(-dx, -dy)
-                        clamp()
-                        imageMatrix = mat
-                    }
-                    return true
-                }
-            })
-            init { scaleType = ScaleType.MATRIX }
-            fun setBmp(b: Bitmap?) {
-                bw = b?.width ?: 0; bh = b?.height ?: 0
-                setImageBitmap(b)
-                fit()
-                imageMatrix = mat
-            }
-            private fun fit() {
-                mat.reset(); zoom = 1f
-                if (bw <= 0 || bh <= 0 || width <= 0 || height <= 0) return
-                base = minOf(width.toFloat() / bw, height.toFloat() / bh)
-                val dx = (width - bw * base) / 2f
-                val dy = (height - bh * base) / 2f
-                mat.setScale(base, base)
-                mat.postTranslate(dx, dy)
-            }
-            private fun clamp() {
-                val v = FloatArray(9); mat.getValues(v)
-                val cw = bw * base * zoom
-                val ch = bh * base * zoom
-                var tx = v[Matrix.MTRANS_X]
-                var ty = v[Matrix.MTRANS_Y]
-                tx = if (cw <= width) (width - cw) / 2f else tx.coerceIn(width - cw, 0f)
-                ty = if (ch <= height) (height - ch) / 2f else ty.coerceIn(height - ch, 0f)
-                v[Matrix.MTRANS_X] = tx; v[Matrix.MTRANS_Y] = ty
-                mat.setValues(v)
-            }
-            override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); fit(); imageMatrix = mat }
-            override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
-                if (ev.pointerCount > 1 || zoom > 1f) parent?.requestDisallowInterceptTouchEvent(true)
-                sd.onTouchEvent(ev)
-                gd.onTouchEvent(ev)
-                return true
-            }
-        }
 
         fun show() {
             val root = FrameLayout(act)
             root.setBackgroundColor(Color.BLACK)
-            val pager = SnapPager(act)
-            this.pager = pager
-            val row = LinearLayout(act)
-            row.orientation = LinearLayout.HORIZONTAL
-            pager.addView(row, FrameLayout.LayoutParams(-2, -1))
-            val views = ArrayList<ZoomView>()
-            for (i in mids.indices) {
-                val z = ZoomView(act)
-                z.onTap = { dialog.dismiss() }
-                views.add(z)
-                row.addView(z)
-            }
-            root.addView(pager, FrameLayout.LayoutParams(-1, -1))
+            val iv = ImageView(act)
+            iv.setBackgroundColor(Color.BLACK)
+            iv.scaleType = ImageView.ScaleType.FIT_CENTER
+            iv.setOnClickListener { dialog.dismiss() }
+            image = iv
+            root.addView(iv, FrameLayout.LayoutParams(-1, -1))
+
             val bar = LinearLayout(act)
             bar.orientation = LinearLayout.HORIZONTAL
             bar.gravity = Gravity.CENTER_VERTICAL
-            bar.setPadding(dp(16), dp(8), dp(8), dp(8))
+            bar.setPadding(dp(8), dp(6), dp(8), dp(6))
+            val barBg = GradientDrawable()
+            barBg.setColor(0x66000000)
+            bar.background = barBg
+
+            fun arrow(txt: String, delta: Int): TextView {
+                val a = TextView(act)
+                a.text = txt
+                a.setTextColor(Color.WHITE)
+                a.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 26f)
+                a.gravity = Gravity.CENTER
+                a.setPadding(dp(10), 0, dp(10), 0)
+                a.setOnClickListener { go(index + delta) }
+                return a
+            }
             val lbl = TextView(act)
             lbl.setTextColor(Color.WHITE)
             lbl.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
+            lbl.gravity = Gravity.CENTER
             label = lbl
+
+            if (mids.size > 1) bar.addView(arrow("\u2039", -1), LinearLayout.LayoutParams(dp(48), dp(48)))
             bar.addView(lbl, LinearLayout.LayoutParams(0, -2, 1f))
-            if (mids.size > 1) {
-                bar.visibility = View.VISIBLE
-            }
             val save = ImageView(act)
             save.setImageResource(R.drawable.msg_download)
             save.setColorFilter(Color.WHITE)
             save.setPadding(dp(10), dp(10), dp(10), dp(10))
             save.setOnClickListener {
                 val b = bitmaps[index]
-                if (b != null) saveToGallery(b) else load(index) { }
+                if (b != null) saveToGallery(b) else load(index) { bm -> if (bm != null) saveToGallery(bm) }
             }
             bar.addView(save, LinearLayout.LayoutParams(dp(44), dp(44)))
-            val barBg = GradientDrawable()
-            barBg.setColor(0x66000000)
-            bar.background = barBg
-            root.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-            fun upd() { lbl.text = if (mids.size > 1) "${index + 1} " + t("of", "من") + " ${mids.size}" else "" }
-            pager.onPage = { p -> upd(); load(p) { b -> if (b != null) views[p].setBmp(b) } }
-            upd()
-            for (i in intArrayOf(index, index - 1, index + 1)) {
-                if (i in mids.indices) load(i) { b -> if (b != null) views[i].setBmp(b) }
-            }
+            if (mids.size > 1) bar.addView(arrow("\u203A", +1), LinearLayout.LayoutParams(dp(48), dp(48)))
+            root.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+
             dialog.setContentView(root)
             dialog.show()
+            dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            upd()
+            load(index) { b -> if (b != null) image?.setImageBitmap(b) }
+        }
+
+        private fun upd() {
+            label?.text = if (mids.size > 1) "${index + 1} / ${mids.size}" else ""
+        }
+
+        private fun go(i: Int) {
+            if (i !in mids.indices || i == index) return
+            index = i
+            upd()
+            image?.setImageBitmap(bitmaps[i])
+            load(i) { b -> if (b != null && index == i) image?.setImageBitmap(b) }
         }
 
         private fun load(i: Int, cb: (Bitmap?) -> Unit) {
@@ -924,9 +840,9 @@ object PnPosts {
                     fl.outputStream().use { bm.compress(Bitmap.CompressFormat.JPEG, 95, it) }
                     android.media.MediaScannerConnection.scanFile(act, arrayOf(fl.absolutePath), null, null)
                 }
-                toast(act, t("Saved to gallery", "تم الحفظ في المعرض"))
+                toast(act, t("Saved to gallery", "\u062A\u0645 \u0627\u0644\u062D\u0641\u0638 \u0641\u064A \u0627\u0644\u0645\u0639\u0631\u0636"))
             } catch (_: Throwable) {
-                toast(act, t("Could not save the image", "تعذر حفظ الصورة"))
+                toast(act, t("Could not save the image", "\u062A\u0639\u0630\u0631 \u062D\u0641\u0638 \u0627\u0644\u0635\u0648\u0631\u0629"))
             }
         }
     }

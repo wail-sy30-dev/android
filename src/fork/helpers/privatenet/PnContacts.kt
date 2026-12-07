@@ -44,10 +44,9 @@ object PnContacts {
         AndroidUtilities.runOnUIThread {
             try {
                 val slot = PnVirtualAccount.virtualSlot()
-                val mc = org.telegram.messenger.MessagesController.getInstance(slot)
                 val list = ArrayList<TLRPC.User>()
                 for (s in sids) list.add(userOf(s))
-                mc.putUsers(list, false)
+                PnBridge.putUsersMerged(slot, list)
                 org.telegram.messenger.NotificationCenter.getInstance(slot).postNotificationName(org.telegram.messenger.NotificationCenter.updateInterfaces, org.telegram.messenger.MessagesController.UPDATE_MASK_NAME)
             } catch (_: Throwable) {
             }

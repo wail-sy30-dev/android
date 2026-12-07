@@ -176,7 +176,7 @@ object PnLive {
             try {
                 val users = ArrayList<TLRPC.User>()
                 users.add(PnBridge.makeUser(u.id, u.name.ifEmpty { PnBridge.anonName(u.id) }, u.username, ""))
-                MessagesController.getInstance(s).putUsers(users, false)
+                PnBridge.putUsersMerged(s, users)
                 MessagesStorage.getInstance(s).putUsersAndChats(users, null, true, true)
                 val nc = NotificationCenter.getInstance(s)
                 nc.postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_NAME or MessagesController.UPDATE_MASK_STATUS)

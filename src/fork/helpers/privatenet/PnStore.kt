@@ -251,7 +251,8 @@ object PnStore {
         }
         v.put("id", u.id)
         // never overwrite a known name/number with an empty one (that renders as "deleted account")
-        v.put("number", u.number)
+        // full55: the number gets the same guard as the name - response briefs carry no number and used to wipe it
+        v.put("number", if (u.number.isEmpty() && old != null) old[0] else u.number)
         v.put("name", if (u.name.isEmpty() && old != null) old[1] else u.name)
         v.put("username", u.username ?: old?.get(2))
         v.put("photo", if (u.photo == 0L && old != null) old[3]!!.toLong() else u.photo)
@@ -264,7 +265,8 @@ object PnStore {
         val old = getChannel(ch.id)
         val v = ContentValues()
         v.put("id", ch.id)
-        v.put("title", ch.title)
+        // full55: an event payload without a title must not blank the stored one (that flickered the chat name to the id)
+        v.put("title", if (ch.title.isEmpty() && old != null) old.title else ch.title)
         v.put("username", ch.username)
         v.put("role", ch.role ?: old?.role)
         v.put("about", if (ch.about.isEmpty() && ch.role == null) old?.about ?: "" else ch.about)
@@ -588,7 +590,7 @@ object PnStore {
 
     fun userTitle(userId: Long): String =
         db.rawQuery("SELECT name, number FROM users WHERE id = ?", arrayOf(userId.toString())).use { c ->
-            if (c.moveToFirst()) c.getString(0).ifEmpty { PnBridge.anonName(userId) } else "$userId"
+            if (c.moveToFirst()) c.getString(0).ifEmpty { PnBridge.anonName(userId) } else PnBridge.anonName(userId)
         }
 
     fun userDeleted(userId: Long): Boolean =
@@ -596,6 +598,13 @@ object PnStore {
 
     fun userNumber(userId: Long): String =
         db.rawQuery("SELECT number FROM users WHERE id = ?", arrayOf(userId.toString())).use { c -> if (c.moveToFirst()) c.getString(0) ?: "" else "" }
+
+    @Synchronized
+    fun setReactions(peerType: String, peerId: Long, id: Long, reactions: String) {
+        val v = ContentValues()
+        v.put("reactions", reactions)
+        db.update("messages", v, "peer_type = ? AND peer_id = ? AND id = ?", arrayOf(peerType, peerId.toString(), id.toString()))
+    }
 
     /** Optimistic local reaction: one reaction per user, same rule as the server. */
     @Synchronized

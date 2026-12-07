@@ -93,10 +93,9 @@ object PnBridge {
     fun applyPrime(p: Prime?) {
         if (p == null) return
         try {
-            val mc = MessagesController.getInstance(p.slot)
-            mc.putUsers(p.users, false)
-            mc.putChats(p.chats, false)
-            org.telegram.messenger.MessagesStorage.getInstance(p.slot).putUsersAndChats(p.users, p.chats, true, true)
+            val us = putUsersMerged(p.slot, p.users)
+            val cs = putChatsMerged(p.slot, p.chats)
+            org.telegram.messenger.MessagesStorage.getInstance(p.slot).putUsersAndChats(us, cs, true, true)
         } catch (_: Throwable) {
         }
     }
@@ -598,6 +597,63 @@ object PnBridge {
         return ch
     }
 
+    /**
+     * full55 name-flicker guard: a placeholder user/chat (empty or id-fallback name/title) never replaces a fuller
+     * object already in the stock cache. Stock putUsers REPLACES the cached object reference, so one degraded put used
+     * to blank the name everywhere until the next full put arrived. The stress rule: omitting or degrading a user in a
+     * response can never demote what the phone already shows.
+     */
+    private fun degradedName(name: String?): Boolean {
+        if (name.isNullOrEmpty()) return true
+        val n = name.removePrefix("#")
+        if (n.all { it.isDigit() }) return true
+        if (name.startsWith("User ") || name.startsWith("\u0645\u0633\u062A\u062E\u062F\u0645 ")) {
+            val tail = name.substringAfter(' ')
+            if (tail.isNotEmpty() && tail.all { it.isDigit() }) return true
+        }
+        return false
+    }
+
+    private fun degradedTitle(title: String?): Boolean {
+        if (title.isNullOrEmpty()) return true
+        val n = title.removePrefix("#")
+        return n.all { it.isDigit() }
+    }
+
+    /** putUsers that keeps the fuller cached object when the incoming one is a placeholder (and is not a real deletion). */
+    fun putUsersMerged(slot: Int, users: ArrayList<TLRPC.User>): ArrayList<TLRPC.User> {
+        if (users.isEmpty()) return users
+        val mc = MessagesController.getInstance(slot)
+        val out = ArrayList<TLRPC.User>()
+        for (u in users) {
+            val old = try { mc.getUser(u.id) } catch (_: Throwable) { null }
+            if (!u.deleted && old != null && !old.deleted && degradedName(u.first_name) && !degradedName(old.first_name)) {
+                org.telegram.messenger.FileLog.e("pn55: kept fuller user object for id " + u.id)
+                continue
+            }
+            out.add(u)
+        }
+        if (out.isNotEmpty()) mc.putUsers(out, false)
+        return out
+    }
+
+    /** putChats that keeps the fuller cached chat when the incoming one is a placeholder. */
+    fun putChatsMerged(slot: Int, chats: ArrayList<TLRPC.Chat>): ArrayList<TLRPC.Chat> {
+        if (chats.isEmpty()) return chats
+        val mc = MessagesController.getInstance(slot)
+        val out = ArrayList<TLRPC.Chat>()
+        for (c in chats) {
+            val old = try { mc.getChat(c.id) } catch (_: Throwable) { null }
+            if (old != null && degradedTitle(c.title) && !degradedTitle(old.title)) {
+                org.telegram.messenger.FileLog.e("pn55: kept fuller chat object for id " + c.id)
+                continue
+            }
+            out.add(c)
+        }
+        if (out.isNotEmpty()) mc.putChats(out, false)
+        return out
+    }
+
     fun fullRights(): TLRPC.TL_chatAdminRights {
         val r = TLRPC.TL_chatAdminRights()
         r.change_info = true
@@ -621,8 +677,8 @@ object PnBridge {
                 val chat = makeChannel(serverId, info.title, info.username)
                 val chats = ArrayList<TLRPC.Chat>()
                 chats.add(chat)
-                MessagesController.getInstance(slot).putChats(chats, false)
-                org.telegram.messenger.MessagesStorage.getInstance(slot).putUsersAndChats(null, chats, true, true)
+                val cs = putChatsMerged(slot, chats)
+                org.telegram.messenger.MessagesStorage.getInstance(slot).putUsersAndChats(null, cs, true, true)
                 val nc = org.telegram.messenger.NotificationCenter.getInstance(slot)
                 nc.postNotificationName(
                     org.telegram.messenger.NotificationCenter.updateInterfaces,
@@ -654,9 +710,9 @@ object PnBridge {
         AndroidUtilities.runOnUIThread {
             try {
                 val mc = MessagesController.getInstance(slot)
-                mc.putUsers(users, false)
+                val us = putUsersMerged(slot, users)
                 val ms = org.telegram.messenger.MessagesStorage.getInstance(slot)
-                ms.putUsersAndChats(users, null, true, true)
+                ms.putUsersAndChats(us, null, true, true)
                 val list = ArrayList<TLRPC.Message>()
                 list.add(msg)
                 ms.putMessages(list, true, true, false, 0, 0, 0L)
@@ -689,10 +745,10 @@ object PnBridge {
         AndroidUtilities.runOnUIThread {
             try {
                 val mc = MessagesController.getInstance(slot)
-                mc.putUsers(users, false)
-                mc.putChats(chats, false)
+                val us = putUsersMerged(slot, users)
+                val cs = putChatsMerged(slot, chats)
                 val ms = org.telegram.messenger.MessagesStorage.getInstance(slot)
-                ms.putUsersAndChats(users, chats, true, true)
+                ms.putUsersAndChats(us, cs, true, true)
                 val list = ArrayList<TLRPC.Message>()
                 list.add(msg)
                 ms.putMessages(list, true, true, false, 0, 0, 0L)
@@ -725,10 +781,10 @@ object PnBridge {
         AndroidUtilities.runOnUIThread {
             try {
                 val mc = MessagesController.getInstance(slot)
-                mc.putUsers(users, false)
-                mc.putChats(chats, false)
+                val us = putUsersMerged(slot, users)
+                val cs = putChatsMerged(slot, chats)
                 val ms = org.telegram.messenger.MessagesStorage.getInstance(slot)
-                ms.putUsersAndChats(users, chats, true, true)
+                ms.putUsersAndChats(us, cs, true, true)
                 val list = ArrayList<TLRPC.Message>()
                 list.add(msg)
                 ms.putMessages(list, true, true, false, 0, 0, 0L)
@@ -773,7 +829,7 @@ object PnBridge {
             u.status = TLRPC.TL_userStatusEmpty(); u.access_hash = 1L
             return u
         }
-        u.first_name = name.ifEmpty { phone.ifEmpty { PnStore.userNumber(serverId).ifEmpty { "#$serverId" } } }
+        u.first_name = name.ifEmpty { phone.ifEmpty { PnStore.userNumber(serverId).ifEmpty { anonName(serverId) } } }
         u.last_name = ""
         if (PnContacts.isContact(serverId)) {
             u.contact = true
