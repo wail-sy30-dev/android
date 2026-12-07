@@ -811,6 +811,46 @@ object PnPosts {
         private fun openStockPicker() {
             draft = inputRef?.text?.toString() ?: draft
             try { sheetRef?.dismiss() } catch (_: Throwable) { }
+            if (openAttachSheet()) return
+            openAlbumPicker()
+        }
+
+        /** The chat attach sheet (recent photos grid, one photo, arrow to continue), hosted without a chat screen. */
+        private fun openAttachSheet(): Boolean {
+            return try {
+                val act = f.parentActivity ?: return false
+                val alert = org.telegram.ui.Components.ChatAttachAlert(act, f, false, false)
+                alert.setStoryMediaPicker()
+                alert.setAllowEnterCaption(false)
+                alert.setMaxSelectedPhotos(1, false)
+                org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotos.clear()
+                org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotosOrder.clear()
+                var done = false
+                alert.setDelegate(object : org.telegram.ui.Components.ChatAttachAlert.ChatAttachViewDelegate {
+                    override fun didPressedButton(button: Int, arg: Boolean, notify: Boolean, scheduleDate: Int, scheduleRepeatPeriod: Int, effectId: Long, invertMedia: Boolean, forceDocument: Boolean, payStars: Long) {
+                        if (button != 7) return
+                        val order = org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotosOrder
+                        val photos = org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotos
+                        val entry = (if (order.isEmpty()) null else photos[order[0]]) as? org.telegram.messenger.MediaController.PhotoEntry
+                        val path = entry?.imagePath ?: entry?.path
+                        done = true
+                        try { alert.dismiss() } catch (_: Throwable) { }
+                        org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotos.clear()
+                        org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotosOrder.clear()
+                        if (path == null) { AndroidUtilities.runOnUIThread { show() }; return }
+                        onImage(android.net.Uri.fromFile(File(path)))
+                    }
+                })
+                alert.setOnDismissListener { if (!done) AndroidUtilities.runOnUIThread { show() } }
+                alert.init()
+                alert.show()
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
+        private fun openAlbumPicker() {
             var picked = false
             val pick = object : org.telegram.ui.PhotoAlbumPickerActivity(org.telegram.ui.PhotoAlbumPickerActivity.SELECT_TYPE_ALL, false, false, null) {
                 override fun onFragmentDestroy() {
