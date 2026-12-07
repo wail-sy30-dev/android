@@ -247,7 +247,11 @@ object PnStockLogin {
             input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             val b = org.telegram.ui.ActionBar.AlertDialog.Builder(act)
             b.setTitle(LocaleController.getString(if (isNew) R.string.InuPnPinPromptNew else R.string.InuPnPinPrompt))
-            b.setView(input)
+            val box = android.widget.FrameLayout(act)
+            val pd = AndroidUtilities.dp(22f)
+            box.setPadding(pd, AndroidUtilities.dp(4f), pd, 0)
+            box.addView(input, android.widget.FrameLayout.LayoutParams(-1, -2))
+            b.setView(box)
             b.setPositiveButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OK)) { _, _ ->
                 val pin = input.text.toString()
                 if (!pin.matches(Regex("[A-Za-z0-9]{4,32}"))) {

@@ -659,11 +659,12 @@ object PnPosts {
         private var preview: ImageView? = null
         private var removeBtn: TextView? = null
         private var busy: TextView? = null
-        private var asRow: TextView? = null
         private var posting = false
 
         fun show() {
             val act = f.parentActivity ?: return
+            PnVirtualAccount.ensureCtx()
+            sess = PnCtx.cur
             val sheet = BottomSheet(act, true)
             val root = LinearLayout(act)
             root.orientation = LinearLayout.VERTICAL
@@ -674,21 +675,6 @@ object PnPosts {
             title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20f)
             title.setTypeface(AndroidUtilities.bold())
             root.addView(title, LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(10) })
-            val sessions = try { PnVirtualAccount.allSessions().filter { it.token != null } } catch (_: Throwable) { emptyList() }
-            val ar = TextView(act)
-            ar.setTextColor(col(Theme.key_windowBackgroundWhiteBlueHeader))
-            ar.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
-            fun upd() { ar.text = t("Posting as: ", "النشر باسم: ") + (sess.me?.name ?: "") + if (sessions.size > 1) "  \u25BE" else "" }
-            upd()
-            if (sessions.size > 1) {
-                ar.setOnClickListener {
-                    val b = AlertDialog.Builder(act)
-                    b.setItems(sessions.map { (it.me?.name ?: "?") as CharSequence }.toTypedArray()) { _, i -> sess = sessions[i]; upd() }
-                    f.showDialog(b.create())
-                }
-            }
-            asRow = ar
-            root.addView(ar, LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = dp(8) })
             val input = EditText(act)
             input.hint = t("What's new?", "ماذا تريد أن تقول؟")
             input.setTextColor(col(Theme.key_dialogTextBlack))
