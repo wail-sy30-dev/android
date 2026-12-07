@@ -738,14 +738,15 @@ object PnPosts {
         f.showDialog(sheet)
     }
 
-    // ---------------------------------------------------------------- full55: post-image viewer (stock Telegram viewer + legacy fallback)
+    // ---------------------------------------------------------------- full56: post-image viewer (stock Telegram viewer + legacy fallback)
     /**
-     * full55: post images open in the STOCK Telegram photo viewer, album style (swipe between the post's images,
-     * "n of N" in the title, full zoom). The images are downloaded to the local media cache first and registered
-     * with FileLoader.setLocalPathTo, so the viewer shows them as local, view-only entries. Our own save button
-     * floats in the top corner and saves the current image to the gallery. If anything fails (exception, missing
-     * file, failed download, the viewer refuses to open) the legacy viewer below opens instead: single image,
-     * fit to screen, tap to close, with a small bar (prev/next, n/N, save).
+     * Post images open in the STOCK Telegram photo viewer, album style (swipe between the post's images,
+     * "n of N" in the title, full zoom). The images are downloaded to the local media cache first and handed
+     * to the viewer through the stock local-photo mechanism (ImageLoader.fileToSize, the same one the send
+     * flow uses), so they open as local, view-only entries. Our own save button floats in the top corner and
+     * saves the current image to the gallery. If anything fails (exception, missing file, failed download,
+     * the viewer refuses to open) the legacy viewer below opens instead: single image, fit to screen, tap to
+     * close, with a small bar (prev/next, n/N, save).
      */
     class Viewer(private val act: android.app.Activity, private val sess: PnSession, private val mids: List<String>, startIndex: Int) {
         private val start = startIndex.coerceIn(0, (mids.size - 1).coerceAtLeast(0))
@@ -767,7 +768,13 @@ object PnPosts {
 
         private class Stock(val files: ArrayList<File>, val msgs: ArrayList<org.telegram.messenger.MessageObject>)
 
-        /** Downloads every image of the post to the local cache and builds local view-only message entries. */
+        /**
+         * Downloads every image of the post to the local cache and builds local view-only message entries.
+         * full56: uses the STOCK local-photo mechanism (ImageLoader.fileToSize), the same one the send flow uses
+         * for gallery photos. full55 built a synthetic file location + FileLoader.setLocalPathTo, which the
+         * viewer's load path never resolves (it looks for the computed cache file, misses it and starts a
+         * download that can never succeed) - that is why his phone showed a black viewer.
+         */
         private fun prepareStock(): Stock? {
             return try {
                 val token = sess.token ?: return null
@@ -780,27 +787,16 @@ object PnPosts {
                     PnCtx.with(sess) { f = PnMedia.cachedFile(token, m) }
                     val ff = f
                     if (ff == null || !ff.exists() || ff.length() <= 0) return null
-                    val o = BitmapFactory.Options()
-                    o.inJustDecodeBounds = true
-                    BitmapFactory.decodeFile(ff.absolutePath, o)
-                    if (o.outWidth <= 0 || o.outHeight <= 0) return null
-                    val loc = TLRPC.TL_fileLocation_layer97()
-                    loc.dc_id = 2
-                    loc.volume_id = 7_900_000_000L + m.hashCode().toLong().and(0xffffffL)
-                    loc.local_id = k + 1
-                    loc.secret = 0
-                    val sz = TLRPC.TL_photoSize()
-                    sz.type = "y"
-                    sz.w = o.outWidth
-                    sz.h = o.outHeight
-                    sz.size = ff.length().toInt()
-                    sz.location = loc
+                    // fileToSize MOVES the file into the image cache, so hand it a throwaway copy
+                    val tmp = File(act.cacheDir, "pn_pv_" + System.currentTimeMillis() + "_" + k + ".jpg")
+                    ff.inputStream().use { inp -> tmp.outputStream().use { inp.copyTo(it) } }
+                    val sz = org.telegram.messenger.ImageLoader.fileToSize(tmp.absolutePath, true)
+                    if (sz == null || sz.size <= 0) { tmp.delete(); return null }
                     val photo = TLRPC.TL_photo()
                     photo.id = 7_900_000_000L + k
                     photo.date = now
-                    photo.dc_id = 2
                     photo.sizes.add(sz)
-                    org.telegram.messenger.FileLoader.getInstance(slot).setLocalPathTo(sz, ff.absolutePath)
+                    photo.file_reference = ByteArray(0)
                     val msg = TLRPC.TL_message()
                     msg.id = k + 1
                     msg.date = now
@@ -813,11 +809,11 @@ object PnPosts {
                     media.flags = media.flags or 1
                     msg.media = media
                     msgs.add(org.telegram.messenger.MessageObject(slot, msg, false, false))
-                    files.add(ff)
+                    files.add(org.telegram.messenger.FileLoader.getInstance(slot).getPathToAttach(sz, true))
                 }
                 Stock(files, msgs)
             } catch (e: Throwable) {
-                org.telegram.messenger.FileLog.e("pn55: stock viewer prepare failed, using the legacy viewer", e)
+                org.telegram.messenger.FileLog.e("pn56: stock viewer prepare failed, using the legacy viewer", e)
                 null
             }
         }
@@ -839,7 +835,7 @@ object PnPosts {
                 if (ok) addSaveOverlay(s.files, cur)
                 ok
             } catch (e: Throwable) {
-                org.telegram.messenger.FileLog.e("pn55: stock viewer open failed, using the legacy viewer", e)
+                org.telegram.messenger.FileLog.e("pn56: stock viewer open failed, using the legacy viewer", e)
                 removeSaveOverlay()
                 false
             }
