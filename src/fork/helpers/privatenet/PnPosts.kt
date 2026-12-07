@@ -841,7 +841,7 @@ object PnPosts {
                         onImage(android.net.Uri.fromFile(File(path)))
                     }
                 })
-                alert.setOnDismissListener { if (!done) AndroidUtilities.runOnUIThread { show() } }
+                alert.setOnDismissListener(android.content.DialogInterface.OnDismissListener { if (!done) AndroidUtilities.runOnUIThread { show() } })
                 alert.init()
                 alert.show()
                 true
