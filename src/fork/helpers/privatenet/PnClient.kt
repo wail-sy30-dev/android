@@ -58,6 +58,7 @@ object PnClient {
 
     val me: PnUser? get() = s.me
     val isAdmin: Boolean get() = s.isAdmin
+    val tgMigrate: Boolean get() = s.tgMigrate
     val isConnected: Boolean get() = s.isConnected
     val isReady: Boolean get() = s.isReady
     val isSignedIn: Boolean get() = s.token != null

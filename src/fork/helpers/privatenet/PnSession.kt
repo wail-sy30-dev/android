@@ -27,6 +27,7 @@ class PnSession(var slot: Int) {
     fun updateMe(u: PnClient.PnUser) { me = u }
     /** Cached per account in prefs so the admin settings rows show right away, before the socket resumes. */
     var isAdmin: Boolean = if (slot >= 0 && PnClient.prefs.getString("acct_${slot}_token", null) != null)
+    var tgMigrate = false
         PnClient.prefs.getBoolean("acct_${slot}_admin", false) else false
         private set(v) {
             field = v
@@ -247,6 +248,7 @@ class PnSession(var slot: Int) {
         if (slot >= 0) prefs.edit().remove("acct_${slot}_token").apply()
         me = null
         isAdmin = false
+        tgMigrate = false
         isReady = false
         disconnect()
     }
@@ -263,6 +265,7 @@ class PnSession(var slot: Int) {
         res.get("token")?.asString?.let { token = it }
         me = PnClient.parseUser(res.getAsJsonObject("user"))
         isAdmin = res.get("is_admin")?.asBoolean ?: false
+        tgMigrate = res.get("tg_migrate")?.asBoolean ?: false
         PnVirtualAccount.ensure()
         setReady(true)
         syncFromServer()
@@ -280,6 +283,7 @@ class PnSession(var slot: Int) {
         if (res.get("ok").asBoolean) {
             me = PnClient.parseUser(res.getAsJsonObject("user"))
             isAdmin = res.get("is_admin")?.asBoolean ?: false
+            tgMigrate = res.get("tg_migrate")?.asBoolean ?: false
             PnVirtualAccount.ensure()
             setReady(true)
             try {

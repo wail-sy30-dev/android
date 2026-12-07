@@ -106,7 +106,11 @@ class InuSettingsActivity : SettingsPageActivity() {
             items.add(UItem.asShadow(null))
         }
 
-        // full47: the two "Migrate via server" rows (admin / Telegram beta) are hidden on request; handlers stay unreachable.
+        // full58: the "Migrate via server" row shows for the admin and for users he designates via /st (tg_migrate flag). The Telegram beta row stays hidden.
+        if (pnOurs && (desu.inugram.helpers.privatenet.PnClient.isAdmin || desu.inugram.helpers.privatenet.PnClient.tgMigrate)) {
+            items.add(mkSubPageButton(BUTTON_PN_MIGRATE_SRV, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnMigrateServer.title()))
+            items.add(UItem.asShadow(null))
+        }
 
         if (pnOurs && desu.inugram.helpers.privatenet.PnVirtualAccount.anySignedIn()) {
             items.add(mkSubPageButton(BUTTON_PN_STK_IMPORT, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnStickerUi.importTitle()))

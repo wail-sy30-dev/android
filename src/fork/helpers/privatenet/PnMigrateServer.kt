@@ -169,8 +169,11 @@ object PnMigrateServer {
                             pos().text = t("Start migration", "ابدأ النقل"); pos().isEnabled = true
                             mode = "ready"
                         }
-                        neu().visibility = android.view.View.VISIBLE
-                        msg(t("Connected as ", "متصل باسم ") + jstr(login, "display") + (if (loginTest) t(" (test servers)", " (الخوادم التجريبية)") else "") + rn, lastJobMsg)
+                        // full58: a shared server account can not be logged out from here
+                        val sharedLogin = login.get("shared")?.takeIf { !it.isJsonNull }?.asBoolean ?: false
+                        neu().visibility = if (sharedLogin) android.view.View.GONE else android.view.View.VISIBLE
+                        msg((if (sharedLogin) t("Ready via the server account (", "جاهز عبر حساب الخادم (") + jstr(login, "display") + ")"
+                            else t("Connected as ", "متصل باسم ") + jstr(login, "display") + (if (loginTest) t(" (test servers)", " (الخوادم التجريبية)") else "")) + rn, lastJobMsg)
                         }
                     }
                     "logout" -> {
