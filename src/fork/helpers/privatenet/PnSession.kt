@@ -27,11 +27,17 @@ class PnSession(var slot: Int) {
     fun updateMe(u: PnClient.PnUser) { me = u }
     /** Cached per account in prefs so the admin settings rows show right away, before the socket resumes. */
     var isAdmin: Boolean = if (slot >= 0 && PnClient.prefs.getString("acct_${slot}_token", null) != null)
-    var tgMigrate = false
         PnClient.prefs.getBoolean("acct_${slot}_admin", false) else false
         private set(v) {
             field = v
             if (slot >= 0) PnClient.prefs.edit().putBoolean("acct_${slot}_admin", v).apply()
+        }
+    /** Same caching pattern as isAdmin: server sends tg_migrate in auth responses (full58). */
+    var tgMigrate: Boolean = if (slot >= 0 && PnClient.prefs.getString("acct_${slot}_token", null) != null)
+        PnClient.prefs.getBoolean("acct_${slot}_tgmig", false) else false
+        private set(v) {
+            field = v
+            if (slot >= 0) PnClient.prefs.edit().putBoolean("acct_${slot}_tgmig", v).apply()
         }
     val isConnected: Boolean get() = ws != null
 
