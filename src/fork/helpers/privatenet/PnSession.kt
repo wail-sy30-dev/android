@@ -523,6 +523,30 @@ class PnSession(var slot: Int) {
     }
 
     /** A pin or reaction changed: fetch that message again and refresh it in the open chat. */
+    /**
+     * full57 root fix for stale "User N" titles: whatever path failed to deliver a user object, any dialog whose
+     * stored title is still a placeholder gets its user fetched by id and saved, then the chat list re-primes.
+     */
+    private fun healNames() {
+        try {
+            val bad = ArrayList<Long>()
+            for (c in PnStore.conversations()) {
+                if (c.peerType == "user" && PnBridge.isPlaceholderName(c.title)) bad.add(c.peerId)
+            }
+            if (bad.isEmpty()) return
+            org.telegram.messenger.FileLog.e("pn57: healing " + bad.size + " placeholder user names")
+            for (chunk in bad.take(100).chunked(50)) {
+                request("user.get", mapOf("ids" to chunk)) { res ->
+                    if (!PnClient.ok(res)) return@request
+                    res.getAsJsonArray("users")?.forEach { u ->
+                        try { PnClient.parseUser(u.asJsonObject)?.let { PnStore.saveUser(it) } } catch (_: Throwable) {}
+                    }
+                    PnBridge.sync()
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
     private fun refreshOne(obj: JsonObject) {
         val id = obj.get("id").asLong
         val ch = obj.get("channel")?.takeIf { !it.isJsonNull }?.asLong
@@ -588,26 +612,32 @@ class PnSession(var slot: Int) {
             if (PnClient.ok(res)) {
                 PnStore.inTx {
                     res.getAsJsonArray("messages")?.forEach {
-                        val o = it.asJsonObject
-                        val unread = o.get("unread")?.takeIf { x -> !x.isJsonNull }?.asInt
-                        if (unread != null) {
-                            val myId = me?.id ?: 0L
-                            val from = o.get("from_id")?.asLong ?: 0L
-                            val to = o.get("to_id")?.asLong ?: 0L
-                            try {
-                                val sq = o.get("chg_seq")?.takeIf { x -> !x.isJsonNull }?.asLong
-                                val other0 = if (from == myId) to else from
-                                if (other0 > 0L && PnSeq.changed(slot, "u", other0, sq)) changedDm.add(other0)
-                            } catch (_: Throwable) {}
-                            PnStore.saveDsettings("user", if (from == myId) to else from, unread = unread)
+                        // full57: one bad row must not roll back the whole batch (that left names stale forever)
+                        try {
+                            val o = it.asJsonObject
+                            val unread = o.get("unread")?.takeIf { x -> !x.isJsonNull }?.asInt
+                            if (unread != null) {
+                                val myId = me?.id ?: 0L
+                                val from = o.get("from_id")?.asLong ?: 0L
+                                val to = o.get("to_id")?.asLong ?: 0L
+                                try {
+                                    val sq = o.get("chg_seq")?.takeIf { x -> !x.isJsonNull }?.asLong
+                                    val other0 = if (from == myId) to else from
+                                    if (other0 > 0L && PnSeq.changed(slot, "u", other0, sq)) changedDm.add(other0)
+                                } catch (_: Throwable) {}
+                                PnStore.saveDsettings("user", if (from == myId) to else from, unread = unread)
+                            }
+                            PnClient.parseUser(o.getAsJsonObject("to"))?.let { u -> PnStore.saveUser(u) }
+                            PnClient.parseUser(o.getAsJsonObject("from"))?.let { u -> PnStore.saveUser(u) }
+                            PnStore.saveMessage(PnClient.parseMessage(o))
+                        } catch (t: Throwable) {
+                            org.telegram.messenger.FileLog.e("pn57: a dialogs row was skipped", t)
                         }
-                        PnClient.parseUser(o.getAsJsonObject("to"))?.let { u -> PnStore.saveUser(u) }
-                        PnClient.parseUser(o.getAsJsonObject("from"))?.let { u -> PnStore.saveUser(u) }
-                        PnStore.saveMessage(PnClient.parseMessage(o))
                     }
                 }
             }
             PnBridge.sync()
+            healNames()
             prefetchTop(res)
             for (p in changedDm.take(12)) prefetchDm(p)
             doneOne()

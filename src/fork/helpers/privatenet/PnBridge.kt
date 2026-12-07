@@ -603,6 +603,9 @@ object PnBridge {
      * to blank the name everywhere until the next full put arrived. The stress rule: omitting or degrading a user in a
      * response can never demote what the phone already shows.
      */
+    /** full57: true for placeholder names (empty, id-like, or the anonName fallback) - used by the name-heal pass. */
+    fun isPlaceholderName(name: String?): Boolean = degradedName(name)
+
     private fun degradedName(name: String?): Boolean {
         if (name.isNullOrEmpty()) return true
         val n = name.removePrefix("#")
