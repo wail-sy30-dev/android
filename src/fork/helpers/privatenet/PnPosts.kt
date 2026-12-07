@@ -811,11 +811,19 @@ object PnPosts {
         private fun openStockPicker() {
             draft = inputRef?.text?.toString() ?: draft
             try { sheetRef?.dismiss() } catch (_: Throwable) { }
-            val pick = org.telegram.ui.PhotoAlbumPickerActivity(org.telegram.ui.PhotoAlbumPickerActivity.SELECT_TYPE_ALL, false, false, null)
+            var picked = false
+            val pick = object : org.telegram.ui.PhotoAlbumPickerActivity(org.telegram.ui.PhotoAlbumPickerActivity.SELECT_TYPE_ALL, false, false, null) {
+                override fun onFragmentDestroy() {
+                    super.onFragmentDestroy()
+                    // back or cancel from the gallery: bring the compose sheet back with the same text
+                    if (!picked) AndroidUtilities.runOnUIThread { show() }
+                }
+            }
             pick.setMaxSelectedPhotos(1, false)
             pick.setDelegate(object : org.telegram.ui.PhotoAlbumPickerActivity.PhotoAlbumPickerActivityDelegate {
                 override fun didSelectPhotos(photos: java.util.ArrayList<org.telegram.messenger.SendMessagesHelper.SendingMediaInfo>, notify: Boolean, scheduleDate: Int) {
                     // the picker closes itself after the delegate returns; finishing it here too popped the screen below it (the old crash-out)
+                    picked = true
                     val info = photos.firstOrNull()
                     val uri = info?.path?.let { android.net.Uri.fromFile(File(it)) } ?: info?.uri
                     if (uri == null) { AndroidUtilities.runOnUIThread { show() }; return }
