@@ -68,8 +68,11 @@ object PnVirtualAccount {
     @JvmStatic
     @Synchronized
     fun ensureCtx() {
-        if (PnCtx.cur.isSignedIn) return
         load()
+        // follow the selected account first; only when it has no signed-in session fall back to any signed-in one
+        val sel = sessions[org.telegram.messenger.UserConfig.selectedAccount]
+        if (sel != null && sel.isSignedIn) { PnCtx.cur = sel; return }
+        if (PnCtx.cur.isSignedIn) return
         sessions.values.firstOrNull { it.isSignedIn }?.let { PnCtx.cur = it }
     }
 

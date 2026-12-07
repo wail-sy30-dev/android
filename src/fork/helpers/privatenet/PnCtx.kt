@@ -8,17 +8,37 @@ package desu.inugram.helpers.privatenet
  */
 object PnCtx {
     @Volatile
-    var cur: PnSession = PnSession(-1)
+    private var curField: PnSession = PnSession(-1)
+    @Volatile
+    private var depth = 0
+
+    /**
+     * The session screens act on. Outside an explicit [with] scope it always follows the account selected in the
+     * app (the old plain field kept whichever session was set last, so a post could go out under the other account).
+     */
+    var cur: PnSession
+        get() {
+            if (depth == 0) {
+                try {
+                    val sel = PnVirtualAccount.sessionFor(org.telegram.messenger.UserConfig.selectedAccount)
+                    if (sel != null && sel.isSignedIn) return sel
+                } catch (_: Throwable) { }
+            }
+            return curField
+        }
+        set(v) { curField = v }
 
     val slot: Int get() = cur.slot
 
     fun <T> with(s: PnSession, f: () -> T): T {
-        val prev = cur
-        cur = s
+        val prev = curField
+        curField = s
+        depth++
         try {
             return f()
         } finally {
-            cur = prev
+            depth--
+            curField = prev
         }
     }
 }

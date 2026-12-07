@@ -52,9 +52,21 @@ object PnPosts {
     internal fun t(en: String, a: String) = PnReels.t(en, a)
     fun title() = t("Posts", "المنشورات")
 
+    /** full53: scan the gallery in the background when the posts tab opens, so the attach sheet shows recent photos at once (the first scan of a big gallery took seconds). */
+    @JvmStatic
+    fun preloadGallery() {
+        try {
+            val ctx = org.telegram.messenger.ApplicationLoader.applicationContext
+            val perm = if (android.os.Build.VERSION.SDK_INT >= 33) android.Manifest.permission.READ_MEDIA_IMAGES else android.Manifest.permission.READ_EXTERNAL_STORAGE
+            if (ctx.checkSelfPermission(perm) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+            if (org.telegram.messenger.MediaController.allMediaAlbumEntry == null) org.telegram.messenger.MediaController.loadGalleryPhotosAlbums(0)
+        } catch (_: Throwable) { }
+    }
+
     @JvmStatic
     fun createTab(): BaseFragment {
         PnVirtualAccount.ensureCtx()
+        preloadGallery()
         return PostsFragment()
     }
 
@@ -690,6 +702,7 @@ object PnPosts {
         fun show() {
             val act = f.parentActivity ?: return
             PnVirtualAccount.ensureCtx()
+            preloadGallery()
             sess = PnCtx.cur
             val sheet = BottomSheet(act, true)
             val root = LinearLayout(act)
@@ -832,17 +845,34 @@ object PnPosts {
                         val order = org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotosOrder
                         val photos = org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotos
                         val entry = (if (order.isEmpty()) null else photos[order[0]]) as? org.telegram.messenger.MediaController.PhotoEntry
-                        val path = entry?.imagePath ?: entry?.path
+                        // full53: try the edited file, the original path and the MediaStore uri in turn (a single path failed with "file not found")
+                        val cands = ArrayList<android.net.Uri>()
+                        fun addFile(p: String?) { if (!p.isNullOrEmpty()) { val fl = File(p); if (fl.exists() && fl.length() > 0) cands.add(android.net.Uri.fromFile(fl)) } }
+                        addFile(entry?.imagePath); addFile(entry?.path)
+                        if (entry != null && entry.imageId > 0 && !entry.isVideo) cands.add(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, entry.imageId.toLong()))
+                        val path = if (cands.isEmpty()) null else "x"
                         done = true
                         try { alert.dismiss() } catch (_: Throwable) { }
                         org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotos.clear()
                         org.telegram.ui.Components.ChatAttachAlertPhotoLayout.selectedPhotosOrder.clear()
                         if (path == null) { AndroidUtilities.runOnUIThread { show() }; return }
-                        onImage(android.net.Uri.fromFile(File(path)))
+                        onImage(cands)
                     }
                 })
                 alert.setOnDismissListener(android.content.DialogInterface.OnDismissListener { if (!done) AndroidUtilities.runOnUIThread { show() } })
                 alert.init()
+                try {
+                    // full53: no caption box in the photo viewer (a post has its own text field)
+                    val fld = org.telegram.ui.Components.ChatAttachAlert::class.java.getDeclaredField("photoLayout")
+                    fld.isAccessible = true
+                    val pl = fld.get(alert) as? org.telegram.ui.Components.ChatAttachAlertPhotoLayout
+                    val orig = pl?.photoViewerProvider
+                    if (pl != null && orig != null) {
+                        pl.photoViewerProvider = object : org.telegram.ui.PhotoViewer.PhotoViewerProvider by orig {
+                            override fun allowCaption(): Boolean = false
+                        }
+                    }
+                } catch (_: Throwable) { }
                 alert.show()
                 true
             } catch (_: Throwable) {
@@ -882,10 +912,23 @@ object PnPosts {
             toolsRef?.visibility = View.VISIBLE
         }
 
-        fun onImage(uri: android.net.Uri) {
+        fun onImage(uri: android.net.Uri) = onImage(listOf(uri))
+
+        fun onImage(uris: List<android.net.Uri>) {
             val act = f.parentActivity ?: return
             Thread {
                 try {
+                    // first candidate that actually opens and decodes
+                    var uri: android.net.Uri? = null
+                    for (u in uris) {
+                        try {
+                            val ob = BitmapFactory.Options()
+                            ob.inJustDecodeBounds = true
+                            act.contentResolver.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, ob) }
+                            if (ob.outWidth > 0) { uri = u; break }
+                        } catch (_: Throwable) { }
+                    }
+                    if (uri == null) { toast(act, t("Could not read the image", "تعذر قراءة الصورة")); AndroidUtilities.runOnUIThread { show() }; return@Thread }
                     val o = BitmapFactory.Options()
                     o.inJustDecodeBounds = true
                     act.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, o) }

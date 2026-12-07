@@ -178,7 +178,7 @@ object PnReels {
 
     internal fun activityLog(): List<JsonObject> {
         return try {
-            val arr = JsonParser.parseString(prefs().getString("act", "[]") ?: "[]").asJsonArray
+            val arr = JsonParser.parseString(prefs().getString("act_" + (PnCtx.cur.me?.id ?: 0L), "[]") ?: "[]").asJsonArray
             arr.map { it.asJsonObject }
         } catch (_: Throwable) {
             emptyList()
@@ -197,7 +197,7 @@ object PnReels {
             cur.add(0, e)
             val arr = JsonArray()
             for (x in cur.take(40)) arr.add(x)
-            prefs().edit().putString("act", arr.toString()).apply()
+            prefs().edit().putString("act_" + (PnCtx.cur.me?.id ?: 0L), arr.toString()).apply()
         } catch (_: Throwable) {
         }
     }

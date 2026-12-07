@@ -714,6 +714,13 @@ object PnResume {
 
 /** Server change counters (channels.chg_seq, dm_seq): remembered per account, compared on connect so only changed chats are re-read. A missing counter (old server) never triggers anything. */
 object PnSeq {
+    /** Forget the stored counters of a slot (its local database was reset for another user). */
+    fun reset(slot: Int) {
+        val p = sp()
+        val e = p.edit()
+        for (k in p.all.keys) if (k.startsWith("u$slot" + "_") || k.startsWith("c$slot" + "_")) e.remove(k)
+        e.apply()
+    }
     private fun sp() = org.telegram.messenger.ApplicationLoader.applicationContext.getSharedPreferences("pn_chgseq", android.content.Context.MODE_PRIVATE)
     /** true when a stored value exists and differs from [seq]; always stores [seq]. */
     fun changed(slot: Int, kind: String, id: Long, seq: Long?): Boolean {

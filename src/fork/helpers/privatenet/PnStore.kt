@@ -19,17 +19,49 @@ object PnStore {
     /** One database per account slot so accounts never mix. */
     private val dbs = HashMap<Int, SQLiteDatabase>()
 
+    /** Which server user each slot database was last verified for (in memory; the stamp itself lives in the db). */
+    private val verified = HashMap<Int, Long>()
+
     private val db: SQLiteDatabase
         get() {
-            val slot = PnCtx.slot
+            val cur = PnCtx.cur
+            val slot = cur.slot
+            val uid = cur.me?.id ?: 0L
             synchronized(dbs) {
-                return dbs.getOrPut(slot) {
+                val d = dbs.getOrPut(slot) {
                     Helper(ApplicationLoader.applicationContext, "aboothmangram_pn_acct_$slot.db").writableDatabase.also {
                         it.execSQL("CREATE TABLE IF NOT EXISTS tomb (peer_type TEXT NOT NULL, peer_id INTEGER NOT NULL, id INTEGER NOT NULL, PRIMARY KEY (peer_type, peer_id, id))")
                     }
                 }
+                // full53: a slot database belongs to ONE server user. When another user signs in on the slot (logout then login,
+                // or a slot reused), the old rows are wiped so chats never show messages the account did not send/receive.
+                if (uid != 0L && verified[slot] != uid) {
+                    verifyOwner(d, uid)
+                    verified[slot] = uid
+                }
+                return d
             }
         }
+
+    private fun verifyOwner(d: SQLiteDatabase, uid: Long) {
+        try {
+            d.execSQL("CREATE TABLE IF NOT EXISTS pn_meta (k TEXT PRIMARY KEY, v TEXT)")
+            var owner: Long? = null
+            d.rawQuery("SELECT v FROM pn_meta WHERE k = 'owner'", null).use { if (it.moveToFirst()) owner = it.getString(0).toLongOrNull() }
+            var mixed = false
+            if (owner == null) {
+                // old database without a stamp: it is clean only when every message marked as mine was sent by this user
+                d.rawQuery("SELECT COUNT(*) FROM messages WHERE mine = 1 AND from_id != ?", arrayOf(uid.toString())).use { if (it.moveToFirst() && it.getLong(0) > 0) mixed = true }
+            } else if (owner != uid) mixed = true
+            if (mixed) {
+                val names = ArrayList<String>()
+                d.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('android_metadata', 'pn_meta')", null).use { while (it.moveToNext()) names.add(it.getString(0)) }
+                for (n in names) try { d.execSQL("DELETE FROM \"$n\"") } catch (_: Throwable) { }
+                try { PnSeq.reset(PnCtx.cur.slot) } catch (_: Throwable) { }
+            }
+            d.execSQL("INSERT OR REPLACE INTO pn_meta (k, v) VALUES ('owner', ?)", arrayOf(uid.toString()))
+        } catch (_: Throwable) { }
+    }
 
     /** Run many writes as one commit (a single disk sync instead of one per row). Re-entrant. */
     @Synchronized
