@@ -784,7 +784,7 @@ object PnPosts {
                     o.inJustDecodeBounds = true
                     BitmapFactory.decodeFile(ff.absolutePath, o)
                     if (o.outWidth <= 0 || o.outHeight <= 0) return null
-                    val loc = TLRPC.TL_fileLocation()
+                    val loc = TLRPC.TL_fileLocation_layer97()
                     loc.dc_id = 2
                     loc.volume_id = 7_900_000_000L + m.hashCode().toLong().and(0xffffffL)
                     loc.local_id = k + 1
