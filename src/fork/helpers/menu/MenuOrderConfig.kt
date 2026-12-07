@@ -267,7 +267,7 @@ class MainTabsMenuConfig(key: String) : MenuOrderConfig<MainTabsMenuConfig.Item>
         SEARCH("search", 6, R.string.Search, R.drawable.msg_search),
         SAVED("saved", 7, R.string.SavedMessages, R.drawable.msg_saved),
         ARCHIVE("archive", 8, R.string.ArchivedChats, R.drawable.msg_archive),
-        PLUGINS("plugins", 9, R.string.InuPlugins, R.drawable.entiny_plugins),
+        PLUGINS("plugins", 9, R.string.PnPostsTab, R.drawable.msg_channel),
         REELS("reels", 10, R.string.PnReelsTab, R.drawable.pn_ic_reels),
         NOTIFICATIONS("pn_notifications", 11, R.string.PnNotifsTab, R.drawable.pn_ic_bell),
         EXPLORE("pn_explore", 12, R.string.PnExploreTab, R.drawable.pn_ic_explore);
@@ -275,8 +275,7 @@ class MainTabsMenuConfig(key: String) : MenuOrderConfig<MainTabsMenuConfig.Item>
         override val isFeatureOn: Boolean
             get() = when (this) {
                 FEED -> FeedHelper.isEnabled()
-                PLUGINS -> !BuildConfig.INU_PLUGINLESS
-                REELS, NOTIFICATIONS, EXPLORE -> desu.inugram.helpers.privatenet.PnVirtualAccount.hasSession() && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(org.telegram.messenger.UserConfig.selectedAccount)
+                PLUGINS, REELS, NOTIFICATIONS, EXPLORE -> desu.inugram.helpers.privatenet.PnVirtualAccount.hasSession() && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(org.telegram.messenger.UserConfig.selectedAccount)
                 else -> true
             }
 
@@ -295,14 +294,14 @@ class MainTabsMenuConfig(key: String) : MenuOrderConfig<MainTabsMenuConfig.Item>
     override fun itemByKey(key: String): Item? = Item.forKey(key)
 
     override fun read(prefs: SharedPreferences): List<MenuOrderEntry<Item>> {
-        if (!prefs.getBoolean("pn_bar_v24", false)) {
+        if (!prefs.getBoolean("pn_bar_v25", false)) {
             // One-time bar layout: Chats, Explore, Reels (centre), Notifications, Profile. Settings moved to the chats top bar.
-            val on = listOf(Item.CHATS, Item.EXPLORE, Item.REELS, Item.NOTIFICATIONS, Item.PROFILE)
+            val on = listOf(Item.CHATS, Item.EXPLORE, Item.REELS, Item.PLUGINS, Item.NOTIFICATIONS, Item.PROFILE)
             val list = on.map { MenuOrderEntry(it, true) } + Item.entries.filter { it !in on }.map { MenuOrderEntry(it, false) }
             try {
                 val arr = JSONArray()
                 for (e in list) arr.put(JSONObject().apply { put("k", e.item.key); put("e", e.enabled) })
-                prefs.edit().putString(this.key, arr.toString()).putBoolean("pn_bar_v24", true).apply()
+                prefs.edit().putString(this.key, arr.toString()).putBoolean("pn_bar_v25", true).apply()
             } catch (_: Throwable) {}
             return list
         }
@@ -314,7 +313,7 @@ class MainTabsMenuConfig(key: String) : MenuOrderConfig<MainTabsMenuConfig.Item>
     }
 
     companion object {
-        private val OFF_BY_DEFAULT = setOf(Item.CALLS, Item.FEED, Item.SEARCH, Item.SAVED, Item.ARCHIVE, Item.PLUGINS)
+        private val OFF_BY_DEFAULT = setOf(Item.CALLS, Item.FEED, Item.SEARCH, Item.SAVED, Item.ARCHIVE)
     }
 }
 

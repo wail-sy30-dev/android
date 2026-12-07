@@ -842,13 +842,13 @@ object PnReels {
                 if (cuid > 0) line.setOnClickListener { dlg.dismiss(); PnProfile.openUser(this@ReelsFragment, cuid, u) }
                 if (c.get("can_delete")?.asBoolean == true) {
                     line.setOnLongClickListener {
-                        android.app.AlertDialog.Builder(act)
+                        org.telegram.ui.ActionBar.AlertDialog.Builder(act)
                             .setMessage(t("Delete this comment?", "حذف هذا التعليق؟"))
                             .setPositiveButton(t("Delete", "حذف")) { _, _ ->
                                 call("reel.comment_delete", mapOf("comment_id" to c.get("id").asInt)) { res ->
                                     if (PnClient.ok(res)) { listBox.removeView(line); r.set("comments", (r.int("comments") - 1).coerceAtLeast(0)); p.bindCounts() } else toast(t("Could not delete", "تعذر الحذف"))
                                 }
-                            }.setNegativeButton(android.R.string.cancel, null).show()
+                            }.setNegativeButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.Cancel), null).show()
                         true
                     }
                 }
@@ -907,7 +907,7 @@ object PnReels {
             if (scope != "mine") { labels.add(t("My reels", "ريلزي")); acts.add { setScope("mine") } }
             if (scope != "saved") { labels.add(t("Saved", "المحفوظة")); acts.add { setScope("saved") } }
             labels.add(t("Activity", "النشاط")); acts.add { activity() }
-            android.app.AlertDialog.Builder(act)
+            org.telegram.ui.ActionBar.AlertDialog.Builder(act)
                 .setItems(labels.toTypedArray()) { _, i -> acts[i]() }
                 .show()
         }
@@ -915,9 +915,9 @@ object PnReels {
         private fun activity() {
             val act = parentActivity ?: return
             val log = activityLog()
-            if (log.isEmpty()) { android.app.AlertDialog.Builder(act).setMessage(t("No activity yet", "لا يوجد نشاط بعد")).setPositiveButton(android.R.string.ok, null).show(); return }
+            if (log.isEmpty()) { org.telegram.ui.ActionBar.AlertDialog.Builder(act).setMessage(t("No activity yet", "لا يوجد نشاط بعد")).setPositiveButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OK), null).show(); return }
             val labels = log.map { describe(it) + "  (" + ago(it.get("ts").asLong) + ")" }.toTypedArray()
-            android.app.AlertDialog.Builder(act)
+            org.telegram.ui.ActionBar.AlertDialog.Builder(act)
                 .setTitle(t("Activity", "النشاط"))
                 .setItems(labels) { _, i -> open(this, log[i].get("reel_id").asInt) }
                 .show()
@@ -925,7 +925,7 @@ object PnReels {
 
         private fun confirmDelete(r: Reel) {
             val act = parentActivity ?: return
-            android.app.AlertDialog.Builder(act)
+            org.telegram.ui.ActionBar.AlertDialog.Builder(act)
                 .setMessage(t("Delete this reel?", "حذف هذا الريل؟"))
                 .setPositiveButton(t("Delete", "حذف")) { _, _ ->
                     call("reel.delete", mapOf("reel_id" to r.id)) { res ->
@@ -937,7 +937,7 @@ object PnReels {
                         } else toast(t("Could not delete", "تعذر الحذف"))
                     }
                 }
-                .setNegativeButton(android.R.string.cancel, null).show()
+                .setNegativeButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.Cancel), null).show()
         }
 
         // ---- posting ----

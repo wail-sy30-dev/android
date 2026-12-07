@@ -245,19 +245,21 @@ object PnStockLogin {
             }
             val input = EditText(act)
             input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            val b = android.app.AlertDialog.Builder(act)
+            val b = org.telegram.ui.ActionBar.AlertDialog.Builder(act)
             b.setTitle(LocaleController.getString(if (isNew) R.string.InuPnPinPromptNew else R.string.InuPnPinPrompt))
             b.setView(input)
-            b.setCancelable(false)
-            b.setPositiveButton(android.R.string.ok) { _, _ ->
+            b.setPositiveButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.OK)) { _, _ ->
                 val pin = input.text.toString()
                 if (!pin.matches(Regex("[A-Za-z0-9]{4,32}"))) {
                     toast(LocaleController.getString(R.string.InuPnWeakPin))
                     askPin(isNew, cb)
                 } else cb(pin)
             }
-            b.setNegativeButton(android.R.string.cancel) { _, _ -> cb(null) }
-            b.show()
+            b.setNegativeButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.Cancel)) { _, _ -> cb(null) }
+            val dlg = b.create()
+            dlg.setCancelable(false)
+            dlg.setCanceledOnTouchOutside(false)
+            dlg.show()
         }
     }
 

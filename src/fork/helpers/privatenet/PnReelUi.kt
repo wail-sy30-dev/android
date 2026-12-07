@@ -330,7 +330,11 @@ class PnUserListFragment(private val sid: Long, private val followers: Boolean) 
 }
 
 /** 3-column grid of one account's reel thumbnails (18 per page, thumbnails lazy). A tap opens the player at that reel. */
-class PnReelGridFragment(private val sid: Long, private val title: String) : BaseFragment() {
+class PnReelGridFragment(private val sid: Long, private val title: String) : BaseFragment(), PnPosts.Card.Host {
+    private var postList: PnPosts.PostList? = null
+    override fun fragment(): BaseFragment? = this
+    override fun onRemoved(id: Long) { postList?.remove(id) }
+    override fun openComments(post: JsonObject, onCount: (Int) -> Unit) = PnPosts.showComments(this, postList?.sess ?: PnCtx.cur, post, onCount)
     private val items = ArrayList<JsonObject>()
     private var loading = false
     private var done = false
@@ -379,7 +383,43 @@ class PnReelGridFragment(private val sid: Long, private val title: String) : Bas
                 if (lm.findLastVisibleItemPosition() >= items.size - 6) loadMore()
             }
         })
-        root.addView(rv, FrameLayout.LayoutParams(-1, -1))
+        val barH = dp(44)
+        root.addView(rv, FrameLayout.LayoutParams(-1, -1).also { it.topMargin = barH })
+        val bar = LinearLayout(context)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        bar.setBackgroundColor(col(Theme.key_windowBackgroundWhite))
+        val tabR = TextView(context); val tabP = TextView(context)
+        for ((i, t) in listOf(tabR, tabP).withIndex()) {
+            t.text = if (i == 0) tr("Reels", "ريلز") else tr("Posts", "المنشورات")
+            t.gravity = Gravity.CENTER
+            t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
+            t.setTypeface(AndroidUtilities.bold())
+            bar.addView(t, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        val postsHolder = FrameLayout(context)
+        postsHolder.visibility = View.GONE
+        postsHolder.setBackgroundColor(col(Theme.key_windowBackgroundWhite))
+        fun select(posts: Boolean) {
+            tabR.setTextColor(col(if (!posts) Theme.key_windowBackgroundWhiteBlueHeader else Theme.key_windowBackgroundWhiteGrayText))
+            tabP.setTextColor(col(if (posts) Theme.key_windowBackgroundWhiteBlueHeader else Theme.key_windowBackgroundWhiteGrayText))
+            rv.visibility = if (posts) View.GONE else View.VISIBLE
+            postsHolder.visibility = if (posts) View.VISIBLE else View.GONE
+            if (posts) {
+                if (postList == null) {
+                    PnVirtualAccount.ensureCtx()
+                    val l = PnPosts.PostList(context, this, "user", sid, dp(24))
+                    postList = l
+                    postsHolder.addView(l.root, FrameLayout.LayoutParams(-1, -1))
+                }
+                postList?.ensureLoaded()
+            }
+        }
+        tabR.setOnClickListener { select(false) }
+        tabP.setOnClickListener { select(true) }
+        select(false)
+        root.addView(postsHolder, FrameLayout.LayoutParams(-1, -1).also { it.topMargin = barH })
+        root.addView(bar, FrameLayout.LayoutParams(-1, barH))
         val e = TextView(context)
         e.setTextColor(col(Theme.key_windowBackgroundWhiteGrayText)); e.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
         e.text = tr("No reels yet", "لا توجد ريلز بعد")

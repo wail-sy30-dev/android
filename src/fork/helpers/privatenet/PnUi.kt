@@ -28,7 +28,7 @@ object PnUi {
     @JvmStatic
     fun confirmDelete(f: BaseFragment) {
         val act = f.parentActivity ?: return
-        val b = android.app.AlertDialog.Builder(act)
+        val b = org.telegram.ui.ActionBar.AlertDialog.Builder(act)
         b.setTitle(deleteLabel())
         b.setMessage(if (ar()) "هل أنت متأكد؟ لا يمكن التراجع." else "Are you sure? This cannot be undone.")
         b.setPositiveButton(if (ar()) "حذف" else "Delete") { _, _ ->
@@ -42,7 +42,7 @@ object PnUi {
                 }
             })
         }
-        b.setNegativeButton(android.R.string.cancel, null)
+        b.setNegativeButton(org.telegram.messenger.LocaleController.getString(org.telegram.messenger.R.string.Cancel), null)
         b.show()
     }
 }

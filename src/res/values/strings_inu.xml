@@ -2539,6 +2539,7 @@
     <string name="InuPnPinPrompt">Account password</string>
     <string name="InuPnWeakPin">Password: 4-32 letters or digits</string>
     <string name="InuPnWrongPin">Wrong password, trying a fresh code</string>
+    <string name="PnPostsTab">Posts</string>
     <string name="PnReelsTab">Reels</string>
     <string name="PnNotifsTab">Notifications</string>
     <string name="PnExploreTab">Explore</string>

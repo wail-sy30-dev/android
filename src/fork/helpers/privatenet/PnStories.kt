@@ -58,7 +58,7 @@ object PnStories {
         val ar = java.util.Locale.getDefault().language == "ar"
         val vals = intArrayOf(5, 100, 1000, 0)
         val labels = arrayOf("5", "100", "1000", if (ar) "بلا حد" else "Unlimited")
-        android.app.AlertDialog.Builder(ctx)
+        org.telegram.ui.ActionBar.AlertDialog.Builder(ctx)
             .setTitle(if (ar) "الحد الأقصى للقصص النشطة" else "Most live stories at once")
             .setItems(labels) { _, i -> capPrefs().edit().putInt("cap", vals[i]).apply(); applyCap(); done.run() }
             .setNegativeButton(if (ar) "إلغاء" else "Cancel", null)
@@ -78,11 +78,12 @@ object PnStories {
             try {
                 val act = org.telegram.ui.LaunchActivity.instance
                 if (act == null) { res.set(24); latch.countDown(); return@runOnUIThread }
-                val b = android.app.AlertDialog.Builder(act)
+                val b = org.telegram.ui.ActionBar.AlertDialog.Builder(act)
                 b.setTitle(if (ar) "مدة بقاء القصة" else "Keep the story for")
                 b.setItems(labels) { _, i -> res.set(HOURS[i]); latch.countDown() }
-                b.setOnCancelListener { latch.countDown() }
-                b.show()
+                val dlg = b.create()
+                dlg.setOnCancelListener { latch.countDown() }
+                dlg.show()
             } catch (_: Throwable) { res.set(24); latch.countDown() }
         }
         try { latch.await(300, java.util.concurrent.TimeUnit.SECONDS) } catch (_: InterruptedException) {}

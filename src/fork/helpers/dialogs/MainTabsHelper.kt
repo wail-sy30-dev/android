@@ -241,7 +241,7 @@ object MainTabsHelper {
             MainTabsMenuConfig.Item.SEARCH -> GlassTabView.TabAnimation.INU_SEARCH
             MainTabsMenuConfig.Item.SAVED -> GlassTabView.TabAnimation.INU_SAVED
             MainTabsMenuConfig.Item.ARCHIVE -> GlassTabView.TabAnimation.INU_ARCHIVE
-            MainTabsMenuConfig.Item.PLUGINS -> GlassTabView.TabAnimation.INU_PLUGINS
+            MainTabsMenuConfig.Item.PLUGINS -> GlassTabView.TabAnimation.INU_FEED
             MainTabsMenuConfig.Item.REELS -> GlassTabView.TabAnimation.INU_REELS
             MainTabsMenuConfig.Item.NOTIFICATIONS -> GlassTabView.TabAnimation.INU_NOTIFS
             MainTabsMenuConfig.Item.EXPLORE -> GlassTabView.TabAnimation.INU_EXPLORE
@@ -279,11 +279,7 @@ object MainTabsHelper {
 
     @JvmStatic
     fun createPluginsTab(): BaseFragment? {
-        // #if PLUGINS
-        return PluginsActivity(hasMainTabs = true)
-        // #else
-        return null
-        // #endif
+        return desu.inugram.helpers.privatenet.PnPosts.createTab()
     }
 
 

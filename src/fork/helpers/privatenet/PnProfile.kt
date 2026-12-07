@@ -32,7 +32,7 @@ object PnProfile {
     @JvmStatic
     fun followingText(userId: Long): String = t("Following", "يتابع")
     @JvmStatic
-    fun reelsText(userId: Long): String = t("Reels", "ريلز")
+    fun reelsText(userId: Long): String = t("Reels & posts", "ريلز ومنشورات")
 
     @JvmStatic
     fun followersValue(userId: Long): String = cache[serverId(userId)]?.followers?.toString() ?: ""
