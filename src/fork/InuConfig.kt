@@ -2005,6 +2005,9 @@ val MEMORY_TRIM = BoolItem("memory_trim", true)
     val MAP_PREVIEW_PROVIDER = MapPreviewProviderItem()
 
     @JvmField
+    val PN_KEEP_ALIVE = BoolItem("pn_keep_alive", true, exportable = false)
+
+    @JvmField
     val UPDATES_ENABLED = BoolItem("updates_enabled", true, exportable = false)
 
     @JvmField

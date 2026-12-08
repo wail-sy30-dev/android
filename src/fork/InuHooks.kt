@@ -249,6 +249,7 @@ object InuHooks {
     @JvmStatic
     fun onResume(launchActivity: LaunchActivity) {
         try { desu.inugram.helpers.privatenet.PnUpdater.onResume(launchActivity) } catch (_: Throwable) {}
+        try { desu.inugram.helpers.privatenet.PnKeepAlive.sync() } catch (_: Throwable) {}
         SplashScreenHelper.sync(launchActivity)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             MonetHelper.refreshMonetThemeIfChanged()

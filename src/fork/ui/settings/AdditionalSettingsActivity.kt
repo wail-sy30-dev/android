@@ -62,6 +62,14 @@ class AdditionalSettingsActivity : SettingsPageActivity(), NotificationCenter.No
         )
         items.add(UItem.asShadow(null))
 
+        items.add(UItem.asHeader(desu.inugram.helpers.privatenet.PnReels.t("Calls", "المكالمات")))
+        items.add(
+            UItem.asCheck(
+                TOGGLE_PN_KEEP_ALIVE,
+                desu.inugram.helpers.privatenet.PnReels.t("Stay connected to ring when the app is closed", "البقاء متصلاً لاستقبال المكالمات والتطبيق مغلق"),
+            ).setChecked(InuConfig.PN_KEEP_ALIVE.value)
+        )
+        items.add(UItem.asShadow(null))
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.InuLogs)))
         items.add(
@@ -150,6 +158,19 @@ class AdditionalSettingsActivity : SettingsPageActivity(), NotificationCenter.No
             TOGGLE_SETTINGS_WEB_LINKS -> {
                 (view as? NotificationsCheckCell)?.isChecked = InuConfig.SETTINGS_WEB_LINKS.toggle()
                 SearchRegistry.refreshLinks()
+            }
+
+            TOGGLE_PN_KEEP_ALIVE -> {
+                val new = InuConfig.PN_KEEP_ALIVE.toggle()
+                (view as? org.telegram.ui.Cells.TextCheckCell)?.isChecked = new
+                desu.inugram.helpers.privatenet.PnKeepAlive.sync()
+                if (new) {
+                    val c = context
+                    if (c != null) {
+                        desu.inugram.helpers.privatenet.PnKeepAlive.openFullScreenSettings(c)
+                        desu.inugram.helpers.privatenet.PnKeepAlive.openBatterySettings(c)
+                    }
+                }
             }
 
             TOGGLE_LOGS_ENABLED -> {
@@ -434,6 +455,7 @@ class AdditionalSettingsActivity : SettingsPageActivity(), NotificationCenter.No
         private val TOGGLE_AUTO_UPDATE_CHECK = InuUtils.generateId()
         private val TOGGLE_UPDATES_INCLUDE_BETA = InuUtils.generateId()
         private val TOGGLE_HIDE_DEV_BADGES = InuUtils.generateId()
+        private val TOGGLE_PN_KEEP_ALIVE = InuUtils.generateId()
         private val TOGGLE_LOGS_ENABLED = InuUtils.generateId()
         private val TOGGLE_LOGS_REDACT = InuUtils.generateId()
         private val BUTTON_DONATE = InuUtils.generateId()

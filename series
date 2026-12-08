@@ -770,3 +770,4 @@ feature/privatenet-call-relay5.patch
 feature/privatenet-call-relay6.patch
 feature/privatenet-update-off.patch
 feature/privatenet-call-1to1.patch
+feature/privatenet-keepalive.patch
