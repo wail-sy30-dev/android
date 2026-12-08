@@ -31,6 +31,7 @@ object PnStore {
                 val d = dbs.getOrPut(slot) {
                     Helper(ApplicationLoader.applicationContext, "aboothmangram_pn_acct_$slot.db").writableDatabase.also {
                         it.execSQL("CREATE TABLE IF NOT EXISTS tomb (peer_type TEXT NOT NULL, peer_id INTEGER NOT NULL, id INTEGER NOT NULL, PRIMARY KEY (peer_type, peer_id, id))")
+                        it.execSQL("CREATE TABLE IF NOT EXISTS floors (peer_type TEXT NOT NULL, peer_id INTEGER NOT NULL, floor INTEGER NOT NULL, PRIMARY KEY (peer_type, peer_id))")
                     }
                 }
                 // full53: a slot database belongs to ONE server user. When another user signs in on the slot (logout then login,
@@ -324,6 +325,7 @@ object PnStore {
         try { db.delete("messages", "peer_type = 'channel' AND peer_id = ?", arrayOf(id)) } catch (_: Throwable) {}
         try { db.delete("dsettings", "peer_type = 'channel' AND peer_id = ?", arrayOf(id)) } catch (_: Throwable) {}
         try { db.delete("tomb", "peer_type = 'channel' AND peer_id = ?", arrayOf(id)) } catch (_: Throwable) {}
+        try { db.delete("floors", "peer_type = 'channel' AND peer_id = ?", arrayOf(id)) } catch (_: Throwable) {}
         db.delete("channels", "id = ?", arrayOf(id))
     }
 
@@ -543,6 +545,25 @@ object PnStore {
         return db.rawQuery("SELECT MAX(id) FROM messages WHERE peer_type = 'user' AND peer_id = ? AND mine = 1 AND read = 1", arrayOf(peerId.toString())).use {
             if (it.moveToFirst() && !it.isNull(0)) it.getInt(0) else 0
         }
+    }
+
+    // ---- history floor: how far down the stored history is contiguous (0 unknown, >0 an id, -1 fully fetched) ----
+
+    fun historyFloor(peerType: String, peerId: Long): Long =
+        db.rawQuery("SELECT floor FROM floors WHERE peer_type = ? AND peer_id = ?", arrayOf(peerType, peerId.toString())).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+
+    @Synchronized
+    fun setHistoryFloor(peerType: String, peerId: Long, floor: Long) {
+        val v = ContentValues()
+        v.put("peer_type", peerType); v.put("peer_id", peerId); v.put("floor", floor)
+        db.insertWithOnConflict("floors", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    /** An unanchored newest-page fetch makes the newest block contiguous down to its oldest row; only initializes an unknown floor. */
+    fun noteNewestPage(peerType: String, peerId: Long, ids: Collection<Long>) {
+        if (ids.isEmpty() || historyFloor(peerType, peerId) != 0L) return
+        val m = ids.filter { it < SVC_BASE }.minOrNull() ?: return
+        setHistoryFloor(peerType, peerId, m)
     }
 
     // ---- reads ----

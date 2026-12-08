@@ -911,12 +911,16 @@ object PnApi {
     }
 
     private fun history(peer: Peer, req: TLRPC.TL_messages_getHistory, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?) {
+        // full59: a channel we can read but hold no role for (membership made server-side) re-syncs roles in the background
+        if (peer.type == "channel" && PnStore.getChannel(peer.id)?.role.isNullOrEmpty()) PnBridge.membershipSync()
         val limit = req.limit.coerceIn(1, 100)
         val offsetId = if (req.offset_id > 0) req.offset_id.toLong() else 0L
         val addOffset = req.add_offset
         // Same rule as Telegram: newest-first list, start at the first message older than offset_id, then shift by add_offset.
         fun slice(): Pair<List<PnStore.StoredMessage>, Boolean> {
-            val desc = PnStore.history(peer.type, peer.id, 3000).reversed()
+            // full59: below the floor the store is sparse (old orphan blocks); never serve it as contiguous history
+            val floor = PnStore.historyFloor(peer.type, peer.id)
+            val desc = PnStore.history(peer.type, peer.id, 3000).filter { floor <= 0 || it.id >= floor || it.id >= PnStore.SVC_BASE }.reversed()
             val p = if (offsetId > 0) desc.indexOfFirst { it.id < offsetId }.let { if (it < 0) desc.size else it } else 0
             val start = (p + addOffset).coerceAtLeast(0)
             val sub = desc.drop(start).take(limit)
@@ -928,17 +932,23 @@ object PnApi {
         }
         fun more() {
             val (sub, needMore) = slice()
-            if (!needMore || exhausted || !PnClient.isReady) {
+            val floor = PnStore.historyFloor(peer.type, peer.id)
+            if (!needMore || exhausted || floor == -1L || !PnClient.isReady) {
                 reply(onComplete, ts, build(peer, sub), null)
                 return
             }
-            val oldest = PnStore.history(peer.type, peer.id, 3000).filter { it.id < PnStore.SVC_BASE }.minOfOrNull { it.id } ?: 0L
+            // full59: continue right below the contiguous newest block (the floor), never below an old orphan block
+            val oldest = if (floor > 0) floor
+            else sub.filter { it.id < PnStore.SVC_BASE }.minOfOrNull { it.id }
+                ?: PnStore.history(peer.type, peer.id, 3000).filter { it.id < PnStore.SVC_BASE }.minOfOrNull { it.id } ?: 0L
             val params = if (peer.type == "channel") mapOf("channel" to peer.id, "limit" to 100, "before_id" to oldest) else mapOf("peer" to peer.id, "limit" to 100, "before_id" to oldest)
             val live = {
                 PnClient.requestWhenReady(if (peer.type == "channel") "channel.history" else "msg.history", params) { res ->
                     var n = 0
-                    if (PnClient.ok(res)) PnStore.inTx { res.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)); n++ } }
-                    if (n == 0) exhausted = true
+                    var minId = Long.MAX_VALUE
+                    if (PnClient.ok(res)) PnStore.inTx { res.getAsJsonArray("messages")?.forEach { val m = PnClient.parseMessage(it.asJsonObject); PnStore.saveMessage(m); if (m.id < PnStore.SVC_BASE) minId = minOf(minId, m.id); n++ } }
+                    if (n == 0) { PnStore.setHistoryFloor(peer.type, peer.id, -1L); exhausted = true }
+                    else if (minId != Long.MAX_VALUE) PnStore.setHistoryFloor(peer.type, peer.id, minId)
                     more()
                 }
             }
@@ -949,6 +959,7 @@ object PnApi {
                 if (mid == null) { live(); return@requestWhenReady }
                 Thread {
                     var n = 0
+                    var minId = Long.MAX_VALUE
                     try {
                         val body = PnMedia.fetchSnapPage(mid)
                         if (body != null) {
@@ -956,12 +967,12 @@ object PnApi {
                             PnStore.inTx {
                                 arr?.forEach {
                                     val m = PnClient.parseMessage(it.asJsonObject)
-                                    if (m.id < oldest) { PnStore.saveMessage(m); n++ }
+                                    if (m.id < oldest) { PnStore.saveMessage(m); if (m.id < PnStore.SVC_BASE) minId = minOf(minId, m.id); n++ }
                                 }
                             }
                         }
                     } catch (_: Throwable) { n = 0 }
-                    if (n == 0) live() else more()
+                    if (n == 0) live() else { if (minId != Long.MAX_VALUE) PnStore.setHistoryFloor(peer.type, peer.id, minId); more() }
                 }.start()
             }
         }
@@ -984,6 +995,7 @@ object PnApi {
                         PnStore.saveMessage(m)
                     }
                     PnStore.reconcile(peer.type, peer.id, ids, 100)
+                    PnStore.noteNewestPage(peer.type, peer.id, ids)
                 }
                 PnFresh.mark(peer.type, peer.id)
             }

@@ -181,6 +181,7 @@ class PnSession(var slot: Int) {
                         PnStore.saveMessage(m)
                     }
                     PnStore.reconcile(t, id, ids, 30)
+                    PnStore.noteNewestPage(t, id, ids)
                 }
                 PnFresh.mark(t, id)
             }
@@ -404,14 +405,25 @@ class PnSession(var slot: Int) {
                 val c = PnClient.parseChannel(ch)
                 PnStore.saveChannel(c)
                 PnStore.saveMessage(m)
+                // full59: posts arriving for a channel we hold no role for means our membership state is stale
+                if (c.role.isNullOrEmpty()) PnBridge.membershipSync()
                 l?.onNewChannelMessage(m, c)
                 PnBridge.onIncoming(m)
             }
             "channel.updated" -> {
                 val c = PnClient.parseChannel(obj.getAsJsonObject("channel"))
                 PnStore.saveChannel(c)
+                if (c.role.isNullOrEmpty()) PnBridge.membershipSync()
                 PnBridge.onChannelChanged(c.id)
                 PnCache.channelChanged(c.id)
+            }
+            "channel.member" -> {
+                // full59: server pushed our membership (role inside the event); heals Join-bar/avatar/composer at once
+                val c = PnClient.parseChannel(obj.getAsJsonObject("channel"))
+                val role = obj.get("role")?.takeIf { !it.isJsonNull }?.asString
+                PnStore.saveChannel(c.copy(role = role ?: c.role))
+                PnBridge.onChannelChanged(c.id)
+                PnBridge.sync()
             }
             "msg.edited" -> {
                 val m = PnClient.parseMessage(obj.getAsJsonObject("message"))
@@ -717,6 +729,7 @@ class PnSession(var slot: Int) {
                             PnStore.saveMessage(m)
                         }
                         PnStore.reconcile("user", peer, ids, 100)
+                        PnStore.noteNewestPage("user", peer, ids)
                     }
                     PnFresh.mark("user", peer)
                 }
@@ -735,6 +748,7 @@ class PnSession(var slot: Int) {
                         PnStore.saveMessage(m)
                     }
                     PnStore.reconcile("user", peer, ids, 30)
+                    PnStore.noteNewestPage("user", peer, ids)
                 }
                 // changed chat: edits made while we were away must reach the stock cache too
                 hr.getAsJsonArray("messages")?.forEach { try { val m = PnClient.parseMessage(it.asJsonObject); if (m.edited > 0L) PnLive.replace("user", peer, m.id) } catch (_: Throwable) {} }
@@ -754,6 +768,7 @@ class PnSession(var slot: Int) {
                         PnStore.saveMessage(m)
                     }
                     PnStore.reconcile("channel", id, ids, 100)
+                    PnStore.noteNewestPage("channel", id, ids)
                 }
                 if (replaceEdited) hr.getAsJsonArray("messages")?.forEach { try { val m = PnClient.parseMessage(it.asJsonObject); if (m.edited > 0L) PnLive.replace("channel", id, m.id) } catch (_: Throwable) {} }
                 PnFresh.mark("channel", id)

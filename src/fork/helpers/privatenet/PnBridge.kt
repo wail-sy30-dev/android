@@ -21,6 +21,27 @@ object PnBridge {
     fun userPeerId(serverUserId: Long) = PnVirtualAccount.ID_BASE + serverUserId
     fun channelChatId(serverChannelId: Long) = CHANNEL_ID_BASE + serverChannelId
 
+    /**
+     * full59: membership made on the server (migration, an admin tool) reaches the phone only via channel.my,
+     * which runs on connect/resume. A channel that shows activity while we hold no role for it re-syncs roles here,
+     * so the Join bar, the letter avatar and the blocked composer heal without waiting for a reconnect.
+     */
+    private var membershipSyncAt = 0L
+
+    @JvmStatic
+    fun membershipSync() {
+        val now = System.currentTimeMillis()
+        if (now - membershipSyncAt < 120_000L) return
+        membershipSyncAt = now
+        PnClient.requestWhenReady("channel.my") { cr ->
+            if (!PnClient.ok(cr)) return@requestWhenReady
+            try {
+                PnStore.inTx { cr.getAsJsonArray("channels")?.forEach { PnStore.saveChannel(PnClient.parseChannel(it.asJsonObject)) } }
+            } catch (_: Throwable) {}
+            sync()
+        }
+    }
+
     /** Debounced per account: rebuild the native chat list from the local store. */
     /** A channel/group is gone for me (deleted, kicked, or missing from the server list): clear local data and the stock dialog. */
     @JvmStatic
