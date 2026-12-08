@@ -127,7 +127,7 @@ object PnMigrateServer {
                         mode = "setup"
                         // full58: api_id/api_hash are pre-set on the server; only the phone is asked
                         show(e1, "", 0, false); show(e2, "", 0, false)
-                        show(e3, t("Phone with country code, e.g. +9639...", "رقم الهاتف مع رمز الدولة +963..."), InputType.TYPE_CLASS_PHONE, true)
+                        show(e3, t("Phone number with country code", "رقم الهاتف مع رمز الدولة"), InputType.TYPE_CLASS_PHONE, true)
                         pos().text = t("I agree, connect", "أوافق، اتصال"); pos().isEnabled = true
                         neu().visibility = android.view.View.GONE
                         if (beta) msg(t("IMPORTANT: logging in gives our server a full-access session of your Telegram account. It is stored ENCRYPTED on our server, used only to read the public channel you choose and copy it, and deleted when you tap Log out and delete. Telegram may flag logins from a server. Only continue if you accept this. " + "Telegram BETA (test servers): enter a test-environment phone number. No api_id or api_hash needed. The session stays saved on the server, encrypted.", "مهم: تسجيل الدخول يمنح خادمنا جلسة بصلاحيات كاملة على حسابك في تلغرام. تُخزَّن مشفّرة على خادمنا، وتُستخدم فقط لقراءة القناة العامة التي تختارها ونسخها، وتُحذف عند الضغط على تسجيل الخروج والحذف. قد يعتبر تلغرام الدخول من خادم مشبوهًا. تابع فقط إذا كنت موافقًا. " + "تلغرام بيتا (الخوادم التجريبية): أدخل رقم هاتف حساب تجريبي. لا حاجة إلى api_id أو api_hash. تبقى الجلسة محفوظة ومشفّرة على الخادم.") + errLine, lastJobMsg)

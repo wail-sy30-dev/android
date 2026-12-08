@@ -23,7 +23,7 @@ object PnClient {
         val id: Long, val title: String, val username: String, val role: String?,
         val about: String = "", val kind: String = "channel", val members: Int = 0, val photo: Long = 0,
         val defaultBanned: Int = 0, val slowSeconds: Int = 0, val welcome: String = "", val verified: Boolean = false, val cflags: Int = 0,
-        val linked: Long = 0,
+        val linked: Long = 0, val pts: Long = 0,
     )
 
     interface Events {
@@ -92,6 +92,7 @@ object PnClient {
             verified = o.get("verified")?.takeIf { !it.isJsonNull }?.let { it.asInt != 0 } ?: false,
             cflags = o.get("cflags")?.takeIf { !it.isJsonNull }?.asInt ?: 0,
             linked = o.get("linked_id")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
+            pts = o.get("pts")?.takeIf { !it.isJsonNull }?.asLong ?: 0,
         ).also { c ->
             if (c.linked > 0 && c.kind != "group") PnComments.setLinked(c.id, c.linked)
         }

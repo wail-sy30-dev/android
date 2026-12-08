@@ -32,6 +32,7 @@ object PnStore {
                     Helper(ApplicationLoader.applicationContext, "aboothmangram_pn_acct_$slot.db").writableDatabase.also {
                         it.execSQL("CREATE TABLE IF NOT EXISTS tomb (peer_type TEXT NOT NULL, peer_id INTEGER NOT NULL, id INTEGER NOT NULL, PRIMARY KEY (peer_type, peer_id, id))")
                         it.execSQL("CREATE TABLE IF NOT EXISTS floors (peer_type TEXT NOT NULL, peer_id INTEGER NOT NULL, floor INTEGER NOT NULL, PRIMARY KEY (peer_type, peer_id))")
+                        it.execSQL("CREATE TABLE IF NOT EXISTS chpts (peer_id INTEGER PRIMARY KEY, pts INTEGER NOT NULL DEFAULT 0)")
                     }
                 }
                 // full53: a slot database belongs to ONE server user. When another user signs in on the slot (logout then login,
@@ -326,6 +327,7 @@ object PnStore {
         try { db.delete("dsettings", "peer_type = 'channel' AND peer_id = ?", arrayOf(id)) } catch (_: Throwable) {}
         try { db.delete("tomb", "peer_type = 'channel' AND peer_id = ?", arrayOf(id)) } catch (_: Throwable) {}
         try { db.delete("floors", "peer_type = 'channel' AND peer_id = ?", arrayOf(id)) } catch (_: Throwable) {}
+        try { db.delete("chpts", "peer_id = ?", arrayOf(id)) } catch (_: Throwable) {}
         db.delete("channels", "id = ?", arrayOf(id))
     }
 
@@ -557,6 +559,30 @@ object PnStore {
         val v = ContentValues()
         v.put("peer_type", peerType); v.put("peer_id", peerId); v.put("floor", floor)
         db.insertWithOnConflict("floors", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    // ---- channel pts: Telegram-style per-channel update counter for difference sync (full60) ----
+
+    fun channelPts(channelId: Long): Long =
+        db.rawQuery("SELECT pts FROM chpts WHERE peer_id = ?", arrayOf(channelId.toString())).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+
+    @Synchronized
+    fun setChannelPts(channelId: Long, pts: Long) {
+        if (pts <= 0) return
+        val v = ContentValues()
+        v.put("peer_id", channelId); v.put("pts", pts)
+        db.insertWithOnConflict("chpts", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    /** Live-event pts: stores it when it continues the known sequence; false means the jump skipped events. */
+    @Synchronized
+    fun noteLivePts(channelId: Long, pts: Long): Boolean {
+        if (pts <= 0) return true
+        val cur = channelPts(channelId)
+        if (cur == 0L) { setChannelPts(channelId, pts); return true }
+        if (pts <= cur) return true
+        setChannelPts(channelId, pts)
+        return pts == cur + 1
     }
 
     /** An unanchored newest-page fetch makes the newest block contiguous down to its oldest row; only initializes an unknown floor. */

@@ -166,6 +166,8 @@ class PnSession(var slot: Int) {
                     for (lc in PnStore.allChannels()) if (!lc.role.isNullOrEmpty() && lc.id !in alive) PnBridge.dropChannel(lc.id)
                 } catch (_: Throwable) {}
                 PnBridge.sync()
+                val need = ptsPlan(chans)
+                if (need.isNotEmpty()) channelDiff(need)
             }
         }
         val t = PnResume.type ?: return
@@ -377,8 +379,77 @@ class PnSession(var slot: Int) {
         pending.remove(id)?.invoke(obj)
     }
 
+    // ---- full60: Telegram-style channel difference sync (pts) ----
+    @Volatile private var replaying = false
+    private val diffAt = ConcurrentHashMap<Long, Long>()
+
+    private fun eventChannelId(obj: JsonObject): Long {
+        val c = obj.get("channel") ?: return 0L
+        return try { if (c.isJsonObject) c.asJsonObject.get("id").asLong else c.asLong } catch (_: Throwable) { 0L }
+    }
+
+    /** Live event carrying a pts: advance the stored counter; a skipped number means a missed event, so ask the server for the difference. */
+    private fun notePtsFromEvent(obj: JsonObject) {
+        try {
+            val pts = obj.get("pts")?.takeIf { !it.isJsonNull }?.asLong ?: return
+            val cid = eventChannelId(obj)
+            if (cid <= 0L) return
+            if (!PnStore.noteLivePts(cid, pts) && !replaying) {
+                val now = System.currentTimeMillis()
+                if (now - (diffAt[cid] ?: 0L) > 5_000L) { diffAt[cid] = now; channelDiff(listOf(cid)) }
+            }
+        } catch (_: Throwable) {}
+    }
+
+    /** One batched request: the server returns the channel events missed since our stored pts. Gap, error or an old server fall back to a history refetch. */
+    private fun channelDiff(ids: List<Long>) {
+        val items = ArrayList<Map<String, Any?>>()
+        for (id in ids.take(50)) {
+            val p = PnStore.channelPts(id)
+            if (p > 0L) items.add(mapOf("channel" to id, "pts" to p))
+        }
+        if (items.isEmpty()) return
+        request("channel.diff", mapOf("items" to items)) { res ->
+            if (!PnClient.ok(res)) {
+                for (it in items) prefetchChannel(it["channel"] as Long, true)
+                return@request
+            }
+            res.getAsJsonArray("results")?.forEach { e ->
+                try {
+                    val r = e.asJsonObject
+                    val cid = r.get("channel").asLong
+                    val newPts = r.get("pts")?.takeIf { x -> !x.isJsonNull }?.asLong ?: 0L
+                    if (r.get("error") != null || r.get("gap")?.asBoolean == true) {
+                        if (newPts > 0L) PnStore.setChannelPts(cid, newPts)
+                        prefetchChannel(cid, true)
+                    } else {
+                        replaying = true
+                        try {
+                            r.getAsJsonArray("events")?.forEach { ev -> try { deliverEvent(ev.asJsonObject) } catch (_: Throwable) {} }
+                        } finally { replaying = false }
+                        if (newPts > 0L) PnStore.setChannelPts(cid, newPts)
+                    }
+                } catch (_: Throwable) {}
+            }
+            PnBridge.sync()
+        }
+    }
+
+    /** From a channel.my list: baseline unknown pts, collect channels whose server pts moved past ours. Returns the ids to diff. */
+    private fun ptsPlan(chans: List<PnClient.PnChannel>): List<Long> {
+        val need = ArrayList<Long>()
+        for (c in chans) {
+            if (c.pts <= 0L) continue
+            val cur = PnStore.channelPts(c.id)
+            if (cur == 0L) PnStore.setChannelPts(c.id, c.pts)
+            else if (c.pts > cur) need.add(c.id)
+        }
+        return need
+    }
+
     private fun deliverEvent(obj: JsonObject) {
         val l = listener
+        notePtsFromEvent(obj)
         when (obj.get("event").asString) {
             "msg.new" -> {
                 val m = PnClient.parseMessage(obj.getAsJsonObject("message"))
@@ -691,10 +762,15 @@ class PnSession(var slot: Int) {
                 return@request
             }
             var pending = chans.size
-            for (c in chans.take(8)) prefetchChannel(c.id)
+            // full60: channels whose pts matched our stored one are already current; only the others are fetched/diffed
+            val upToDate = HashSet<Long>()
+            for (c in chans) if (c.pts > 0L && PnStore.channelPts(c.id) == c.pts && PnStore.historyFloor("channel", c.id) != 0L) upToDate.add(c.id)
+            val need = ptsPlan(chans)
+            if (need.isNotEmpty()) channelDiff(need)
+            for (c in chans.take(8)) if (c.id !in upToDate && c.id !in need) prefetchChannel(c.id)
             // full43: chats whose server change counter moved while we were away (deleted/edited posts) and that are not already prefetched above
             val pre = chans.take(8).map { it.id }.toHashSet()
-            for (id in changedCh) prefetchChannel(id, true)
+            for (id in changedCh) if (id !in need && id !in upToDate) prefetchChannel(id, true)
             for (c in chans) {
                 request("channel.history", mapOf("channel" to c.id, "limit" to 1)) { hr ->
                     if (PnClient.ok(hr)) PnStore.inTx { hr.getAsJsonArray("messages")?.forEach { PnStore.saveMessage(PnClient.parseMessage(it.asJsonObject)) } }
