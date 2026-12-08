@@ -760,3 +760,4 @@ feature/privatenet-two-step.patch
 feature/privatenet-migrate-service.patch
 feature/privatenet-voice-dsp.patch
 feature/privatenet-voice-fx.patch
+feature/privatenet-channel-voicechat.patch

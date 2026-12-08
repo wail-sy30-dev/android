@@ -71,10 +71,22 @@ object PnGroupCall {
         PnApi.reply(onComplete, ts, null, e)
     }
 
+    /** Own server id. The session profile is only filled after the websocket resumed, so it can still be null when the stock UI asks; fall back to the id stored in the account entry (ID_BASE + server id). */
     private fun me(): Long {
-        val m = PnClient.me?.id ?: 0L
+        val m = try { PnCtx.cur.me?.id ?: 0L } catch (_: Throwable) { 0L }
         if (m > 0) return m
-        return try { org.telegram.messenger.UserConfig.getInstance(PnVirtualAccount.virtualSlot()).getClientUserId() - PnVirtualAccount.ID_BASE } catch (_: Throwable) { 0L }
+        val slots = LinkedHashSet<Int>()
+        try { slots.add(PnCtx.slot) } catch (_: Throwable) {}
+        try { slots.add(org.telegram.messenger.UserConfig.selectedAccount) } catch (_: Throwable) {}
+        for (a in 0 until org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT) { try { if (PnVirtualAccount.isVirtual(a)) slots.add(a) } catch (_: Throwable) {} }
+        for (a in slots) {
+            if (a < 0) continue
+            try {
+                val id = org.telegram.messenger.UserConfig.getInstance(a).getClientUserId() - PnVirtualAccount.ID_BASE
+                if (id > 0) return id
+            } catch (_: Throwable) {}
+        }
+        return 0L
     }
 
     /** Diagnosis build (v8): one short toast per call request so a stop in the flow is visible. Remove once calls work. */
@@ -119,7 +131,7 @@ object PnGroupCall {
         when (req) {
             is TL_phone.getGroupCallJoinAs -> {
                 // the stock UI asks this before starting or joining: we always join as ourselves (no anonymous or channel identities)
-                val me = me(); if (me <= 0) { dbg("joinAs no user id"); return false }
+                val me = me(); if (me <= 0) { dbg("joinAs no user id slot=" + (try { PnCtx.slot } catch (_: Throwable) { -9 }) + " sel=" + org.telegram.messenger.UserConfig.selectedAccount); return false }
                 val r = TL_phone.joinAsPeers()
                 val peer = TLRPC.TL_peerUser(); peer.user_id = me + PnVirtualAccount.ID_BASE
                 r.peers.add(peer)

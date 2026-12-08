@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 16:20:00 +0300
+Subject: privatenet: channel call button is the voice chat button
+
+---
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+@@ -12890,11 +12890,8 @@
+                     if (ChatObject.canManageCalls(chat) && chatInfo.call == null) {
+                         otherItem.addSubItem(call_item, R.drawable.msg_voicechat, chat.megagroup && !chat.gigagroup ? LocaleController.getString(R.string.StartVoipChat) : LocaleController.getString(R.string.StartVoipChannel));
+                         hasVoiceChatItem = true;
+-                        if (chat.megagroup && !chat.gigagroup) {
+-                            voiceChatAction = true;
+-                        } else {
+-                            streamAction = true;
+-                        }
++                        // privatenet: channels use the same voice chat button as groups (no live stream label)
++                        voiceChatAction = true;
+                     }
+                     if ((chatInfo.can_view_stats || chatInfo.can_view_revenue || chatInfo.can_view_stars_revenue || getMessagesController().getStoriesController().canPostStories(getDialogId())) && topicId == 0) {
+                         otherItem.addSubItem(statistics, R.drawable.msg_stats, LocaleController.getString(R.string.Statistics));
