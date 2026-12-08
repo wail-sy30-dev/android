@@ -90,6 +90,7 @@ object PnGroupCall {
     }
 
     /** Diagnosis build (v8): one short toast per call request so a stop in the flow is visible. Remove once calls work. */
+    @JvmStatic
     fun dbg(text: String) {
         AndroidUtilities.runOnUIThread {
             try { android.widget.Toast.makeText(org.telegram.messenger.ApplicationLoader.applicationContext, "gc: " + text, android.widget.Toast.LENGTH_SHORT).show() } catch (_: Throwable) {}
@@ -184,8 +185,20 @@ object PnGroupCall {
                 }
                 return true
             }
+            is TL_phone.getCallConfig -> {
+                // ICE/limits config of the stock call stack: the stock values are kept, an empty object is a valid answer
+                val d = TLRPC.TL_dataJSON(); d.data = "{}"
+                PnApi.reply(onComplete, ts, d, null)
+                return true
+            }
             is TL_phone.getGroupParticipants -> {
-                val ch = sidOf(req.call); if (ch <= 0) return false
+                val ch = sidOf(req.call)
+                if (ch <= 0) {
+                    // the stock screen asks before it knows the call id: answer with an empty list instead of an error
+                    val r0 = TL_phone.groupParticipants(); r0.count = 0; r0.next_offset = ""; r0.version = 0
+                    PnApi.reply(onComplete, ts, r0, null)
+                    return true
+                }
                 PnClient.requestWhenReady("gcall.state", mapOf("channel" to ch)) { res ->
                     val parts = parse(res, me())
                     val r = TL_phone.groupParticipants()
