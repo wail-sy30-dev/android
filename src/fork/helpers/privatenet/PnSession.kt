@@ -214,6 +214,8 @@ class PnSession(var slot: Int) {
         } catch (_: Throwable) {}
     }
 
+    fun sendBinary(data: ByteArray): Boolean { val w = ws ?: return false; if (!isReady) return false; w.sendBinary(data); return true }
+
     fun connect() {
         // full43: no client-initiated resume sync (server-signal only)
         if (ws != null || serverUrl.isEmpty()) return
@@ -229,6 +231,7 @@ class PnSession(var slot: Int) {
             }
 
             override fun onMessage(text: String) = dispatch(text)
+            override fun onBinary(data: ByteArray) { PnRelayAudio.onFrame(data) }
 
             override fun onClosed(reason: String) {
                 ws = null

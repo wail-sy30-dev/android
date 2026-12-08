@@ -65,6 +65,7 @@ object PnClient {
 
     fun requestWhenReady(type: String, params: Map<String, Any?> = emptyMap(), cb: (JsonObject) -> Unit) = s.requestWhenReady(type, params, cb)
     fun request(type: String, params: Map<String, Any?> = emptyMap(), cb: (JsonObject) -> Unit) = s.request(type, params, cb)
+    fun sendBinary(data: ByteArray): Boolean = s.sendBinary(data)
     fun connect() = s.connect()
     fun disconnect() = s.disconnect()
     fun signOut() = s.signOut()

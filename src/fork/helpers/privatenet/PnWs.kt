@@ -23,6 +23,7 @@ class PnWs(
     interface Listener {
         fun onOpen()
         fun onMessage(text: String)
+        fun onBinary(data: ByteArray) {}
         /** Called for every terminal close, expected or not. Exactly once. */
         fun onClosed(reason: String)
     }
@@ -43,6 +44,12 @@ class PnWs(
     fun send(text: String) {
         if (!running.get()) return
         sendQueue.offer(frame(0x1, text.toByteArray(Charsets.UTF_8)))
+    }
+
+    fun sendBinary(data: ByteArray) {
+        if (!running.get()) return
+        if (sendQueue.size > 50) return   // never queue stale audio
+        sendQueue.offer(frame(0x2, data))
     }
 
     fun close(code: Int = 1000, reason: String = "") {
@@ -162,6 +169,7 @@ class PnWs(
                         msg.setLength(0)
                     }
                 }
+                0x2 -> { listener.onBinary(payload) }
                 0x8 -> { // close
                     try {
                         out?.write(frame(0x8, payload))

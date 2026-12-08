@@ -38,7 +38,7 @@ object PnGroupCall {
         p.muted = !canSpeak || muted
         p.can_self_unmute = canSpeak && !muted
         p.self = uid == me
-        p.source = o.get("ssrc")?.asInt ?: 0
+        p.source = uid.toInt()   // relay audio: the source id of a speaker is the server user id
         p.date = (System.currentTimeMillis() / 1000).toInt()
         p.active_date = p.date
         p.volume = 10000
@@ -72,6 +72,8 @@ object PnGroupCall {
     }
 
     /** Own server id. The session profile is only filled after the websocket resumed, so it can still be null when the stock UI asks; fall back to the id stored in the account entry (ID_BASE + server id). */
+    @JvmStatic fun selfId(): Long = me()
+
     private fun me(): Long {
         val m = try { PnCtx.cur.me?.id ?: 0L } catch (_: Throwable) { 0L }
         if (m > 0) return m
@@ -160,16 +162,18 @@ object PnGroupCall {
             is TL_phone.joinGroupCall -> {
                 val ch = sidOf(req.call); if (ch <= 0) return false
                 val join = try { JsonParser.parseString(req.params?.data ?: "").asJsonObject } catch (_: Throwable) { null } ?: return false
-                PnClient.requestWhenReady("gcall.join", mapOf("channel" to ch, "join" to join)) { res ->
+                val relay = join.get("relay")?.asBoolean == true
+                val jp: Map<String, Any?> = if (relay) mapOf("channel" to ch, "relay" to true) else mapOf("channel" to ch, "join" to join)
+                PnClient.requestWhenReady("gcall.join", jp) { res ->
                     if (!PnClient.ok(res)) { fail(onComplete, ts, "GROUPCALL_FORBIDDEN"); return@requestWhenReady }
                     val me = me()
                     val self = JsonObject()
                     self.addProperty("user_id", me)
                     self.addProperty("can_speak", if (res.get("can_speak")?.asBoolean == true) 1 else 0)
                     self.addProperty("muted", if (res.get("muted")?.asBoolean == true) 1 else 0)
-                    self.addProperty("ssrc", join.get("ssrc")?.asInt ?: 0)
+                    self.addProperty("ssrc", me)
                     val conn = TL_update.TL_updateGroupCallConnection()
-                    conn.params = TLRPC.TL_dataJSON(); conn.params.data = res.getAsJsonObject("reply")?.toString() ?: "{}"
+                    conn.params = TLRPC.TL_dataJSON(); conn.params.data = (res.get("reply")?.takeIf { it.isJsonObject })?.toString() ?: "{}"
                     PnApi.reply(onComplete, ts, updatesWith(ch, listOf(participant(self, me)), conn), null)
                 }
                 return true
