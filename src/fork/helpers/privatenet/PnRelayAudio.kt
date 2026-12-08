@@ -54,6 +54,10 @@ object PnRelayAudio {
 
     @JvmStatic fun isActive(): Boolean = active
 
+    private val gains = ConcurrentHashMap<Int, Float>()
+    /** Per-participant volume from the stock slider (1.0 = normal, 0 = muted for me, up to 2.0). Source id = server user id. */
+    @JvmStatic fun setVolume(source: Int, vol: Double) { gains[source] = vol.toFloat().coerceIn(0f, 2f) }
+
     /** Own source id in the call: the server user id, so frames and participant rows agree. */
     @JvmStatic fun selfSource(account: Int): Int = PnGroupCall.selfId().toInt()
 
@@ -219,8 +223,9 @@ object PnRelayAudio {
                         val f = s.q.poll()
                         if (f == null) s.playing = false
                         else {
+                            val g = gains[id] ?: 1f
                             var peak = 0
-                            for (i in 0 until minOf(BLOCK, f.size)) { mix[i] += f[i].toInt(); val a = if (f[i] < 0) -f[i].toInt() else f[i].toInt(); if (a > peak) peak = a }
+                            for (i in 0 until minOf(BLOCK, f.size)) { mix[i] += (f[i] * g).toInt(); val a = if (f[i] < 0) -f[i].toInt() else f[i].toInt(); if (a > peak) peak = a }
                             level = minOf(1f, peak / 12000f)
                         }
                     }

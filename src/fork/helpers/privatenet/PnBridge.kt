@@ -689,6 +689,14 @@ object PnBridge {
         r.pin_messages = true
         r.add_admins = true
         r.manage_call = true
+        // the stock rights screen only lets an editor switch on rights the editor has himself, so the owner needs all of them
+        r.manage_direct_messages = true
+        r.manage_welcome_messages = true
+        r.manage_ranks = true
+        r.manage_topics = true
+        r.post_stories = true
+        r.edit_stories = true
+        r.delete_stories = true
         return r
     }
 

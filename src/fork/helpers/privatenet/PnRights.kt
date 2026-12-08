@@ -33,6 +33,14 @@ object PnRights {
         if (r.pin_messages) m = m or 64
         if (r.add_admins) m = m or 128
         if (!r.manage_call) m = m or NO_CALL
+        if (r.manage_direct_messages) m = m or 512
+        if (r.manage_welcome_messages) m = m or 1024
+        if (r.manage_ranks) m = m or 2048
+        if (r.anonymous) m = m or 4096
+        if (r.post_stories) m = m or 8192
+        if (r.edit_stories) m = m or 16384
+        if (r.delete_stories) m = m or 32768
+        if (r.manage_topics) m = m or 65536
         return m
     }
 
@@ -47,6 +55,14 @@ object PnRights {
         r.pin_messages = mask and 64 != 0
         r.add_admins = mask and 128 != 0
         r.manage_call = mask and NO_CALL == 0
+        r.manage_direct_messages = mask and 512 != 0
+        r.manage_welcome_messages = mask and 1024 != 0
+        r.manage_ranks = mask and 2048 != 0
+        r.anonymous = mask and 4096 != 0
+        r.post_stories = mask and 8192 != 0
+        r.edit_stories = mask and 16384 != 0
+        r.delete_stories = mask and 32768 != 0
+        r.manage_topics = mask and 65536 != 0
         return r
     }
 }
