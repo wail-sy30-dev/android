@@ -310,6 +310,7 @@ class PnSession(var slot: Int) {
             } catch (_: Throwable) {
             }
             syncFromServer()
+            try { PnGroupCall.onResumed(this); PnRelayAudio.onResumed(this) } catch (_: Throwable) {}
         } else if (res.getAsJsonObject("error")?.get("code")?.asString == "bad_token") {
             token = null // session gone on the server: really sign this account out of the app
             PnApi2.localLogout()
@@ -475,6 +476,7 @@ class PnSession(var slot: Int) {
             "gcall.participants" -> PnGroupCall.onPush(obj)
             "gcall.started" -> PnGroupCall.onState(obj, true)
             "gcall.ended" -> PnGroupCall.onState(obj, false)
+            "gcall.relay_drop" -> PnRelayAudio.onDrop(obj.get("reason")?.asString ?: "?")
             "gift.received" -> PnStars.onGiftReceived(slot, me?.id ?: 0L)
             "channel.msg.new" -> {
                 val ch = obj.getAsJsonObject("channel")

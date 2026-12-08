@@ -28,7 +28,7 @@ object PnGroupCall {
         return g
     }
 
-    private fun participant(o: JsonObject, me: Long): TLRPC.GroupCallParticipant {
+    private fun participant(o: JsonObject, me: Long, left: Boolean = false): TLRPC.GroupCallParticipant {
         val uid = o.get("user_id").asLong
         val p = TLRPC.TL_groupCallParticipant()
         val peer = TLRPC.TL_peerUser(); peer.user_id = uid + PnVirtualAccount.ID_BASE
@@ -42,7 +42,9 @@ object PnGroupCall {
         p.date = (System.currentTimeMillis() / 1000).toInt()
         p.active_date = p.date
         p.volume = 10000
-        p.versioned = true
+        // not versioned: the server list is complete each time, version checks of the stock code would drop updates when the count shrinks
+        p.versioned = false
+        if (left) p.left = true
         if (o.get("hand")?.asInt == 1) { p.raise_hand_rating = 1L + uid; p.lastRaiseHandDate = System.currentTimeMillis() }
         return p
     }
@@ -99,24 +101,75 @@ object PnGroupCall {
         }
     }
 
-    /** Push from the server: participants of a call changed. */
+    private val lastIds = java.util.concurrent.ConcurrentHashMap<Long, Set<Long>>()
+
+    private fun leftParticipant(uid: Long): TLRPC.GroupCallParticipant {
+        val o = JsonObject(); o.addProperty("user_id", uid)
+        return participant(o, -1L, true)
+    }
+
+    /** Push from the server: participants of a call changed. Everyone who was in the previous list and is not in this one is sent as left, so the stock list drops them. */
     fun onPush(obj: JsonObject) {
         val ch = obj.get("channel")?.asLong ?: return
-        val parts = parse(obj, me())
+        val parts = parse(obj, me()).toMutableList()
+        val now = parts.map { it.peer.user_id - PnVirtualAccount.ID_BASE }.toSet()
+        val before = lastIds.put(ch, now) ?: emptySet()
+        for (u in before) if (u !in now) parts.add(leftParticipant(u))
         post(updatesWith(ch, parts))
     }
 
     private val active = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    private val probed = java.util.concurrent.ConcurrentHashMap<Long, Long>()
 
-    /** Marks the channel's full info with the running call so the stock UI offers Join. */
+    /** Marks the channel's full info with the running call so the stock UI offers Join. If this app does not know yet (restart, missed push), ask the server once per 30 s. */
     fun applyTo(sid: Long, full: TLRPC.TL_channelFull) {
-        if (active.contains(sid)) { full.call = inputCall(sid); full.flags = full.flags or 2097152 }
+        if (active.contains(sid)) { full.call = inputCall(sid); full.flags = full.flags or 2097152; return }
+        val t = System.currentTimeMillis()
+        if (t - (probed[sid] ?: 0L) < 30000) return
+        probed[sid] = t
+        try {
+            PnClient.requestWhenReady("gcall.state", mapOf("channel" to sid)) { res ->
+                if (PnClient.ok(res) && res.get("active")?.asBoolean == true && active.add(sid)) PnCache.channelChanged(sid)
+            }
+        } catch (_: Throwable) {}
+    }
+
+    /** After a (re)connect: learn which of my channels have a running call (missed starts and ends while offline). */
+    fun onResumed(s: PnSession) {
+        s.request("gcall.active", emptyMap()) { res ->
+            if (!PnClient.ok(res)) return@request
+            val now = res.getAsJsonArray("channels")?.mapNotNull { try { it.asLong } catch (_: Throwable) { null } }?.toSet() ?: return@request
+            for (c in now) if (active.add(c)) PnCache.channelChanged(c)
+            for (c in active.toList()) if (c !in now) { active.remove(c); PnCache.channelChanged(c) }
+        }
     }
 
     fun onState(obj: JsonObject, on: Boolean) {
         val ch = obj.get("channel")?.asLong ?: return
         if (on) active.add(ch) else active.remove(ch)
+        if (!on) endCall(ch)
         PnCache.channelChanged(ch)
+    }
+
+    /** A call was ended: tell the stock code (discarded call, everyone left) and stop the relay audio. */
+    private fun endCall(ch: Long) {
+        try {
+            val u = TLRPC.TL_updates()
+            val uc = TL_update.TL_updateGroupCall()
+            val d = TLRPC.TL_groupCallDiscarded(); d.id = ch; d.access_hash = 1L; d.duration = 0
+            uc.call = d
+            val peer = TLRPC.TL_peerChannel(); peer.channel_id = ch + PnBridge.CHANNEL_ID_BASE
+            uc.peer = peer
+            u.updates.add(uc)
+            val up = TL_update.TL_updateGroupCallParticipants()
+            up.call = inputCall(ch)
+            for (x in (lastIds.remove(ch) ?: emptySet())) up.participants.add(leftParticipant(x))
+            up.version = 0
+            if (up.participants.isNotEmpty()) u.updates.add(up)
+            u.date = (System.currentTimeMillis() / 1000).toInt(); u.seq = 0
+            post(u)
+        } catch (_: Throwable) {}
+        PnRelayAudio.onEnded(ch)
     }
 
     private fun post(u: TLRPC.Updates) {

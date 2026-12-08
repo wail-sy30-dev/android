@@ -39,6 +39,26 @@ object PnVoiceFx {
         t("Tone B (deeper, stronger)", "نبرة B (أعمق، أقوى)")
     )
 
+    private const val CALL_KEY = "call_preset"
+
+    /** Live voice effect of group calls (separate from the voice note effect): 0 off, 1 tone A, 2 tone B. */
+    @JvmStatic
+    fun callPreset(): Int = try { prefs().getInt(CALL_KEY, 0).coerceIn(0, 2) } catch (_: Throwable) { 0 }
+
+    @JvmStatic
+    fun callMenuLabel(): String = t("Voice pitch: ", "تغيير النبرة: ") + names()[callPreset()]
+
+    @JvmStatic
+    fun callPickerDialog(ctx: Context): AlertDialog {
+        val b = AlertDialog.Builder(ctx)
+        b.setTitle(t("Voice pitch in the call", "تغيير النبرة في المكالمة"))
+        b.setItems(names(), DialogInterface.OnClickListener { _, which ->
+            try { prefs().edit().putInt(CALL_KEY, which).apply() } catch (_: Throwable) { }
+        })
+        b.setNegativeButton(t("Cancel", "إلغاء"), null)
+        return b.create()
+    }
+
     @JvmStatic
     fun menuLabel(): String = t("Voice effect: ", "مؤثر الصوت: ") + names()[preset().coerceIn(0, 2)]
 

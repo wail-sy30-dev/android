@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 19:10:00 +0300
+Subject: privatenet: call menu (live pitch, no recording or invite link), leave on destroy
+
+---
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/voip/VoIPService.java b/TMessagesProj/src/main/java/org/telegram/messenger/voip/VoIPService.java
+index 54fb231..4c330a0 100755
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/voip/VoIPService.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/voip/VoIPService.java
+@@ -4327,7 +4327,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
+ 
+ 	@Override
+ 	public void onDestroy() {
+-		desu.inugram.helpers.privatenet.PnRelayAudio.stop();
++		desu.inugram.helpers.privatenet.PnRelayAudio.stopAndLeave();
+ 		if (BuildVars.LOGS_ENABLED) {
+ 			FileLog.d("=============== VoIPService STOPPING ===============");
+ 		}
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/GroupCallActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/GroupCallActivity.java
+index cdd9967..b32c4e7 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/GroupCallActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/GroupCallActivity.java
+@@ -246,6 +246,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
+     private static final int comments_enable_item = 12;
+     private static final int comments_disable_item = 13;
+     private static final int live_captions_item = 14;
++    private static final int pn_pitch_item = 91;
++    private ActionBarMenuSubItem pnPitchItem;
+     private static final int user_item_gap = 0;
+ 
+     private static final int MUTE_BUTTON_STATE_UNMUTE = 0;
+@@ -1777,6 +1779,17 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
+             permissionItem.setVisibility(View.GONE);
+         }
+         otherItem.setSubItemShown(leave_item, !isConference() || call != null && call.call != null && call.call.creator);
++        if (desu.inugram.helpers.privatenet.PnRelayAudio.isActive()) {
++            // private network calls: no recording and no invite link (the server has neither), live pitch option instead
++            recordItem.setVisibility(View.GONE);
++            inviteItem.setVisibility(View.GONE);
++            if (pnPitchItem != null) {
++                pnPitchItem.setVisibility(View.VISIBLE);
++                pnPitchItem.setText(desu.inugram.helpers.privatenet.PnVoiceFx.callMenuLabel());
++            }
++        } else if (pnPitchItem != null) {
++            pnPitchItem.setVisibility(View.GONE);
++        }
+         soundItem.setVisibility(isRtmpStream() && !call.isScheduled() ? View.GONE : View.VISIBLE);
+         if (editTitleItem.getVisibility() == View.VISIBLE || permissionItem.getVisibility() == View.VISIBLE || inviteItem.getVisibility() == View.VISIBLE ||
+                 screenItem.getVisibility() == View.VISIBLE || recordItem.getVisibility() == View.VISIBLE || leaveItem.getVisibility() == View.VISIBLE) {
+@@ -2323,6 +2336,8 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
+                     LiveCaptions.setEnabled(!LiveCaptions.isEnabled());
+                     updateLiveCaptionsItem(true);
+                     updateLiveCaptions();
++                } else if (id == pn_pitch_item) {
++                    desu.inugram.helpers.privatenet.PnVoiceFx.callPickerDialog(getContext()).show();
+                 } else if (id == noise_item) {
+                     SharedConfig.toggleNoiseSupression();
+                     VoIPService service = VoIPService.getSharedInstance();
+@@ -4916,6 +4931,9 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
+         noiseItem = otherItem.addSubItem(noise_item, R.drawable.msg_noise_on, null, getString(R.string.VoipNoiseCancellation), true, false);
+         noiseItem.setItemHeight(56);
+ 
++        pnPitchItem = otherItem.addSubItem(pn_pitch_item, R.drawable.msg_noise_on, null, desu.inugram.helpers.privatenet.PnVoiceFx.callMenuLabel(), true, false);
++        pnPitchItem.setItemHeight(56);
++
+         liveCaptionsDrawable = new LiveCaptionsDrawable(LiveCaptions.isEnabled());
+         liveCaptionsItem = otherItem.addSubItem(live_captions_item, 0, liveCaptionsDrawable, getString(R.string.SpeechToTextLiveCaptions), false, false);
+         liveCaptionsItem.setItemHeight(56);

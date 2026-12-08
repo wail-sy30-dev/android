@@ -39,10 +39,15 @@ object PnRelayAudio {
     private var capThread: Thread? = null
     private var playThread: Thread? = null
     private var sent = 0
+    @Volatile private var joined = false
+    @Volatile private var remoteLevel = 0f
+    @Volatile private var lastDrop = ""
+    private var pitch: PnPitch? = null
+    private var pitchPreset = -1
     private var recvd = 0
     private var lastToast = 0L
 
-    private class Sender { val q = ConcurrentLinkedQueue<ShortArray>(); @Volatile var playing = false; @Volatile var level = 0f }
+    private class Sender { val q = ConcurrentLinkedQueue<ShortArray>(); @Volatile var playing = false; @Volatile var level = 0f; @Volatile var lastSeq = -1; @Volatile var lastAt = 0L }
     private val senders = ConcurrentHashMap<Int, Sender>()
 
     @JvmStatic fun wants(account: Int, callId: Long): Boolean = callId > 0 && try { PnVirtualAccount.isVirtual(account) } catch (_: Throwable) { false }
@@ -62,15 +67,25 @@ object PnRelayAudio {
     @JvmStatic fun start(micMuted: Boolean) {
         if (!active || !running.compareAndSet(false, true)) return
         muted = micMuted
-        seq = 0; sent = 0; recvd = 0
+        seq = 0; sent = 0; recvd = 0; joined = true; remoteLevel = 0f; lastDrop = ""
         PnGroupCall.dbg("relay start muted=$micMuted")
         playThread = Thread({ playLoop() }, "pn-relay-play").also { it.priority = Thread.MAX_PRIORITY; it.start() }
         capThread = Thread({ capLoop() }, "pn-relay-cap").also { it.priority = Thread.MAX_PRIORITY; it.start() }
     }
 
-    @JvmStatic fun stop() {
+    /** Local stop (call hang up path: the stock code sends the leave request itself). */
+    @JvmStatic fun stop() { stop0(false) }
+
+    /** Service destroyed without a hang up (app closed, service killed): tell the server we left. */
+    @JvmStatic fun stopAndLeave() { stop0(true) }
+
+    private fun stop0(leave: Boolean) {
         if (!active && !running.get()) return
+        val wasJoined = joined
+        val ch = channel
+        val sn = sess
         active = false
+        joined = false
         running.set(false)
         try { capThread?.join(400) } catch (_: Throwable) {}
         try { playThread?.join(400) } catch (_: Throwable) {}
@@ -81,10 +96,32 @@ object PnRelayAudio {
         try { ns?.release() } catch (_: Throwable) {}
         try { track?.stop() } catch (_: Throwable) {}
         try { track?.release() } catch (_: Throwable) {}
-        rec = null; track = null; aec = null; ns = null
+        rec = null; track = null; aec = null; ns = null; pitch = null; pitchPreset = -1
         senders.clear()
         service = null; sess = null
+        if (leave && wasJoined && sn != null && ch > 0) {
+            try { sn.request("gcall.leave", mapOf("channel" to ch)) { } } catch (_: Throwable) {}
+        }
     }
+
+    /** The socket came back after a drop: the server removed us from the call when the socket closed, so join again. */
+    @JvmStatic fun onResumed(s: PnSession) {
+        if (!active || !joined || sess !== s) return
+        val ch = channel
+        s.request("gcall.join", mapOf("channel" to ch, "relay" to true)) { res ->
+            if (PnClient.ok(res)) { PnGroupCall.dbg("relay rejoined") }
+            else if (PnClient.errorCode(res) == "no_call" || PnClient.errorCode(res) == "not_member") onEnded(ch.toLong())
+        }
+    }
+
+    /** The call was ended (by a moderator) or does not exist any more: leave the call screen. */
+    @JvmStatic fun onEnded(ch: Long) {
+        if (!active || channel.toLong() != ch) return
+        val s = service ?: return
+        org.telegram.messenger.AndroidUtilities.runOnUIThread { try { s.hangUp(2) } catch (_: Throwable) {} }
+    }
+
+    @JvmStatic fun onDrop(reason: String) { lastDrop = reason; PnGroupCall.dbg("relay dropped: $reason") }
 
     /** Binary frame from the server (called on the socket thread). */
     @JvmStatic fun onFrame(b: ByteArray) {
@@ -94,6 +131,15 @@ object PnRelayAudio {
         val sender = ((b[5].toInt() and 255) shl 24) or ((b[6].toInt() and 255) shl 16) or ((b[7].toInt() and 255) shl 8) or (b[8].toInt() and 255)
         val pcm = PnAdpcm.decode(b, 11, b.size - 11) ?: return
         val s = senders.getOrPut(sender) { Sender() }
+        val sq = ((b[9].toInt() and 255) shl 8) or (b[10].toInt() and 255)
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - s.lastAt > 1000) s.lastSeq = -1   // the sender was silent (or rejoined): its counter restarts
+        s.lastAt = nowMs
+        if (s.lastSeq >= 0) {
+            val d = (sq - s.lastSeq) and 0xFFFF
+            if (d == 0 || d > 0x8000) return      // same frame twice (two sockets) or an old one
+        }
+        s.lastSeq = sq
         s.q.add(pcm)
         while (s.q.size > MAX_QUEUE) s.q.poll()
         recvd++
@@ -121,6 +167,12 @@ object PnRelayAudio {
                 for (v in buf) { val a = if (v < 0) -v.toInt() else v.toInt(); if (a > peak) peak = a }
                 selfLevel = if (muted) 0f else minOf(1f, peak / 12000f)
                 if (muted) continue
+                val lvNow = minOf(1f, peak / 12000f)
+                // echo gate: while others are heard, only send a mic signal clearly louder than what the speaker can leak into it
+                if (lvNow < 0.5f * remoteLevel + 0.03f) continue
+                val pp = PnVoiceFx.callPreset()
+                if (pp != pitchPreset) { pitchPreset = pp; pitch = if (pp == 1) PnPitch(0.84f) else if (pp == 2) PnPitch(0.79f) else null }
+                pitch?.process(buf, BLOCK)
                 val enc = PnAdpcm.encode(buf, 0, BLOCK)
                 val f = ByteArray(7 + enc.size)
                 f[0] = 0x41
@@ -128,7 +180,7 @@ object PnRelayAudio {
                 f[5] = (seq shr 8).toByte(); f[6] = seq.toByte()
                 seq = (seq + 1) and 0xFFFF
                 System.arraycopy(enc, 0, f, 7, enc.size)
-                if (sess?.sendBinary(f) == true) sent++
+                if (sess?.sendBinary(f) == true) sent++ else if (sent == 0 && seq % 50 == 1) PnGroupCall.dbg("relay socket not ready")
             }
         } catch (t: Throwable) {
             PnGroupCall.dbg("relay mic err " + t.javaClass.simpleName)
@@ -168,6 +220,10 @@ object PnRelayAudio {
                     s.level = level
                     ids.add(id); lv.add(level); vo.add(level > 0.08f)
                 }
+                var mp = 0
+                for (i in 0 until BLOCK) { val a = if (mix[i] < 0) -mix[i] else mix[i]; if (a > mp) mp = a }
+                val ml = minOf(1f, mp / 12000f)
+                remoteLevel = if (ml > remoteLevel) ml else remoteLevel * 0.9f
                 for (i in 0 until BLOCK) { val v = mix[i]; out[i] = (if (v > 32767) 32767 else if (v < -32768) -32768 else v).toShort() }
                 t.write(out, 0, BLOCK)   // blocking write paces the loop at 40 ms
                 tick++
@@ -181,7 +237,7 @@ object PnRelayAudio {
                 }
                 if (tick % 125 == 0) {   // every 5 s
                     val now = System.currentTimeMillis()
-                    if (now - lastToast > 4000) { lastToast = now; PnGroupCall.dbg("relay sent=$sent recv=$recvd") }
+                    if (now - lastToast > 4000) { lastToast = now; PnGroupCall.dbg("relay sent=$sent recv=$recvd" + (if (lastDrop.isEmpty()) "" else " drop=$lastDrop")) }
                 }
             }
         } catch (t: Throwable) {
