@@ -48,7 +48,7 @@ class InuSettingsHeader(context: Context) : LinearLayout(context) {
     }
 
     private val subtitle = TextView(context).apply {
-        text = "${org.telegram.messenger.BuildVars.BUILD_VERSION_STRING} (${BuildConfig.STOCK_VERSION_CODE}) v13"
+        text = "${org.telegram.messenger.BuildVars.BUILD_VERSION_STRING} (${BuildConfig.STOCK_VERSION_CODE}) v13.1"
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13f)
         setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2))
         isSingleLine = true

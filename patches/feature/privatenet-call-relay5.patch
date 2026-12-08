@@ -1,0 +1,63 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 20:25:00 +0300
+Subject: privatenet: null-safe voip undo toasts when the participant is not cached
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/UndoView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/UndoView.java
+index d6605f3..3f3729b 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/UndoView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/UndoView.java
+@@ -677,7 +677,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
+                     TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+                     avatarDrawable.setInfo(currentAccount, chat);
+                     avatarImageView.setForUserOrChat(chat, avatarDrawable);
+-                    name = chat.title;
++                    name = chat != null ? chat.title : "";
+                 }
+                 TLRPC.Chat currentChat = (TLRPC.Chat) infoObject2;
+                 if (ChatObject.isChannelOrGiga(currentChat)) {
+@@ -722,7 +722,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
+                     name = UserObject.getFirstName(user);
+                 } else {
+                     TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+-                    name = chat.title;
++                    name = chat != null ? chat.title : "";
+                 }
+                 infoText = AndroidUtilities.replaceTags(LocaleController.formatString("VoipGroupUserCantNowSpeak", R.string.VoipGroupUserCantNowSpeak, name));
+                 subInfoText = null;
+@@ -735,7 +735,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
+                     name = UserObject.getFirstName(user);
+                 } else if (infoObject instanceof TLRPC.Chat) {
+                     TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+-                    name = chat.title;
++                    name = chat != null ? chat.title : "";
+                 } else {
+                     name = "";
+                 }
+@@ -750,7 +750,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
+                     name = UserObject.getFirstName(user);
+                 } else {
+                     TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+-                    name = chat.title;
++                    name = chat != null ? chat.title : "";
+                 }
+                 infoText = AndroidUtilities.replaceTags(LocaleController.formatString("VoipGroupUserCanNowSpeak", R.string.VoipGroupUserCanNowSpeak, name));
+                 subInfoText = null;
+@@ -817,7 +817,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
+                     name = UserObject.getFirstName(user);
+                 } else {
+                     TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+-                    name = chat.title;
++                    name = chat != null ? chat.title : "";
+                 }
+                 infoText = AndroidUtilities.replaceTags(LocaleController.formatString("VoipGroupUserCanNowSpeakForYou", R.string.VoipGroupUserCanNowSpeakForYou, name));
+                 subInfoText = null;
+@@ -830,7 +830,7 @@ public class UndoView extends FrameLayout implements Theme.Colorable {
+                     name = UserObject.getFirstName(user);
+                 } else {
+                     TLRPC.Chat chat = (TLRPC.Chat) infoObject;
+-                    name = chat.title;
++                    name = chat != null ? chat.title : "";
+                 }
+                 if (action == ACTION_VOIP_KICKED) {
+                     infoText = AndroidUtilities.replaceTags(LocaleController.formatString(R.string.VoipConferenceKicked, name));

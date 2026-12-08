@@ -28,11 +28,29 @@ object PnGroupCall {
         return g
     }
 
+    /** The stock call screen resolves a participant with MessagesController.getUser(id); a null there made mute/unmute do nothing and crashed the undo toast. Put every participant into the cache first. */
+    private fun ensureUser(uid: Long) {
+        try {
+            val slot = PnCtx.slot
+            val id = PnBridge.userPeerId(uid)
+            org.telegram.messenger.AndroidUtilities.runOnUIThread {
+                try {
+                    val mc = org.telegram.messenger.MessagesController.getInstance(slot)
+                    if (mc.getUser(id) == null) {
+                        val l = ArrayList<TLRPC.User>(); l.add(PnBridge.makeUser(uid, PnStore.userTitle(uid), PnStore.userUsername(uid), ""))
+                        PnBridge.putUsersMerged(slot, l)
+                    }
+                } catch (_: Throwable) {}
+            }
+        } catch (_: Throwable) {}
+    }
+
     private fun participant(o: JsonObject, me: Long, left: Boolean = false): TLRPC.GroupCallParticipant {
         val uid = o.get("user_id").asLong
         val p = TLRPC.TL_groupCallParticipant()
         val peer = TLRPC.TL_peerUser(); peer.user_id = uid + PnVirtualAccount.ID_BASE
         p.peer = peer
+        ensureUser(uid)
         val canSpeak = o.get("can_speak")?.asInt == 1
         val muted = o.get("muted")?.asInt == 1
         val smuted = o.get("smuted")?.asInt == 1
