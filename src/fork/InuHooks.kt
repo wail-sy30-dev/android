@@ -164,7 +164,7 @@ object InuHooks {
     }
 
     fun onNewMessage(message: MessageObject, account: Int) {
-        if (message.messageOwner != null) UpdateHelper.onNewMessage(message.messageOwner)
+        // aboothmangram: the fork author's update channel is not followed (updates come only from our own server)
         desu.inugram.helpers.dialogs.HiddenDialogsHelper.unhide(account, message.dialogId)
     }
 
@@ -248,6 +248,7 @@ object InuHooks {
 
     @JvmStatic
     fun onResume(launchActivity: LaunchActivity) {
+        try { desu.inugram.helpers.privatenet.PnUpdater.onResume(launchActivity) } catch (_: Throwable) {}
         SplashScreenHelper.sync(launchActivity)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             MonetHelper.refreshMonetThemeIfChanged()

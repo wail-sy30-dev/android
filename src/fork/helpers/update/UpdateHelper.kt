@@ -28,8 +28,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 object UpdateHelper {
-    const val USERNAME = "entinyGramCI"
-    private const val CHANGELOG_URL = "https://raw.githubusercontent.com/entinyGram/android/main/changelogs/"
+    const val USERNAME = ""
+    private const val CHANGELOG_URL = ""
     private const val CHECK_INTERVAL_MS = 4L * 60 * 60 * 1000
     private const val INFLIGHT_TIMEOUT_MS = 60L * 1000
     private const val RESOLVE_BACKOFF_MS = 30L * 60 * 1000
@@ -466,6 +466,7 @@ object UpdateHelper {
 
     @JvmStatic
     fun onNewMessage(msg: TLRPC.Message) {
+        if (true) return
         if (!InuConfig.UPDATES_ENABLED.value) return
         if (BuildConfig.INU_BUILD_TYPE == "debug") return
         val channelId = resolvedChannelId
@@ -606,6 +607,7 @@ object UpdateHelper {
 
     // the versionCode is YYYYMMDD * 100 + counter * 10, so the day's changelog file is changelogs/<YYYYMMDD>.md
     private fun fetchChangelog(info: ApkInfo, updateObj: TLRPC.TL_help_appUpdate, onDone: () -> Unit) {
+        if (true) { onDone(); return }
         Utilities.globalQueue.postRunnable {
             var fetchedText: String? = null
             try {

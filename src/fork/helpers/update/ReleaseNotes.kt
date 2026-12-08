@@ -7,8 +7,8 @@ import org.telegram.messenger.LocaleController
 import org.telegram.messenger.Utilities
 
 object ReleaseNotes {
-    private const val LIST_URL = "https://api.github.com/repos/entinyGram/android/contents/changelogs"
-    private const val RAW_URL = "https://raw.githubusercontent.com/entinyGram/android/main/changelogs/"
+    private const val LIST_URL = ""
+    private const val RAW_URL = ""
     private const val LIMIT = 12
     private const val TIMEOUT_MS = 6000
     private const val TTL_MS = 10L * 60 * 1000
@@ -57,6 +57,8 @@ object ReleaseNotes {
         if (LocaleController.getInstance().currentLocale?.language == "uk") "uk" else "en"
 
     private fun fetch(lang: String): List<Release>? {
+        // aboothmangram: the fork author's repository is not contacted
+        if (true) return null
         val list = Http.request(
             LIST_URL,
             headers = mapOf("Accept" to "application/vnd.github+json"),
