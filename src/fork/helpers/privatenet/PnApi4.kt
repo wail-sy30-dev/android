@@ -728,7 +728,11 @@ object PnApi4 {
             is TLRPC.TL_messages_readMentions -> {
                 val peer = PnApi.resolve(req.peer) ?: return false
                 if (peer.type == "channel") PnClient.requestWhenReady("channel.read_mentions", mapOf("channel" to peer.id)) { }
-                PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                val rm = TLRPC.TL_messages_affectedHistory()
+                rm.pts = MessagesStorage.getInstance(slot()).lastPtsValue
+                rm.pts_count = 0
+                rm.offset = 0
+                PnApi.reply(onComplete, ts, rm, null)
                 return true
             }
             is TLRPC.TL_users_getUsers -> {
