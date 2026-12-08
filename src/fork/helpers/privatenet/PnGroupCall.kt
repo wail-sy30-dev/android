@@ -100,6 +100,25 @@ object PnGroupCall {
 
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         when (req) {
+            is TL_phone.getGroupCallJoinAs -> {
+                // the stock UI asks this before starting or joining: we always join as ourselves (no anonymous or channel identities)
+                val me = me(); if (me <= 0) return false
+                val r = TL_phone.joinAsPeers()
+                val peer = TLRPC.TL_peerUser(); peer.user_id = me + PnVirtualAccount.ID_BASE
+                r.peers.add(peer)
+                r.users.add(PnBridge.makeUser(me, PnStore.userTitle(me), PnStore.userUsername(me), ""))
+                PnApi.reply(onComplete, ts, r, null)
+                return true
+            }
+            is TL_phone.saveDefaultGroupCallJoinAs -> {
+                PnApi.reply(onComplete, ts, TLRPC.TL_boolTrue(), null)
+                return true
+            }
+            is TL_phone.toggleGroupCallSettings, is TL_phone.editGroupCallTitle -> {
+                // settings that the server does not keep: accept silently so the screen does not show an error
+                PnApi.reply(onComplete, ts, PnApi.emptyUpdates(), null)
+                return true
+            }
             is TL_phone.createGroupCall -> {
                 val ch = chanOf(req.peer); if (ch <= 0) return false
                 PnClient.requestWhenReady("gcall.start", mapOf("channel" to ch)) { res ->
