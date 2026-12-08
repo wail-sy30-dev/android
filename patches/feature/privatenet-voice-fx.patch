@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 11:05:00 +0300
+Subject: privatenet: voice effect for voice notes (virtual accounts, menu picker, send-time hook)
+
+---
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java b/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
+index 65140a8..31aadbd 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
+@@ -4493,6 +4493,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
+ 
+     public void sendMessage(SendMessageParams sendMessageParams) {
+         if (desu.inugram.helpers.plugins.telegram.PluginCompose.interceptParams(this, currentAccount, sendMessageParams)) return;
++        if (desu.inugram.helpers.privatenet.PnVoiceFx.intercept(currentAccount, sendMessageParams)) return;
+         desu.inugram.helpers.UrlCleanerHelper.markPendingRedirects(sendMessageParams);
+         final SendMessageChatArguments sendMessageChatArguments = sendMessageParams.sendMessageChatArguments != null ?
+                 sendMessageParams.sendMessageChatArguments : SendMessageChatArguments.EMPTY;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+index bb376ab..33ce34b 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -1738,6 +1738,7 @@ public class ChatActivity extends BaseFragment implements
+     private final static int chat_menu_options = -2;
+     public final static int clear_history = 15;
+     private final static int inu_add_to_folder = 9101;
++    private final static int pn_voice_fx = 9201;
+     public final static int delete_chat = 16;
+     public final static int share_contact = 17;
+     private final static int mute = 18;
+@@ -3986,6 +3987,8 @@ public class ChatActivity extends BaseFragment implements
+                             BulletinFactory.of(ChatActivity.this).createDownloadBulletin(isMusic ? BulletinFactory.FileType.AUDIOS : BulletinFactory.FileType.UNKNOWNS, count, themeDelegate).show();
+                         }
+                     });
++                } else if (id == pn_voice_fx) {
++                    if (getParentActivity() != null) showDialog(desu.inugram.helpers.privatenet.PnVoiceFx.pickerDialog(getParentActivity()));
+                 } else if (id == inu_add_to_folder) {
+                     desu.inugram.helpers.dialogs.ChatFolderHelper.show(ChatActivity.this);
+                 } else if (id == chat_enc_timer) {
+@@ -4616,6 +4619,9 @@ public class ChatActivity extends BaseFragment implements
+             if (currentUser != null && currentUser.self && getDialogId() != UserObject.VERIFY) {
+                 headerItem.lazilyAddSubItem(add_shortcut, R.drawable.msg_home, LocaleController.getString(R.string.AddShortcut));
+             }
++            if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
++                headerItem.lazilyAddSubItem(pn_voice_fx, R.drawable.msg_voice_unmuted, desu.inugram.helpers.privatenet.PnVoiceFx.menuLabel());
++            }
+             if (desu.inugram.helpers.dialogs.ChatFolderHelper.canShow(this)) {
+                 headerItem.lazilyAddSubItem(inu_add_to_folder, R.drawable.msg_addfolder, LocaleController.getString(R.string.FilterAddTo));
+             }
+diff --git a/TMessagesProj/src/main/java/org/telegram/utils/recorder/audio/PnVoiceEnc.java b/TMessagesProj/src/main/java/org/telegram/utils/recorder/audio/PnVoiceEnc.java
+new file mode 100644
+index 0000000..6abb6db
+--- /dev/null
++++ b/TMessagesProj/src/main/java/org/telegram/utils/recorder/audio/PnVoiceEnc.java
+@@ -0,0 +1,29 @@
++package org.telegram.utils.recorder.audio;
++
++import java.io.File;
++import java.nio.ByteBuffer;
++import java.nio.ByteOrder;
++
++public final class PnVoiceEnc {
++    public static boolean encode(File out, short[] pcm48k) {
++        AudioRecorderNative enc = AudioRecorderNative.create(out, 48000, null, 0, 0);
++        if (enc == null) return false;
++        boolean ok = true;
++        try {
++            ByteBuffer fb = ByteBuffer.allocateDirect(1920).order(ByteOrder.nativeOrder());
++            for (int s = 0; s < pcm48k.length && ok; s += 960) {
++                fb.clear();
++                for (int i = 0; i < 960; i++) fb.putShort(s + i < pcm48k.length ? pcm48k[s + i] : 0);
++                fb.position(0);
++                fb.limit(1920);
++                ok = enc.writeFrame(fb, 1920) != 0;
++            }
++            enc.flush();
++        } finally {
++            boolean fin = enc.finish();
++            ok = ok && fin;
++            enc.recycle();
++        }
++        return ok;
++    }
++}
