@@ -66,11 +66,23 @@ object PnGroupCall {
         res.getAsJsonArray("participants")?.map { participant(it.asJsonObject, me) } ?: emptyList()
 
     private fun fail(onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?, text: String) {
+        dbg("error " + text)
         val e = TLRPC.TL_error(); e.code = 400; e.text = text
         PnApi.reply(onComplete, ts, null, e)
     }
 
-    private fun me(): Long = PnClient.me?.id ?: 0L
+    private fun me(): Long {
+        val m = PnClient.me?.id ?: 0L
+        if (m > 0) return m
+        return try { org.telegram.messenger.UserConfig.getInstance(PnVirtualAccount.virtualSlot()).getClientUserId() - PnVirtualAccount.ID_BASE } catch (_: Throwable) { 0L }
+    }
+
+    /** Diagnosis build (v8): one short toast per call request so a stop in the flow is visible. Remove once calls work. */
+    fun dbg(text: String) {
+        AndroidUtilities.runOnUIThread {
+            try { android.widget.Toast.makeText(org.telegram.messenger.ApplicationLoader.applicationContext, "gc: " + text, android.widget.Toast.LENGTH_SHORT).show() } catch (_: Throwable) {}
+        }
+    }
 
     /** Push from the server: participants of a call changed. */
     fun onPush(obj: JsonObject) {
@@ -99,10 +111,15 @@ object PnGroupCall {
     }
 
     fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
+        if (req.javaClass.name.contains("TL_phone")) dbg("req " + req.javaClass.simpleName)
+        try { return handle0(req, onComplete, ts) } catch (t: Throwable) { dbg("ERR " + req.javaClass.simpleName + " " + t.javaClass.simpleName); return false }
+    }
+
+    private fun handle0(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
         when (req) {
             is TL_phone.getGroupCallJoinAs -> {
                 // the stock UI asks this before starting or joining: we always join as ourselves (no anonymous or channel identities)
-                val me = me(); if (me <= 0) return false
+                val me = me(); if (me <= 0) { dbg("joinAs no user id"); return false }
                 val r = TL_phone.joinAsPeers()
                 val peer = TLRPC.TL_peerUser(); peer.user_id = me + PnVirtualAccount.ID_BASE
                 r.peers.add(peer)

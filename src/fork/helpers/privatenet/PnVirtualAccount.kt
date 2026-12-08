@@ -216,6 +216,7 @@ object PnVirtualAccount {
             } catch (_: Throwable) {
             }
         }
+        if (req != null && req.javaClass.name.contains("TL_phone")) PnGroupCall.dbg("unsupported " + req.javaClass.simpleName)
         failRequest(onComplete, onCompleteTs)
     }
 
