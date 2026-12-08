@@ -162,8 +162,8 @@ object PnUpdater {
             setPadding(AndroidUtilities.dp(24f), AndroidUtilities.dp(8f), AndroidUtilities.dp(24f), AndroidUtilities.dp(8f))
             addView(label); addView(bar)
         }
-        val d = AlertDialog.Builder(act).setTitle(if (a) "تحديث" else "Update").setView(box).setCancelable(false).create()
-        d.show()
+        val d = AlertDialog.Builder(act).setTitle(if (a) "تحديث" else "Update").setView(box).create()
+        d.setCancelable(false); d.show()
         val progress = { p: Float -> AndroidUtilities.runOnUIThread { bar.progress = (p * 1000).toInt().coerceIn(0, 1000) } }
         Utilities.globalQueue.postRunnable {
             var out: File? = null
