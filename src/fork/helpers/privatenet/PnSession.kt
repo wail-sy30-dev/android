@@ -310,7 +310,7 @@ class PnSession(var slot: Int) {
             } catch (_: Throwable) {
             }
             syncFromServer()
-            try { PnGroupCall.onResumed(this); PnRelayAudio.onResumed(this) } catch (_: Throwable) {}
+            try { PnGroupCall.onResumed(this); PnRelayAudio.onResumed(this); PnCall.onResumed(this) } catch (_: Throwable) {}
         } else if (res.getAsJsonObject("error")?.get("code")?.asString == "bad_token") {
             token = null // session gone on the server: really sign this account out of the app
             PnApi2.localLogout()
@@ -473,6 +473,7 @@ class PnSession(var slot: Int) {
                 try { org.telegram.messenger.MessagesController.getInstance(slot).getStoriesController().loadStories() } catch (_: Throwable) {}
             }
             "explore.add", "explore.remove" -> PnExplore.onPush(obj)
+            "call.incoming", "call.ringing", "call.accepted", "call.confirmed", "call.ended" -> PnCall.onPush(obj.get("event").asString, obj)
             "gcall.participants" -> PnGroupCall.onPush(obj)
             "gcall.started" -> PnGroupCall.onState(obj, true)
             "gcall.ended" -> PnGroupCall.onState(obj, false)

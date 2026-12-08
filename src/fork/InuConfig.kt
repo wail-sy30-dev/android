@@ -1209,7 +1209,7 @@ val MEMORY_TRIM = BoolItem("memory_trim", true)
     val HIDE_REACTIONS_BADGES = BoolItem("hide_reactions_badges", false)
 
     @JvmField
-    val HIDE_CALL_ACTION_BUTTON = BoolItem("hide_call_action_button", true)
+    val HIDE_CALL_ACTION_BUTTON = BoolItem("hide_call_action_button", false)
 
     class ProfileIdModeItem : IntItem("profile_id_mode", BOT_API_ID) {
         companion object {

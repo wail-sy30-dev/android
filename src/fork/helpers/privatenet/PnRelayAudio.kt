@@ -50,6 +50,51 @@ object PnRelayAudio {
     private class Sender { val q = ConcurrentLinkedQueue<ShortArray>(); @Volatile var playing = false; @Volatile var level = 0f; @Volatile var lastSeq = -1; @Volatile var lastAt = 0L }
     private val senders = ConcurrentHashMap<Int, Sender>()
 
+    // ---- 1:1 private call (voice only): same relay, frames 0x43/0x44, payload AES-256-GCM keyed from SHA-256(DH auth key) ----
+    @Volatile private var p2p = false
+    private var p2pKey: javax.crypto.spec.SecretKeySpec? = null
+    private var p2pRole = 1                     // 1 = caller, 2 = callee (part of the nonce, so the two directions never share a nonce)
+    private var p2pCounter = 0L
+    @Volatile private var p2pPeerCounter = -1L
+    private val p2pRnd = java.security.SecureRandom()
+
+    @JvmStatic fun wants1(account: Int): Boolean = try { PnVirtualAccount.isVirtual(account) } catch (_: Throwable) { false }
+    @JvmStatic fun isP2p(): Boolean = p2p && active
+
+    @JvmStatic fun begin1(s: VoIPService, callId: Long, authKey: ByteArray, outgoing: Boolean, micMuted: Boolean) {
+        service = s; sess = PnCtx.cur; channel = callId.toInt(); muted = micMuted; active = true; p2p = true
+        p2pKey = javax.crypto.spec.SecretKeySpec(java.security.MessageDigest.getInstance("SHA-256").digest(authKey), "AES")
+        p2pRole = if (outgoing) 1 else 2
+        p2pCounter = 0L; p2pPeerCounter = -1L
+    }
+
+    private fun nonce(role: Int, ctr: Long): ByteArray {
+        val n = ByteArray(12); n[0] = role.toByte()
+        n[4] = (ctr shr 24).toByte(); n[5] = (ctr shr 16).toByte(); n[6] = (ctr shr 8).toByte(); n[7] = ctr.toByte()
+        return n
+    }
+
+    private fun seal(plain: ByteArray): ByteArray? = try {
+        val ctr = p2pCounter++
+        val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(javax.crypto.Cipher.ENCRYPT_MODE, p2pKey, javax.crypto.spec.GCMParameterSpec(128, nonce(p2pRole, ctr)))
+        val ct = c.doFinal(plain)
+        val o = ByteArray(4 + ct.size)
+        o[0] = (ctr shr 24).toByte(); o[1] = (ctr shr 16).toByte(); o[2] = (ctr shr 8).toByte(); o[3] = ctr.toByte()
+        System.arraycopy(ct, 0, o, 4, ct.size); o
+    } catch (_: Throwable) { null }
+
+    private fun open(b: ByteArray, off: Int): ByteArray? = try {
+        val ctr = ((b[off].toLong() and 255) shl 24) or ((b[off + 1].toLong() and 255) shl 16) or ((b[off + 2].toLong() and 255) shl 8) or (b[off + 3].toLong() and 255)
+        if (ctr <= p2pPeerCounter) null   // replay or reorder: drop
+        else {
+            val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(javax.crypto.Cipher.DECRYPT_MODE, p2pKey, javax.crypto.spec.GCMParameterSpec(128, nonce(if (p2pRole == 1) 2 else 1, ctr)))
+            val r = c.doFinal(b, off + 4, b.size - off - 4)
+            p2pPeerCounter = ctr; r
+        }
+    } catch (_: Throwable) { null }
+
     @JvmStatic fun wants(account: Int, callId: Long): Boolean = callId > 0 && try { PnVirtualAccount.isVirtual(account) } catch (_: Throwable) { false }
 
     @JvmStatic fun isActive(): Boolean = active
@@ -70,7 +115,7 @@ object PnRelayAudio {
 
     private fun pushSelfMute() {
         val ch = channel; val sn = sess
-        if (!active || ch <= 0 || sn == null) return
+        if (!active || p2p || ch <= 0 || sn == null) return
         try { sn.request("gcall.self_mute", mapOf("channel" to ch, "on" to muted)) { } } catch (_: Throwable) {}
     }
 
@@ -79,7 +124,7 @@ object PnRelayAudio {
         muted = micMuted
         if (!micMuted) pushSelfMute()
         seq = 0; sent = 0; recvd = 0; joined = true; remoteLevel = 0f; lastDrop = ""
-        PnGroupCall.dbg("relay start muted=$micMuted")
+        if (!p2p) PnGroupCall.dbg("relay start muted=$micMuted")
         playThread = Thread({ playLoop() }, "pn-relay-play").also { it.priority = Thread.MAX_PRIORITY; it.start() }
         capThread = Thread({ capLoop() }, "pn-relay-cap").also { it.priority = Thread.MAX_PRIORITY; it.start() }
     }
@@ -109,8 +154,10 @@ object PnRelayAudio {
         try { track?.release() } catch (_: Throwable) {}
         rec = null; track = null; aec = null; ns = null; pitch = null; pitchPreset = -1
         senders.clear()
+        val wasP2p = p2p
+        p2p = false; p2pKey = null
         service = null; sess = null
-        if (leave && wasJoined && sn != null && ch > 0) {
+        if (leave && !wasP2p && wasJoined && sn != null && ch > 0) {
             try { sn.request("gcall.leave", mapOf("channel" to ch)) { } } catch (_: Throwable) {}
         }
     }
@@ -119,6 +166,13 @@ object PnRelayAudio {
     @JvmStatic fun onResumed(s: PnSession) {
         if (!active || !joined || sess !== s) return
         val ch = channel
+        if (p2p) {
+            s.request("call.state", mapOf("call_id" to ch)) { res ->
+                val st = if (PnClient.ok(res)) res.getAsJsonObject("call")?.get("state")?.asString else "ended"
+                if (st == "ended" || st == null) onEnded(ch.toLong())
+            }
+            return
+        }
         s.request("gcall.join", mapOf("channel" to ch, "relay" to true)) { res ->
             if (PnClient.ok(res)) { PnGroupCall.dbg("relay rejoined") }
             else if (PnClient.errorCode(res) == "no_call" || PnClient.errorCode(res) == "not_member") onEnded(ch.toLong())
@@ -136,6 +190,8 @@ object PnRelayAudio {
 
     /** Binary frame from the server (called on the socket thread). */
     @JvmStatic fun onFrame(b: ByteArray) {
+        if (p2p && running.get() && b.size >= 12 + 20 && b[0] == 0x44.toByte()) { onFrame1(b); return }
+        if (p2p) return
         if (!running.get() || b.size < 14 || b[0] != 0x42.toByte()) return
         val ch = ((b[1].toInt() and 255) shl 24) or ((b[2].toInt() and 255) shl 16) or ((b[3].toInt() and 255) shl 8) or (b[4].toInt() and 255)
         if (ch != channel) return
@@ -151,6 +207,19 @@ object PnRelayAudio {
             if (d == 0 || d > 0x8000) return      // same frame twice (two sockets) or an old one
         }
         s.lastSeq = sq
+        s.q.add(pcm)
+        while (s.q.size > MAX_QUEUE) s.q.poll()
+        recvd++
+    }
+
+    private fun onFrame1(b: ByteArray) {
+        val ch = ((b[1].toInt() and 255) shl 24) or ((b[2].toInt() and 255) shl 16) or ((b[3].toInt() and 255) shl 8) or (b[4].toInt() and 255)
+        if (ch != channel) return
+        val sender = ((b[5].toInt() and 255) shl 24) or ((b[6].toInt() and 255) shl 16) or ((b[7].toInt() and 255) shl 8) or (b[8].toInt() and 255)
+        val plain = open(b, 11) ?: return
+        val pcm = PnAdpcm.decode(plain, 0, plain.size) ?: return
+        val s = senders.getOrPut(sender) { Sender() }
+        s.lastAt = System.currentTimeMillis()
         s.q.add(pcm)
         while (s.q.size > MAX_QUEUE) s.q.poll()
         recvd++
@@ -184,14 +253,15 @@ object PnRelayAudio {
                 val pp = PnVoiceFx.callPreset()
                 if (pp != pitchPreset) { pitchPreset = pp; pitch = if (pp == 1) PnPitch(0.84f) else if (pp == 2) PnPitch(0.79f) else null }
                 pitch?.process(buf, BLOCK)
-                val enc = PnAdpcm.encode(buf, 0, BLOCK)
+                val enc0 = PnAdpcm.encode(buf, 0, BLOCK)
+                val enc = if (p2p) (seal(enc0) ?: continue) else enc0
                 val f = ByteArray(7 + enc.size)
-                f[0] = 0x41
+                f[0] = if (p2p) 0x43 else 0x41
                 f[1] = (channel shr 24).toByte(); f[2] = (channel shr 16).toByte(); f[3] = (channel shr 8).toByte(); f[4] = channel.toByte()
                 f[5] = (seq shr 8).toByte(); f[6] = seq.toByte()
                 seq = (seq + 1) and 0xFFFF
                 System.arraycopy(enc, 0, f, 7, enc.size)
-                if (sess?.sendBinary(f) == true) sent++ else if (sent == 0 && seq % 50 == 1) PnGroupCall.dbg("relay socket not ready")
+                if (sess?.sendBinary(f) == true) sent++ else if (!p2p && sent == 0 && seq % 50 == 1) PnGroupCall.dbg("relay socket not ready")
             }
         } catch (t: Throwable) {
             PnGroupCall.dbg("relay mic err " + t.javaClass.simpleName)
@@ -242,14 +312,14 @@ object PnRelayAudio {
                 if (tick % 2 == 0) {
                     ids.add(0); lv.add(selfLevel); vo.add(selfLevel > 0.08f)
                     val s = service
-                    if (s != null) {
+                    if (s != null && !p2p) {
                         val ua = IntArray(ids.size) { ids[it] }; val la = FloatArray(ids.size) { lv[it] }; val va = BooleanArray(ids.size) { vo[it] }
                         org.telegram.messenger.AndroidUtilities.runOnUIThread { try { s.pnVoice(ua, la, va) } catch (_: Throwable) {} }
                     }
                 }
                 if (tick % 125 == 0) {   // every 5 s
                     val now = System.currentTimeMillis()
-                    if (now - lastToast > 4000) { lastToast = now; PnGroupCall.dbg("relay sent=$sent recv=$recvd" + (if (lastDrop.isEmpty()) "" else " drop=$lastDrop")) }
+                    if (!p2p && now - lastToast > 4000) { lastToast = now; PnGroupCall.dbg("relay sent=$sent recv=$recvd" + (if (lastDrop.isEmpty()) "" else " drop=$lastDrop")) }
                 }
             }
         } catch (t: Throwable) {

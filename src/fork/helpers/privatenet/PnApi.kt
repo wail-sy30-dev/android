@@ -53,6 +53,7 @@ object PnApi {
         full.notify_settings = TLRPC.TL_peerNotifySettings()
         full.settings = TLRPC.TL_peerSettings()
         full.can_pin_message = true
+        if (!PnStore.userDeleted(sid)) { full.phone_calls_available = true; full.flags = full.flags or 16 }   // 1:1 voice calls (call button in the chat header)
         full.flags = full.flags or 128
         full.blocked = snap.get("blocked")?.asBoolean ?: false
         if (full.blocked) full.flags = full.flags or 1
@@ -224,6 +225,7 @@ object PnApi {
         if (PnStories.handle(req, onComplete, ts)) return true
         if (PnContacts.handle(req, onComplete, ts)) return true
         if (PnGroupCall.handle(req, onComplete, ts)) return true
+        if (PnCall.handle(req, onComplete, ts)) return true
         if (PnApi4.handle(req, onComplete, ts)) return true
         if (PnStars.handle(req, onComplete, ts)) return true
         if (PnMedia.handle(req, onComplete, ts)) return true

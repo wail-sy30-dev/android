@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 21:50:00 +0300
+Subject: privatenet: 1:1 voice calls, audio over the private server socket
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/voip/VoIPService.java b/TMessagesProj/src/main/java/org/telegram/messenger/voip/VoIPService.java
+index 2b8ce88..03cfc93 100755
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/voip/VoIPService.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/voip/VoIPService.java
+@@ -3548,6 +3548,13 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
+ 			AndroidUtilities.cancelRunOnUIThread(timeoutRunnable);
+ 			timeoutRunnable = null;
+ 		}
++		if (groupCall == null && authKey != null && desu.inugram.helpers.privatenet.PnRelayAudio.wants1(currentAccount)) {
++			// privatenet: 1:1 call audio runs over the private server socket (AES-GCM keyed from the DH key), no native engine
++			desu.inugram.helpers.privatenet.PnRelayAudio.begin1(this, privateCall.id, authKey, isOutgoing, micMute);
++			onConnectionStateChanged(STATE_ESTABLISHED, false);
++			desu.inugram.helpers.privatenet.PnRelayAudio.start(micMute);
++			return;
++		}
+ 		try {
+ 			if (BuildVars.LOGS_ENABLED) {
+ 				FileLog.d("InitCall: keyID=" + keyFingerprint);
