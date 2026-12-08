@@ -78,6 +78,7 @@ object PnClient {
 
     fun parseChannel(o: JsonObject): PnChannel {
         fun str(k: String): String? = o.get(k)?.takeIf { !it.isJsonNull }?.asString
+        o.get("my_rights")?.takeIf { !it.isJsonNull }?.let { PnRights.setMine(o.get("id").asLong, it.asInt) }
         return PnChannel(
             id = o.get("id").asLong,
             title = str("title") ?: "",

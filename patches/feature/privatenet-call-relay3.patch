@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 19:20:00 +0300
+Subject: privatenet: call invite link in the call menu
+
+---
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/GroupCallActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/GroupCallActivity.java
+index b32c4e7..2d3383c 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/GroupCallActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/GroupCallActivity.java
+@@ -1782,7 +1782,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
+         if (desu.inugram.helpers.privatenet.PnRelayAudio.isActive()) {
+             // private network calls: no recording and no invite link (the server has neither), live pitch option instead
+             recordItem.setVisibility(View.GONE);
+-            inviteItem.setVisibility(View.GONE);
++            inviteItem.setVisibility(View.VISIBLE);
+             if (pnPitchItem != null) {
+                 pnPitchItem.setVisibility(View.VISIBLE);
+                 pnPitchItem.setText(desu.inugram.helpers.privatenet.PnVoiceFx.callMenuLabel());
+@@ -6730,6 +6730,17 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
+     private String[] invites = new String[2];
+ 
+     private void getLink(boolean copy) {
++        if (desu.inugram.helpers.privatenet.PnRelayAudio.isActive()) {
++            // private network: the server makes a link that works while this call runs and expires when it ends
++            desu.inugram.helpers.privatenet.PnGroupCall.requestInvite(getChatId(), link -> AndroidUtilities.runOnUIThread(() -> {
++                if (link == null) {
++                    android.widget.Toast.makeText(getContext(), "invite link: call is not running", android.widget.Toast.LENGTH_SHORT).show();
++                } else {
++                    openShareAlert(false, null, link, copy);
++                }
++            }));
++            return;
++        }
+         TLRPC.Chat newChat = accountInstance.getMessagesController().getChat(getChatId());
+         if (newChat != null && !ChatObject.isPublic(newChat)) {
+             TLRPC.ChatFull chatFull = accountInstance.getMessagesController().getChatFull(getChatId());

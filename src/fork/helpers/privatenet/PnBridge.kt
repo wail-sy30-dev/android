@@ -612,7 +612,7 @@ object PnBridge {
                 ch.creator = true
                 ch.admin_rights = fullRights()
             }
-            "admin" -> ch.admin_rights = fullRights().also { it.add_admins = false }
+            "admin" -> ch.admin_rights = PnRights.mine(serverId)?.let { PnRights.toTl(it) } ?: fullRights().also { it.add_admins = false }
             null, "" -> ch.left = true
         }
         return ch

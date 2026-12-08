@@ -732,11 +732,16 @@ object PnApi {
             is TLRPC.TL_channels_editAdmin -> {
                 val sid = channelServerId(req.channel) ?: return false
                 val uid = (req.user_id as? TLRPC.TL_inputUser)?.user_id?.minus(PnVirtualAccount.ID_BASE) ?: return false
-                val isAdmin = req.admin_rights != null && (req.admin_rights.post_messages || req.admin_rights.change_info ||
-                    req.admin_rights.delete_messages || req.admin_rights.ban_users || req.admin_rights.invite_users ||
-                    req.admin_rights.pin_messages || req.admin_rights.add_admins || req.admin_rights.edit_messages)
-                PnClient.requestWhenReady("channel.set_role", mapOf("channel" to sid, "user" to uid, "role" to (if (isAdmin) "admin" else "member"))) { res ->
-                    if (PnClient.ok(res)) reply(onComplete, ts, updatesWithChannel(sid), null)
+                val ar = req.admin_rights
+                val mask = PnRights.toMask(ar)
+                // any right ticked (manage_call counts, it is the inverse bit) makes an admin; all unticked removes the admin
+                val isAdmin = ar != null && (mask and PnRights.NO_CALL.inv() != 0 || ar.manage_call)
+                PnClient.requestWhenReady("channel.set_role", mapOf("channel" to sid, "user" to uid, "role" to (if (isAdmin) "admin" else "member"), "rights" to mask)) { res ->
+                    if (PnClient.ok(res)) {
+                        PnRights.setRole(sid, uid, if (isAdmin) "admin" else "member")
+                        if (isAdmin) PnRights.setOther(sid, uid, mask)
+                        reply(onComplete, ts, updatesWithChannel(sid), null)
+                    }
                     else reply(onComplete, ts, null, error(tgError(PnClient.errorCode(res))))
                 }
                 return true
@@ -794,6 +799,8 @@ object PnApi {
                             val o = it.asJsonObject
                             val u = PnClient.parseUser(o) ?: return@forEach
                             val role = o.get("role")?.takeIf { x -> !x.isJsonNull }?.asString ?: "member"
+                            PnRights.setRole(sid, u.id, role)
+                            o.get("rights")?.takeIf { x -> !x.isJsonNull }?.let { x -> PnRights.setOther(sid, u.id, x.asInt) }
                             if (onlyAdmins && role != "owner" && role != "admin") return@forEach
                             if (query.isNotEmpty() && !(u.name.lowercase().contains(query) || (u.username ?: "").lowercase().contains(query) || u.number.contains(query))) return@forEach
                             PnStore.saveUser(u)
@@ -806,7 +813,7 @@ object PnApi {
                                 bp.banned_rights = TLRPC.TL_chatBannedRights().also { x -> x.view_messages = true }
                                 r.participants.add(bp)
                             } else {
-                                r.participants.add(participant(u.id, role))
+                                r.participants.add(participant(u.id, role, sid))
                             }
                         }
                     }
@@ -822,9 +829,9 @@ object PnApi {
                     is TLRPC.TL_inputPeerSelf -> PnClient.me?.id ?: return false
                     else -> return false
                 }
-                val role = if (uid == PnClient.me?.id) (PnStore.getChannel(sid)?.role ?: "member") else "member"
+                val role = if (uid == PnClient.me?.id) (PnStore.getChannel(sid)?.role ?: "member") else (PnRights.role(sid, uid) ?: "member")
                 val r = TLRPC.TL_channels_channelParticipant()
-                r.participant = participant(uid, role)
+                r.participant = participant(uid, role, sid)
                 r.chats.add(PnBridge.makeChannel(sid, PnStore.channelTitle(sid), PnStore.channelUsername(sid)))
                 r.users.add(PnBridge.makeUser(uid, PnStore.userTitle(uid), PnStore.userUsername(uid), ""))
                 reply(onComplete, ts, r, null)
@@ -880,11 +887,15 @@ object PnApi {
         return u
     }
 
-    internal fun participant(userId: Long, role: String): TLRPC.ChannelParticipant {
+    internal fun participant(userId: Long, role: String, ch: Long = 0L): TLRPC.ChannelParticipant {
         val uid = PnVirtualAccount.ID_BASE + userId
         val p: TLRPC.ChannelParticipant = when (role) {
             "owner" -> TLRPC.TL_channelParticipantCreator().also { it.admin_rights = PnBridge.fullRights() }
-            "admin" -> TLRPC.TL_channelParticipantAdmin().also { it.admin_rights = PnBridge.fullRights() }
+            "admin" -> TLRPC.TL_channelParticipantAdmin().also {
+                val m = if (ch > 0) (if (userId == PnClient.me?.id) PnRights.mine(ch) else PnRights.other(ch, userId)) else null
+                it.admin_rights = if (m != null) PnRights.toTl(m) else PnBridge.fullRights()
+                it.can_edit = true
+            }
             else -> TLRPC.TL_channelParticipant()
         }
         // do NOT set p.user_id: the stock admin/member lists drop any participant whose legacy user_id equals the signed-in user

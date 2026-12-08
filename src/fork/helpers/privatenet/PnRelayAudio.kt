@@ -62,11 +62,18 @@ object PnRelayAudio {
         PnGroupCall.dbg("relay begin ch=$ch")
     }
 
-    @JvmStatic fun setMute(m: Boolean) { muted = m }
+    @JvmStatic fun setMute(m: Boolean) { muted = m; pushSelfMute() }
+
+    private fun pushSelfMute() {
+        val ch = channel; val sn = sess
+        if (!active || ch <= 0 || sn == null) return
+        try { sn.request("gcall.self_mute", mapOf("channel" to ch, "on" to muted)) { } } catch (_: Throwable) {}
+    }
 
     @JvmStatic fun start(micMuted: Boolean) {
         if (!active || !running.compareAndSet(false, true)) return
         muted = micMuted
+        if (!micMuted) pushSelfMute()
         seq = 0; sent = 0; recvd = 0; joined = true; remoteLevel = 0f; lastDrop = ""
         PnGroupCall.dbg("relay start muted=$micMuted")
         playThread = Thread({ playLoop() }, "pn-relay-play").also { it.priority = Thread.MAX_PRIORITY; it.start() }

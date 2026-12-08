@@ -35,7 +35,9 @@ object PnGroupCall {
         p.peer = peer
         val canSpeak = o.get("can_speak")?.asInt == 1
         val muted = o.get("muted")?.asInt == 1
-        p.muted = !canSpeak || muted
+        val smuted = o.get("smuted")?.asInt == 1
+        // other people's own mic state is shown too (Telegram shows the muted icon for a participant who muted himself)
+        p.muted = !canSpeak || muted || (smuted && uid != me)
         p.can_self_unmute = canSpeak && !muted
         p.self = uid == me
         p.source = uid.toInt()   // relay audio: the source id of a speaker is the server user id
@@ -74,6 +76,18 @@ object PnGroupCall {
     }
 
     /** Own server id. The session profile is only filled after the websocket resumed, so it can still be null when the stock UI asks; fall back to the id stored in the account entry (ID_BASE + server id). */
+    @Volatile private var joinChecked = false
+
+    /** Call invite link for the running call of channel [chatId] (stock channel chat id); null when no call runs. */
+    @JvmStatic fun requestInvite(chatId: Long, cb: java.util.function.Consumer<String?>) {
+        val sid = chatId - PnBridge.CHANNEL_ID_BASE
+        if (sid <= 0) { cb.accept(null); return }
+        PnClient.requestWhenReady("gcall.invite", mapOf("channel" to sid)) { res ->
+            val code = if (PnClient.ok(res)) res.get("code")?.asString else null
+            cb.accept(if (code.isNullOrEmpty()) null else "https://" + PnApi3.linkHost() + "/c/" + sid + "?voicechat=" + code)
+        }
+    }
+
     @JvmStatic fun selfId(): Long = me()
 
     private fun me(): Long {
@@ -212,8 +226,29 @@ object PnGroupCall {
                 }
                 return true
             }
+            is TL_phone.exportGroupCallInvite -> {
+                val ch = sidOf(req.call); if (ch <= 0) return false
+                requestInvite(ch + PnBridge.CHANNEL_ID_BASE) { link ->
+                    if (link == null) fail(onComplete, ts, "GROUPCALL_INVALID")
+                    else {
+                        val r = TL_phone.exportedGroupCallInvite(); r.link = link
+                        PnApi.reply(onComplete, ts, r, null)
+                    }
+                }
+                return true
+            }
             is TL_phone.joinGroupCall -> {
                 val ch = sidOf(req.call); if (ch <= 0) return false
+                val hash = req.invite_hash
+                if (!hash.isNullOrEmpty() && !joinChecked) {
+                    // a call invite link only works while the call it was made for is running
+                    PnClient.requestWhenReady("gcall.resolve", mapOf("code" to hash)) { rr ->
+                        if (!PnClient.ok(rr)) { fail(onComplete, ts, "GROUPCALL_INVALID"); return@requestWhenReady }
+                        joinChecked = true
+                        try { handle(req, onComplete, ts) } finally { joinChecked = false }
+                    }
+                    return true
+                }
                 val join = try { JsonParser.parseString(req.params?.data ?: "").asJsonObject } catch (_: Throwable) { null } ?: return false
                 val relay = join.get("relay")?.asBoolean == true
                 val jp: Map<String, Any?> = if (relay) mapOf("channel" to ch, "relay" to true) else mapOf("channel" to ch, "join" to join)
@@ -268,14 +303,19 @@ object PnGroupCall {
                 val ch = sidOf(req.call); if (ch <= 0) return false
                 val uid = ((req.participant as? TLRPC.TL_inputPeerUser)?.user_id ?: 0L) - PnVirtualAccount.ID_BASE
                 val myId = me()
-                val (op, params) = when {
-                    req.raise_hand && (uid == myId || uid <= 0) -> "gcall.raise_hand" to mapOf("channel" to ch)
-                    uid == myId || uid <= 0 -> "gcall.raise_hand" to mapOf("channel" to ch, "on" to false)
-                    // a moderator unmuting someone lets that person speak; muting forbids
-                    !req.muted -> "gcall.allow" to mapOf("channel" to ch, "user" to uid, "allow" to true)
-                    else -> "gcall.mute" to mapOf("channel" to ch, "user" to uid, "muted" to true)
+                val hasMuted = (req.flags and 1) != 0
+                val hasHand = (req.flags and 4) != 0
+                val isSelf = uid == myId || uid <= 0
+                // only real permission changes go to the server; volume-only and own mute toggles are local
+                val pair: Pair<String, Map<String, Any?>>? = when {
+                    isSelf && hasHand -> "gcall.raise_hand" to (if (req.raise_hand) mapOf("channel" to ch) else mapOf("channel" to ch, "on" to false))
+                    isSelf -> null
+                    hasMuted && !req.muted -> "gcall.allow" to mapOf("channel" to ch, "user" to uid, "allow" to true)
+                    hasMuted && req.muted -> "gcall.mute" to mapOf("channel" to ch, "user" to uid, "muted" to true)
+                    else -> null
                 }
-                PnClient.requestWhenReady(op, params) { res ->
+                if (pair == null) { PnApi.reply(onComplete, ts, updatesWith(ch, emptyList()), null); return true }
+                PnClient.requestWhenReady(pair.first, pair.second) { res ->
                     if (PnClient.ok(res)) PnApi.reply(onComplete, ts, updatesWith(ch, emptyList()), null)
                     else fail(onComplete, ts, "GROUPCALL_FORBIDDEN")
                 }
