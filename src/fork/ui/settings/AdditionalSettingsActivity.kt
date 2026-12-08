@@ -62,26 +62,6 @@ class AdditionalSettingsActivity : SettingsPageActivity(), NotificationCenter.No
         )
         items.add(UItem.asShadow(null))
 
-        items.add(UItem.asHeader(LocaleController.getString(R.string.InuUpdates)))
-        items.add(
-            mkTwoLineCheckItem(
-                TOGGLE_AUTO_UPDATE_CHECK,
-                R.string.InuAutoUpdateCheck,
-                R.string.InuAutoUpdateCheckInfo,
-                InuConfig.UPDATES_ENABLED.value,
-            )
-        )
-        if (InuConfig.UPDATES_ENABLED.value) {
-            items.add(
-                mkTwoLineCheckItem(
-                    TOGGLE_UPDATES_INCLUDE_BETA,
-                    R.string.InuUpdatesIncludeBeta,
-                    R.string.InuUpdatesIncludeBetaInfo,
-                    InuConfig.UPDATES_INCLUDE_BETA.value,
-                )
-            )
-        }
-        items.add(UItem.asShadow(null))
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.InuLogs)))
         items.add(
@@ -194,7 +174,7 @@ class AdditionalSettingsActivity : SettingsPageActivity(), NotificationCenter.No
 
             BUTTON_DONATE -> presentFragment(DonateActivity())
 
-            BUTTON_CHANNEL_LINK -> Browser.openUrl(context ?: return, "https://t.me/entinyGram")
+            BUTTON_CHANNEL_LINK -> Browser.openUrl(context ?: return, "https://github.com/wail-sy30-dev/android")
 
             BUTTON_GITHUB -> Browser.openUrl(context ?: return, "https://github.com/wail-sy30-dev/android")
 
