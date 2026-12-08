@@ -262,13 +262,32 @@ object PnApi3 {
             }
             is TLRPC.TL_messages_checkChatInvite -> {
                 PnClient.requestWhenReady("channel.invite_info", mapOf("code" to req.hash)) { res ->
-                    if (PnClient.ok(res)) {
-                        val c = PnClient.parseChannel(res.getAsJsonObject("channel"))
-                        PnStore.saveChannel(c)
-                        val out = TLRPC.TL_chatInviteAlready()
-                        out.chat = PnBridge.makeChannel(c.id, c.title, c.username)
-                        PnApi.reply(onComplete, ts, out, null)
-                    } else {
+                    try {
+                        val co = if (PnClient.ok(res)) res.getAsJsonObject("channel") else null
+                        if (co == null) {
+                            PnApi.reply(onComplete, ts, null, PnApi.error("INVITE_HASH_EXPIRED"))
+                        } else {
+                            val c = PnClient.parseChannel(co)
+                            if (!c.role.isNullOrEmpty()) {
+                                // already a member: open the chat
+                                PnStore.saveChannel(c)
+                                val out = TLRPC.TL_chatInviteAlready()
+                                out.chat = PnBridge.makeChannel(c.id, c.title, c.username)
+                                PnApi.reply(onComplete, ts, out, null)
+                            } else {
+                                // not a member yet: the stock join dialog (title, member count, Join button); nothing is saved until the user joins
+                                val out = TLRPC.TL_chatInvite()
+                                out.channel = true
+                                out.broadcast = c.kind != "group"
+                                out.megagroup = c.kind == "group"
+                                out.title = c.title
+                                out.about = c.about
+                                out.photo = TLRPC.TL_photoEmpty()
+                                out.participants_count = c.members
+                                PnApi.reply(onComplete, ts, out, null)
+                            }
+                        }
+                    } catch (t: Throwable) {
                         PnApi.reply(onComplete, ts, null, PnApi.error("INVITE_HASH_EXPIRED"))
                     }
                 }
@@ -276,14 +295,24 @@ object PnApi3 {
             }
             is TLRPC.TL_messages_importChatInvite -> {
                 PnClient.requestWhenReady("channel.join_code", mapOf("code" to req.hash)) { res ->
-                    if (PnClient.ok(res)) {
-                        val c = PnClient.parseChannel(res.getAsJsonObject("channel"))
-                        PnStore.saveChannel(c)
-                        PnBridge.sync()
-                        val u = updates()
-                        u.chats.add(PnBridge.makeChannel(c.id, c.title, c.username))
-                        PnApi.reply(onComplete, ts, u, null)
-                    } else {
+                    try {
+                        val co = if (PnClient.ok(res)) res.getAsJsonObject("channel") else null
+                        if (co == null) {
+                            PnApi.reply(onComplete, ts, null, PnApi.error(if (PnClient.errorCode(res) == "banned_from_channel") "USER_BANNED_IN_CHANNEL" else "INVITE_HASH_EXPIRED"))
+                        } else {
+                            val parsed = PnClient.parseChannel(co)
+                            // the server answers with the caller's role; never keep a null role (that would mark the chat as left)
+                            val c = if (parsed.role.isNullOrEmpty()) parsed.copy(role = "member") else parsed
+                            PnStore.saveChannel(c)
+                            val u = updates()
+                            u.chats.add(PnBridge.makeChannel(c.id, c.title, c.username))
+                            // newer stock clients expect messages.chatInviteJoinResult here, not plain updates (the v11 crash: ClassCastException in JoinGroupAlert)
+                            val jr = TLRPC.TL_chatInviteJoinResultOk()
+                            jr.updates = u
+                            PnApi.reply(onComplete, ts, jr, null)
+                            try { PnBridge.sync() } catch (_: Throwable) {}
+                        }
+                    } catch (t: Throwable) {
                         PnApi.reply(onComplete, ts, null, PnApi.error("INVITE_HASH_EXPIRED"))
                     }
                 }
