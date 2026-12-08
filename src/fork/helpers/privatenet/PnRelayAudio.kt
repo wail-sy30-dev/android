@@ -168,7 +168,7 @@ object PnRelayAudio {
         val ch = channel
         if (p2p) {
             s.request("call.state", mapOf("call_id" to ch)) { res ->
-                val st = if (PnClient.ok(res)) res.getAsJsonObject("call")?.get("state")?.asString else "ended"
+                val st = if (PnClient.ok(res)) res.get("call")?.takeIf { it.isJsonObject }?.asJsonObject?.get("state")?.asString else "ended"
                 if (st == "ended" || st == null) onEnded(ch.toLong())
             }
             return

@@ -118,11 +118,11 @@ object PnUpdater {
         if (m.get("package")?.asString != ApplicationLoader.applicationContext.packageName) return null
         val code = m.get("versionCode")?.asLong ?: return null
         if (code <= installedCode()) return null
-        val full = m.getAsJsonObject("full") ?: return null
+        val full = m.get("full")?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
         val fullUrl = full.get("url").asString
         if (!urlOk(fullUrl)) return null
         var pUrl: String? = null; var pSha: String? = null; var pBase: String? = null; var pFrom = 0L
-        m.getAsJsonObject("patch")?.let { p ->
+        m.get("patch")?.takeIf { it.isJsonObject }?.asJsonObject?.let { p ->
             val u = p.get("url")?.asString
             if (u != null && urlOk(u)) { pUrl = u; pSha = p.get("sha256").asString; pBase = p.get("base_sha256").asString; pFrom = p.get("from_code").asLong }
         }

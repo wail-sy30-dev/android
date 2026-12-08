@@ -24,8 +24,8 @@ class PnKeepAlive : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val n = build(this)
         try {
+            val n = build(this)
             if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(NOTIFICATION_ID, n)
         } catch (_: Throwable) { stopSelf(); return START_NOT_STICKY }
         return START_STICKY

@@ -96,10 +96,14 @@ object PnCall {
 
     /** Server push of a call event. */
     fun onPush(type: String, obj: JsonObject) {
+        try { onPush0(type, obj) } catch (_: Throwable) {}
+    }
+
+    private fun onPush0(type: String, obj: JsonObject) {
         val id = obj.get("call_id")?.asLong ?: return
         when (type) {
             "call.incoming" -> {
-                val from = obj.getAsJsonObject("from") ?: return
+                val from = jobj(obj, "from") ?: return
                 val fid = from.get("id")?.asLong ?: return
                 val c = TL_phone.phoneCallRequested()
                 fill(c, id, fid, me(), obj.get("video")?.asBoolean == true)
@@ -138,17 +142,21 @@ object PnCall {
     }
 
     /** After a reconnect: a call that rings for me while the app was offline is shown now (the server keeps it ringing up to 45 s). */
+    private fun jobj(o: JsonObject, k: String): JsonObject? = o.get(k)?.takeIf { it.isJsonObject }?.asJsonObject
+
     fun onResumed(s: PnSession) {
         s.request("call.active", emptyMap()) { res ->
+          try {
             if (!PnClient.ok(res)) return@request
-            val c = res.getAsJsonObject("call")?.takeIf { !it.isJsonNull } ?: return@request
+            val c = jobj(res, "call") ?: return@request
             if (c.get("state")?.asString != "ringing") return@request
-            val from = res.getAsJsonObject("from")?.takeIf { !it.isJsonNull } ?: return@request
+            val from = jobj(res, "from") ?: return@request
             if (c.get("callee")?.asLong != me() || curId == c.get("call_id")?.asLong) return@request
             val o = JsonObject()
             o.addProperty("call_id", c.get("call_id").asLong); o.add("from", from)
             o.addProperty("g_a_hash", c.get("g_a_hash")?.asString ?: ""); o.addProperty("video", c.get("video")?.asBoolean == true)
             onPush("call.incoming", o)
+          } catch (_: Throwable) {}
         }
     }
 
