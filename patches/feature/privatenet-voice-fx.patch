@@ -6,17 +6,17 @@ Subject: privatenet: voice effect for voice notes (virtual accounts, menu picker
 ---
 
 diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java b/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
-index 65140a8..31aadbd 100644
+index 65140a8..c8c153e 100644
 --- a/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
 +++ b/TMessagesProj/src/main/java/org/telegram/messenger/SendMessagesHelper.java
-@@ -4493,6 +4493,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
- 
-     public void sendMessage(SendMessageParams sendMessageParams) {
-         if (desu.inugram.helpers.plugins.telegram.PluginCompose.interceptParams(this, currentAccount, sendMessageParams)) return;
-+        if (desu.inugram.helpers.privatenet.PnVoiceFx.intercept(currentAccount, sendMessageParams)) return;
+@@ -4496,6 +4496,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
          desu.inugram.helpers.UrlCleanerHelper.markPendingRedirects(sendMessageParams);
          final SendMessageChatArguments sendMessageChatArguments = sendMessageParams.sendMessageChatArguments != null ?
                  sendMessageParams.sendMessageChatArguments : SendMessageChatArguments.EMPTY;
++        if (desu.inugram.helpers.privatenet.PnVoiceFx.intercept(currentAccount, sendMessageParams)) return;
+         String message = sendMessageParams.message;
+         String caption = sendMessageParams.caption;
+         TLRPC.MessageMedia location = sendMessageParams.location;
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 index bb376ab..33ce34b 100644
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
