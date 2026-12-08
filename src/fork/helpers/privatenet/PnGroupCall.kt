@@ -1,0 +1,179 @@
+package desu.inugram.helpers.privatenet
+
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.MessagesController
+import org.telegram.tgnet.RequestDelegate
+import org.telegram.tgnet.RequestDelegateTimestamp
+import org.telegram.tgnet.TLObject
+import org.telegram.tgnet.TLRPC
+import org.telegram.tgnet.tl.TL_phone
+import org.telegram.tgnet.tl.TL_update
+
+/** Group voice chats of channels and groups: stock UI on top of the server's gcall.* ops. All rights are enforced by the server. */
+object PnGroupCall {
+    private fun sidOf(c: TLRPC.InputGroupCall?): Long = (c as? TLRPC.TL_inputGroupCall)?.id ?: 0L
+    private fun chanOf(p: TLRPC.InputPeer?): Long = ((p as? TLRPC.TL_inputPeerChannel)?.channel_id ?: 0L) - PnBridge.CHANNEL_ID_BASE
+
+    private fun inputCall(sid: Long): TLRPC.TL_inputGroupCall {
+        val c = TLRPC.TL_inputGroupCall(); c.id = sid; c.access_hash = 1L; return c
+    }
+
+    private fun callObj(sid: Long, count: Int, version: Int): TLRPC.TL_groupCall {
+        val g = TLRPC.TL_groupCall()
+        g.id = sid; g.access_hash = 1L; g.participants_count = count; g.version = version
+        g.join_muted = true; g.can_change_join_muted = true
+        g.unmuted_video_limit = 0; g.can_start_video = false
+        return g
+    }
+
+    private fun participant(o: JsonObject, me: Long): TLRPC.GroupCallParticipant {
+        val uid = o.get("user_id").asLong
+        val p = TLRPC.TL_groupCallParticipant()
+        val peer = TLRPC.TL_peerUser(); peer.user_id = uid + PnVirtualAccount.ID_BASE
+        p.peer = peer
+        val canSpeak = o.get("can_speak")?.asInt == 1
+        val muted = o.get("muted")?.asInt == 1
+        p.muted = !canSpeak || muted
+        p.can_self_unmute = canSpeak && !muted
+        p.self = uid == me
+        p.source = o.get("ssrc")?.asInt ?: 0
+        p.date = (System.currentTimeMillis() / 1000).toInt()
+        p.active_date = p.date
+        p.volume = 10000
+        p.versioned = true
+        if (o.get("hand")?.asInt == 1) { p.raise_hand_rating = 1L + uid; p.lastRaiseHandDate = System.currentTimeMillis() }
+        return p
+    }
+
+    private fun updatesWith(sid: Long, parts: List<TLRPC.GroupCallParticipant>, extra: TLRPC.Update? = null): TLRPC.TL_updates {
+        val u = TLRPC.TL_updates()
+        val uc = TL_update.TL_updateGroupCall()
+        uc.call = callObj(sid, parts.count { !it.left }, parts.size)
+        val peer = TLRPC.TL_peerChannel(); peer.channel_id = sid + PnBridge.CHANNEL_ID_BASE
+        uc.peer = peer
+        u.updates.add(uc)
+        val up = TL_update.TL_updateGroupCallParticipants()
+        up.call = inputCall(sid); up.participants.addAll(parts); up.version = parts.size
+        u.updates.add(up)
+        if (extra != null) u.updates.add(extra)
+        u.date = (System.currentTimeMillis() / 1000).toInt(); u.seq = 0
+        return u
+    }
+
+    private fun parse(res: JsonObject, me: Long): List<TLRPC.GroupCallParticipant> =
+        res.getAsJsonArray("participants")?.map { participant(it.asJsonObject, me) } ?: emptyList()
+
+    private fun fail(onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?, text: String) {
+        val e = TLRPC.TL_error(); e.code = 400; e.text = text
+        PnApi.reply(onComplete, ts, null, e)
+    }
+
+    private fun me(): Long = PnClient.me?.id ?: 0L
+
+    /** Push from the server: participants of a call changed. */
+    fun onPush(obj: JsonObject) {
+        val ch = obj.get("channel")?.asLong ?: return
+        val parts = parse(obj, me())
+        post(updatesWith(ch, parts))
+    }
+
+    private val active = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+
+    /** Marks the channel's full info with the running call so the stock UI offers Join. */
+    fun applyTo(sid: Long, full: TLRPC.TL_channelFull) {
+        if (active.contains(sid)) { full.call = inputCall(sid); full.flags = full.flags or 2097152 }
+    }
+
+    fun onState(obj: JsonObject, on: Boolean) {
+        val ch = obj.get("channel")?.asLong ?: return
+        if (on) active.add(ch) else active.remove(ch)
+        PnCache.channelChanged(ch)
+    }
+
+    private fun post(u: TLRPC.Updates) {
+        val s = PnVirtualAccount.virtualSlot()
+        if (s < 0) return
+        AndroidUtilities.runOnUIThread { try { MessagesController.getInstance(s).processUpdates(u, false) } catch (_: Throwable) {} }
+    }
+
+    fun handle(req: TLObject, onComplete: RequestDelegate?, ts: RequestDelegateTimestamp?): Boolean {
+        when (req) {
+            is TL_phone.createGroupCall -> {
+                val ch = chanOf(req.peer); if (ch <= 0) return false
+                PnClient.requestWhenReady("gcall.start", mapOf("channel" to ch)) { res ->
+                    if (PnClient.ok(res)) { active.add(ch); PnApi.reply(onComplete, ts, updatesWith(ch, emptyList()), null) }
+                    else fail(onComplete, ts, "GROUPCALL_FORBIDDEN")
+                }
+                return true
+            }
+            is TL_phone.joinGroupCall -> {
+                val ch = sidOf(req.call); if (ch <= 0) return false
+                val join = try { JsonParser.parseString(req.params?.data ?: "").asJsonObject } catch (_: Throwable) { null } ?: return false
+                PnClient.requestWhenReady("gcall.join", mapOf("channel" to ch, "join" to join)) { res ->
+                    if (!PnClient.ok(res)) { fail(onComplete, ts, "GROUPCALL_FORBIDDEN"); return@requestWhenReady }
+                    val me = me()
+                    val self = JsonObject()
+                    self.addProperty("user_id", me)
+                    self.addProperty("can_speak", if (res.get("can_speak")?.asBoolean == true) 1 else 0)
+                    self.addProperty("muted", if (res.get("muted")?.asBoolean == true) 1 else 0)
+                    self.addProperty("ssrc", join.get("ssrc")?.asInt ?: 0)
+                    val conn = TL_update.TL_updateGroupCallConnection()
+                    conn.params = TLRPC.TL_dataJSON(); conn.params.data = res.getAsJsonObject("reply")?.toString() ?: "{}"
+                    PnApi.reply(onComplete, ts, updatesWith(ch, listOf(participant(self, me)), conn), null)
+                }
+                return true
+            }
+            is TL_phone.getGroupCall -> {
+                val ch = sidOf(req.call); if (ch <= 0) return false
+                PnClient.requestWhenReady("gcall.state", mapOf("channel" to ch)) { res ->
+                    val parts = parse(res, me())
+                    val r = TL_phone.groupCall()
+                    r.call = callObj(ch, parts.size, parts.size); r.participants.addAll(parts)
+                    r.participants_next_offset = ""
+                    PnApi.reply(onComplete, ts, r, null)
+                }
+                return true
+            }
+            is TL_phone.getGroupParticipants -> {
+                val ch = sidOf(req.call); if (ch <= 0) return false
+                PnClient.requestWhenReady("gcall.state", mapOf("channel" to ch)) { res ->
+                    val parts = parse(res, me())
+                    val r = TL_phone.groupParticipants()
+                    r.count = parts.size; r.participants.addAll(parts); r.next_offset = ""; r.version = parts.size
+                    PnApi.reply(onComplete, ts, r, null)
+                }
+                return true
+            }
+            is TL_phone.editGroupCallParticipant -> {
+                val ch = sidOf(req.call); if (ch <= 0) return false
+                val uid = ((req.participant as? TLRPC.TL_inputPeerUser)?.user_id ?: 0L) - PnVirtualAccount.ID_BASE
+                val myId = me()
+                val (op, params) = when {
+                    req.raise_hand && (uid == myId || uid <= 0) -> "gcall.raise_hand" to mapOf("channel" to ch)
+                    uid == myId || uid <= 0 -> "gcall.raise_hand" to mapOf("channel" to ch, "on" to false)
+                    // a moderator unmuting someone lets that person speak; muting forbids
+                    !req.muted -> "gcall.allow" to mapOf("channel" to ch, "user" to uid, "allow" to true)
+                    else -> "gcall.mute" to mapOf("channel" to ch, "user" to uid, "muted" to true)
+                }
+                PnClient.requestWhenReady(op, params) { res ->
+                    if (PnClient.ok(res)) PnApi.reply(onComplete, ts, updatesWith(ch, emptyList()), null)
+                    else fail(onComplete, ts, "GROUPCALL_FORBIDDEN")
+                }
+                return true
+            }
+            is TL_phone.leaveGroupCall -> {
+                val ch = sidOf(req.call); if (ch <= 0) return false
+                PnClient.requestWhenReady("gcall.leave", mapOf("channel" to ch)) { _ -> PnApi.reply(onComplete, ts, updatesWith(ch, emptyList()), null) }
+                return true
+            }
+            is TL_phone.discardGroupCall -> {
+                val ch = sidOf(req.call); if (ch <= 0) return false
+                PnClient.requestWhenReady("gcall.end", mapOf("channel" to ch)) { _ -> PnApi.reply(onComplete, ts, updatesWith(ch, emptyList()), null) }
+                return true
+            }
+        }
+        return false
+    }
+}

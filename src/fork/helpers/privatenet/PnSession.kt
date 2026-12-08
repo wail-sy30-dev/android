@@ -469,6 +469,9 @@ class PnSession(var slot: Int) {
                 try { org.telegram.messenger.MessagesController.getInstance(slot).getStoriesController().loadStories() } catch (_: Throwable) {}
             }
             "explore.add", "explore.remove" -> PnExplore.onPush(obj)
+            "gcall.participants" -> PnGroupCall.onPush(obj)
+            "gcall.started" -> PnGroupCall.onState(obj, true)
+            "gcall.ended" -> PnGroupCall.onState(obj, false)
             "gift.received" -> PnStars.onGiftReceived(slot, me?.id ?: 0L)
             "channel.msg.new" -> {
                 val ch = obj.getAsJsonObject("channel")

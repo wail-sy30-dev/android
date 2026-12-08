@@ -688,6 +688,7 @@ object PnBridge {
         r.invite_users = true
         r.pin_messages = true
         r.add_admins = true
+        r.manage_call = true
         return r
     }
 

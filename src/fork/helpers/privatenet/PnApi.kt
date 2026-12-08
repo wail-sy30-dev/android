@@ -177,6 +177,7 @@ object PnApi {
         full.can_view_participants = privileged || PnStore.getChannel(sid)?.kind == "group"
         full.can_set_username = myRole == "owner"
         full.available_reactions = TLRPC.TL_chatReactionsAll()
+        PnGroupCall.applyTo(sid, full)
         full.flags = full.flags or (1 shl 18)
         if (PnStore.getChannel(sid)?.kind != "group") {
             full.paid_reactions_available = true
@@ -222,6 +223,7 @@ object PnApi {
         if (PnStickers.handle(req, onComplete, ts)) return true
         if (PnStories.handle(req, onComplete, ts)) return true
         if (PnContacts.handle(req, onComplete, ts)) return true
+        if (PnGroupCall.handle(req, onComplete, ts)) return true
         if (PnApi4.handle(req, onComplete, ts)) return true
         if (PnStars.handle(req, onComplete, ts)) return true
         if (PnMedia.handle(req, onComplete, ts)) return true
