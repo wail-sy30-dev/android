@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 20:30:00 +0300
+Subject: privatenet: pitch option always in the call menu
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/GroupCallActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/GroupCallActivity.java
+index 2d3383c..c5d025e 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/GroupCallActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/GroupCallActivity.java
+@@ -1783,12 +1783,11 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
+             // private network calls: no recording and no invite link (the server has neither), live pitch option instead
+             recordItem.setVisibility(View.GONE);
+             inviteItem.setVisibility(View.VISIBLE);
+-            if (pnPitchItem != null) {
+-                pnPitchItem.setVisibility(View.VISIBLE);
+-                pnPitchItem.setText(desu.inugram.helpers.privatenet.PnVoiceFx.callMenuLabel());
+-            }
+-        } else if (pnPitchItem != null) {
+-            pnPitchItem.setVisibility(View.GONE);
++        }
++        // the pitch option sits in the 3-dot menu of every call on this build (the relay flag can still be false while this menu is first built)
++        if (pnPitchItem != null) {
++            pnPitchItem.setVisibility(View.VISIBLE);
++            pnPitchItem.setText(desu.inugram.helpers.privatenet.PnVoiceFx.callMenuLabel());
+         }
+         soundItem.setVisibility(isRtmpStream() && !call.isScheduled() ? View.GONE : View.VISIBLE);
+         if (editTitleItem.getVisibility() == View.VISIBLE || permissionItem.getVisibility() == View.VISIBLE || inviteItem.getVisibility() == View.VISIBLE ||
