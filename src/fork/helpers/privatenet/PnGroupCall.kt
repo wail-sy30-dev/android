@@ -220,10 +220,38 @@ object PnGroupCall {
             }
             is TL_phone.createGroupCall -> {
                 val ch = chanOf(req.peer); if (ch <= 0) return false
+                // a scheduled voice chat is not supported: do not start a live call by mistake
+                if ((req.flags and 2) != 0 && req.schedule_date != 0) { fail(onComplete, ts, "GROUPCALL_FORBIDDEN"); return true }
                 PnClient.requestWhenReady("gcall.start", mapOf("channel" to ch)) { res ->
                     if (PnClient.ok(res)) { active.add(ch); PnApi.reply(onComplete, ts, updatesWith(ch, emptyList()), null) }
                     else fail(onComplete, ts, "GROUPCALL_FORBIDDEN")
                 }
+                return true
+            }
+            is TL_phone.checkGroupCall -> {
+                // stock asks every 4 s whether our source is still in the call; answer from the server list (a missing source makes the stock code rejoin)
+                val ch = sidOf(req.call); if (ch <= 0) return false
+                val asked = ArrayList(req.sources)
+                PnClient.requestWhenReady("gcall.state", mapOf("channel" to ch)) { res ->
+                    if (!PnClient.ok(res)) { fail(onComplete, ts, "GROUPCALL_INVALID"); return@requestWhenReady }
+                    val ids = HashSet<Int>()
+                    res.getAsJsonArray("participants")?.forEach { ids.add(it.asJsonObject.get("user_id").asInt) }
+                    val v = org.telegram.tgnet.Vector<org.telegram.tgnet.Vector.Int>(org.telegram.tgnet.Vector.Int::TLDeserialize)
+                    for (x in asked) if (ids.contains(x)) v.objects.add(org.telegram.tgnet.Vector.Int(x))
+                    PnApi.reply(onComplete, ts, v, null)
+                }
+                return true
+            }
+            is TL_phone.inviteToGroupCall -> {
+                // members already see the running call in the channel banner; nothing to send
+                PnApi.reply(onComplete, ts, PnApi.emptyUpdates(), null)
+                return true
+            }
+            is TL_phone.toggleGroupCallRecord, is TL_phone.startScheduledGroupCall, is TL_phone.toggleGroupCallStartSubscription,
+            is TL_phone.joinGroupCallPresentation, is TL_phone.leaveGroupCallPresentation, is TL_phone.getGroupCallStreamChannels,
+            is TL_phone.getGroupCallStreamRtmpUrl -> {
+                // not offered on the private network (no recording, scheduling, screen share or RTMP): answer a clean error, never leave the request hanging
+                fail(onComplete, ts, "GROUPCALL_FORBIDDEN")
                 return true
             }
             is TL_phone.exportGroupCallInvite -> {
