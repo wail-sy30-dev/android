@@ -56,7 +56,7 @@ object PnUpdater {
     class Info(
         val code: Long, val name: String, val notesEn: String, val notesAr: String,
         val fullUrl: String, val fullSha: String, val fullSize: Long,
-        val patchUrl: String?, val patchSha: String?, val patchBase: String?, val patchFrom: Long,
+        val patchUrl: String?, val patchSha: String?, val patchBase: String?, val patchFrom: Long, val patchSize: Long = 0L,
     )
 
     // ---- entry point -------------------------------------------------------------------------------------------------------
@@ -134,16 +134,16 @@ object PnUpdater {
         val full = m.get("full")?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
         val fullUrl = full.get("url").asString
         if (!urlOk(fullUrl)) return null
-        var pUrl: String? = null; var pSha: String? = null; var pBase: String? = null; var pFrom = 0L
+        var pUrl: String? = null; var pSha: String? = null; var pBase: String? = null; var pFrom = 0L; var pSize = 0L
         m.get("patch")?.takeIf { it.isJsonObject }?.asJsonObject?.let { p ->
             val u = p.get("url")?.asString
-            if (u != null && urlOk(u)) { pUrl = u; pSha = p.get("sha256").asString; pBase = p.get("base_sha256").asString; pFrom = p.get("from_code").asLong }
+            if (u != null && urlOk(u)) { pUrl = u; pSha = p.get("sha256").asString; pBase = p.get("base_sha256").asString; pFrom = p.get("from_code").asLong; pSize = (p.get("size")?.takeIf { it.isJsonPrimitive }?.asLong ?: 0L) }
         }
         return Info(
             code, m.get("versionName")?.asString ?: code.toString(),
             m.get("notes_en")?.asString ?: "", m.get("notes_ar")?.asString ?: "",
             fullUrl, full.get("sha256").asString.lowercase(), full.get("size")?.asLong ?: 0L,
-            pUrl, pSha?.lowercase(), pBase?.lowercase(), pFrom,
+            pUrl, pSha?.lowercase(), pBase?.lowercase(), pFrom, pSize,
         )
     }
 
@@ -160,7 +160,12 @@ object PnUpdater {
         val notes = (if (a) info.notesAr.ifEmpty { info.notesEn } else info.notesEn.ifEmpty { info.notesAr })
         val b = AlertDialog.Builder(act)
         b.setTitle(if (a) "تحديث جديد متوفر" else "Update available")
-        b.setMessage((if (a) "الإصدار " else "Version ") + info.name + (if (notes.isNotEmpty()) "\n\n$notes" else ""))
+        // v14.6: show the download size (patch size when the patch path applies, else the full file)
+        val willPatch = info.patchUrl != null && info.patchFrom == installedCode() && info.patchSize > 0
+        val sz = if (willPatch) info.patchSize else info.fullSize
+        val mb = if (sz > 0) String.format(java.util.Locale.US, "%.1f", sz / 1048576.0) else null
+        val sizeLine = if (mb != null) (if (a) "\nحجم التنزيل: $mb ميغابايت" else "\nDownload size: $mb MB") else ""
+        b.setMessage((if (a) "الإصدار " else "Version ") + info.name + sizeLine + (if (notes.isNotEmpty()) "\n\n$notes" else ""))
         b.setPositiveButton(if (a) "تحديث" else "Update") { _, _ -> download(act, info) }
         b.setNegativeButton(if (a) "لاحقاً" else "Later", null)
         b.show()
@@ -179,7 +184,11 @@ object PnUpdater {
         d.setCancelable(false)
         if (act.isFinishing || (Build.VERSION.SDK_INT >= 17 && act.isDestroyed)) return
         try { d.show() } catch (_: Throwable) { return }
-        val progress = { p: Float -> AndroidUtilities.runOnUIThread { bar.progress = (p * 1000).toInt().coerceIn(0, 1000) } }
+        val progress = { p: Float -> AndroidUtilities.runOnUIThread {
+            val q = p.coerceIn(0f, 1f)
+            bar.progress = (q * 1000).toInt()
+            label.text = (q * 100).toInt().toString() + "%"
+        } }
         Utilities.globalQueue.postRunnable {
             var out: File? = null
             var err: String? = null
@@ -212,9 +221,9 @@ object PnUpdater {
             try {
                 val base = File(ApplicationLoader.applicationContext.applicationInfo.sourceDir)
                 if (sha256(base) == info.patchBase) {
-                    say(if (ar) "تنزيل ملف الفرق..." else "Downloading the patch...")
+                    say("0%")
                     val pf = File(dir(), "patch.pnp"); pf.delete()
-                    get(info.patchUrl, pf, info.patchSha, progress, 120L * 1024 * 1024)
+                    get(info.patchUrl, pf, info.patchSha, progress, 120L * 1024 * 1024, info.patchSize)
                     say(if (ar) "تطبيق الفرق..." else "Applying the patch...")
                     applyPatch(base, pf, dest)
                     pf.delete()
@@ -223,15 +232,15 @@ object PnUpdater {
             } catch (_: Throwable) { dest.delete() }
         }
         if (!done) {
-            say(if (ar) "تنزيل الملف الكامل..." else "Downloading the full file...")
-            get(info.fullUrl, dest, info.fullSha, progress, if (info.fullSize > 0) info.fullSize + 1024 else 400L * 1024 * 1024)
+            say("0%")
+            get(info.fullUrl, dest, info.fullSha, progress, if (info.fullSize > 0) info.fullSize + 1024 else 400L * 1024 * 1024, info.fullSize)
         }
         checkApk(dest, info.code)
         return dest
     }
 
     /** https GET with manual redirects; every hop must stay on an allowed host. sha256 must match. */
-    private fun get(url: String, to: File, sha: String, progress: (Float) -> Unit, maxBytes: Long) {
+    private fun get(url: String, to: File, sha: String, progress: (Float) -> Unit, maxBytes: Long, expected: Long = 0L) {
         var u = url
         for (hop in 0..5) {
             if (!urlOk(u)) throw IllegalStateException("host not allowed")
@@ -241,7 +250,7 @@ object PnUpdater {
                 val code = c.responseCode
                 if (code in 300..399) { u = c.getHeaderField("Location") ?: throw IllegalStateException("bad redirect"); continue }
                 if (code != 200) throw IllegalStateException("http $code")
-                val total = c.contentLengthLong
+                val total = c.contentLengthLong.let { if (it > 0) it else expected }
                 if (total > maxBytes) throw IllegalStateException("file too large")
                 val md = MessageDigest.getInstance("SHA-256")
                 c.inputStream.use { ins ->
