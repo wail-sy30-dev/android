@@ -209,6 +209,15 @@ jobs:
           echo 'org.gradle.jvmargs=-Xmx5120m -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 -XX:+UseParallelGC' >> ~/.gradle/gradle.properties
           echo 'android.native.buildOutput=verbose'                                   >> ~/.gradle/gradle.properties
 
+          # Maven Central rate-limits the shared runner IPs (HTTP 429, retries do not help), so resolve it through Google's Central mirror
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/central-mirror.gradle <<'GRADLE'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def swap = { repo -> if (repo instanceof MavenArtifactRepository && repo.url.host == 'repo.maven.apache.org') repo.url = mirror }
+          allprojects { buildscript.repositories.configureEach(swap); repositories.configureEach(swap) }
+          settingsEvaluated { s -> s.pluginManagement.repositories.configureEach(swap); s.dependencyResolutionManagement.repositories.configureEach(swap) }
+          GRADLE
+
       # The plugin engine is Rust: rquickjs-sys runs bindgen, which needs libclang (the runner image ships only the
       # clang drivers), and cargo-ndk drives the Android cross build.
       - name: Install libclang
