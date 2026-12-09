@@ -85,6 +85,17 @@ object PnVaultHooks {
         saveGeneric(act, listOf(m), { d -> d.show() }, null)
     }
 
+    /** Shared media / search selection: saves every selected message that is allowed. */
+    @JvmStatic
+    fun saveSel(f: BaseFragment, sel: Array<android.util.SparseArray<MessageObject>>) {
+        val act = f.parentActivity ?: return
+        val all = ArrayList<MessageObject>()
+        for (a in sel) for (i in 0 until a.size()) all.add(a.valueAt(i))
+        val ok = all.filter { canSave(it, it.dialogId, protectedMsg(it)) }
+        if (ok.isEmpty()) { toast(act, "Nothing here can be saved to the vault", "لا يوجد ما يمكن حفظه في الخزنة"); return }
+        saveGeneric(act, ok, { d -> f.showDialog(d) }, { f.presentFragment(PnVaultFragment()) })
+    }
+
     /** Multi-select action bar: saves every selected message that is allowed. */
     @JvmStatic
     fun saveMany(f: BaseFragment, list: List<MessageObject>, noforwards: Boolean) {

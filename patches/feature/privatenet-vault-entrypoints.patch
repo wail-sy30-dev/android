@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 19:58:00 +0300
+Subject: privatenet: Save to vault for every media type in the message menu, shared media and audio player
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -49173,7 +49173,7 @@
+                     options.add(OPTION_VIEW_IN_TOPIC);
+                     icons.add(R.drawable.msg_viewintopic);
+                 }
+-                if (type == 4 && desu.inugram.helpers.privatenet.PnVaultHooks.canSave(selectedObject, getDialogId(), noforwardsOrPaidMedia) && !selectedObject.hasRevealedExtendedMedia() && !selectedObject.needDrawBluredPreview()) {
++                if ((type == 4 || type == 5 || type == 6 || type == 10) && desu.inugram.helpers.privatenet.PnVaultHooks.canSave(selectedObject, getDialogId(), noforwardsOrPaidMedia) && !selectedObject.hasRevealedExtendedMedia() && !selectedObject.needDrawBluredPreview()) {
+                     items.add(desu.inugram.helpers.privatenet.PnTx.t("Save to vault", "\u062d\u0641\u0638 \u0641\u064a \u0627\u0644\u062e\u0632\u0646\u0629"));
+                     options.add(desu.inugram.helpers.privatenet.PnVaultHooks.OPTION_SAVE);
+                     icons.add(R.drawable.msg_archive);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/SharedMediaLayout.java
+@@ -1616,6 +1616,7 @@
+ 
+     private final static int forward = 100;
+     private final static int inu_saveFiles = 1905;
++    private final static int pn_saveVault = 9204;
+     private final static int delete = 101;
+     private final static int gotochat = 102;
+     private final static int pin = 103;
+@@ -2050,6 +2051,7 @@
+                 if (desu.inugram.InuConfig.SAVE_SELECTED_FILES.getValue()) {
+                     createActionModeItem(context, inu_saveFiles, R.drawable.msg_download, getString(R.string.SaveToDownloads));
+                 }
++                createActionModeItem(context, pn_saveVault, R.drawable.msg_archive, desu.inugram.helpers.privatenet.PnTx.t("Save to vault", "\u062d\u0641\u0638 \u0641\u064a \u0627\u0644\u062e\u0632\u0646\u0629"));
+             }
+ 
+             pinItem = createActionModeItem(context, pin, R.drawable.msg_pin, getString(R.string.PinMessage));
+@@ -5046,6 +5048,11 @@
+     }
+ 
+     public void onActionBarItemClick(View v, int id) {
++        if (id == pn_saveVault) {
++            desu.inugram.helpers.privatenet.PnVaultHooks.saveSel(profileActivity, selectedFiles);
++            closeActionMode(false);
++            return;
++        }
+         if (id == inu_saveFiles) {
+             desu.inugram.helpers.chat.SaveSelectedFilesHelper.save(profileActivity, selectedFiles);
+             closeActionMode(false);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/AudioPlayerAlert.java
+@@ -3001,6 +3001,10 @@
+         final ItemOptions o = ItemOptions.makeOptions(container, resourcesProvider, cell, true);
+ 
+         if (isMyList()) {
++            o.addIf(!noforwards, R.drawable.msg_archive, desu.inugram.helpers.privatenet.PnTx.t("Save to vault", "\u062d\u0641\u0638 \u0641\u064a \u0627\u0644\u062e\u0632\u0646\u0629"), () -> {
++                o.dismiss();
++                desu.inugram.helpers.privatenet.PnVaultHooks.saveFromViewer(parentActivity, messageObject);
++            });
+             o.addIf(!noforwards, R.drawable.msg_forward, getString(R.string.Forward), () -> {
+                 o.dismiss();
+                 forward(messageObject);
+@@ -3024,6 +3028,10 @@
+             });
+         } else {
+             ItemOptions o2 = buildSaveOptions(o, messageObject);
++            o.addIf(!noforwards, R.drawable.msg_archive, desu.inugram.helpers.privatenet.PnTx.t("Save to vault", "\u062d\u0641\u0638 \u0641\u064a \u0627\u0644\u062e\u0632\u0646\u0629"), () -> {
++                o.dismiss();
++                desu.inugram.helpers.privatenet.PnVaultHooks.saveFromViewer(parentActivity, messageObject);
++            });
+ 
+             o.addIf(!noforwards, R.drawable.msg_stories_save, getString(R.string.AudioSaveTo), () -> o.openSwipeback(o2));
+             if (!noforwards && o.getLast() != null)
