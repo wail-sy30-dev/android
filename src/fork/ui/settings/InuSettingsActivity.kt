@@ -121,6 +121,10 @@ class InuSettingsActivity : SettingsPageActivity() {
             items.add(UItem.asShadow(null))
         }
 
+        items.add(mkSubPageButton(BUTTON_PN_VAULT, R.drawable.entiny_privacy, desu.inugram.helpers.privatenet.PnTx.t("Vault", "الخزنة")))
+        items.add(mkSubPageButton(CAT_ABOUT, R.drawable.entiny_app_controls, desu.inugram.helpers.privatenet.PnTx.t("About and updates", "حول التطبيق والتحديثات")))
+        items.add(UItem.asShadow(null))
+
         // on our server's account this page lists only what we added; stock and beta accounts keep every category
         if (pnOurs) return
 
@@ -143,8 +147,6 @@ class InuSettingsActivity : SettingsPageActivity() {
         // #if PLUGINS
         items.add(mkSubPageButton(BUTTON_PLUGINS, R.drawable.entiny_plugins, SettingsBadge.title(LocaleController.getString(R.string.InuPlugins), experimental = true)))
         // #endif
-        items.add(mkSubPageButton(BUTTON_PN_VAULT, R.drawable.entiny_privacy, desu.inugram.helpers.privatenet.PnTx.t("Vault", "الخزنة")))
-        items.add(mkSubPageButton(CAT_ABOUT, R.drawable.entiny_app_controls, desu.inugram.helpers.privatenet.PnTx.t("About and updates", "حول التطبيق والتحديثات")))
         items.add(UItem.asShadow(null))
     }
 
