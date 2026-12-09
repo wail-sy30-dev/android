@@ -221,7 +221,7 @@ class PnPdfFragment(private val file: File, private val title: String, private v
             root?.addView(v, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat()))
             val b = PnSearchBar(context, { step(-1) }, { step(1) })
             bar = b
-            root?.addView(b, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48f, Gravity.BOTTOM))
+            root?.addView(b, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT.toFloat(), 48f, Gravity.BOTTOM))
             actionBar.setSubtitle(PnTx.t("${d.pages} pages", "${d.pages} صفحة"))
         } catch (e: PnPdfDoc.Companion.OpenError) {
             if (e.password) askPassword(context, password != null) else showError(context, PnTx.t("This PDF could not be opened", "تعذر فتح ملف PDF هذا"))
@@ -371,7 +371,7 @@ class PnTextFragment(private val file: File, private val title: String, private 
         root.addView(rv, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat()))
         val b = PnSearchBar(context, { step(-1) }, { step(1) })
         bar = b
-        root.addView(b, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48f, Gravity.BOTTOM))
+        root.addView(b, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT.toFloat(), 48f, Gravity.BOTTOM))
         fragmentView = root
         mono = PnOpen.ext(title) in setOf("json", "xml", "log", "csv", "yml", "yaml", "ini", "conf", "js", "java", "kt", "py", "c", "h", "cpp", "sh", "sql", "css", "html", "htm")
         Thread {
