@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 18:10:00 +0300
+Subject: privatenet: exclude the vault from backup and device transfer
+
+diff --git a/TMessagesProj/src/main/AndroidManifest.xml b/TMessagesProj/src/main/AndroidManifest.xml
+index 52aaaf8..78e66cb 100644
+--- a/TMessagesProj/src/main/AndroidManifest.xml
++++ b/TMessagesProj/src/main/AndroidManifest.xml
+@@ -108,6 +108,8 @@
+         android:allowBackup="true"
+         android:restoreAnyVersion="true"
+         android:backupAgent=".BackupAgent"
++        android:fullBackupContent="@xml/pn_backup_rules"
++        android:dataExtractionRules="@xml/pn_data_extraction"
+         android:hardwareAccelerated="true"
+         android:largeHeap="true"
+         android:theme="@style/Theme.TMessages.Start"
+diff --git a/TMessagesProj/src/main/res/xml/pn_backup_rules.xml b/TMessagesProj/src/main/res/xml/pn_backup_rules.xml
+new file mode 100644
+index 0000000..844dd84
+--- /dev/null
++++ b/TMessagesProj/src/main/res/xml/pn_backup_rules.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- privatenet: the vault (encrypted files + prefs) never leaves the device -->
++<full-backup-content>
++    <exclude domain="file" path="pnvault"/>
++    <exclude domain="file" path="cache"/>
++    <exclude domain="sharedpref" path="pnvault.xml"/>
++</full-backup-content>
+diff --git a/TMessagesProj/src/main/res/xml/pn_data_extraction.xml b/TMessagesProj/src/main/res/xml/pn_data_extraction.xml
+new file mode 100644
+index 0000000..845498e
+--- /dev/null
++++ b/TMessagesProj/src/main/res/xml/pn_data_extraction.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- privatenet: the vault (encrypted files + prefs) never leaves the device -->
++<data-extraction-rules>
++    <cloud-backup>
++        <exclude domain="file" path="pnvault"/>
++        <exclude domain="file" path="cache"/>
++        <exclude domain="sharedpref" path="pnvault.xml"/>
++    </cloud-backup>
++    <device-transfer>
++        <exclude domain="file" path="pnvault"/>
++        <exclude domain="file" path="cache"/>
++        <exclude domain="sharedpref" path="pnvault.xml"/>
++    </device-transfer>
++</data-extraction-rules>

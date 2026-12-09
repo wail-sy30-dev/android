@@ -215,6 +215,18 @@ class PnMediaFragment(private val items: List<Item>, private var index: Int, pri
                 val o2 = BitmapFactory.Options()
                 o2.inSampleSize = s
                 b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o2)
+                if (b != null) {
+                    val deg = try {
+                        when (android.media.ExifInterface(java.io.ByteArrayInputStream(bytes)).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                            3 -> 180; 6 -> 90; 8 -> 270; else -> 0
+                        }
+                    } catch (_: Throwable) { 0 }
+                    if (deg != 0) {
+                        val mx = Matrix()
+                        mx.postRotate(deg.toFloat())
+                        b = Bitmap.createBitmap(b, 0, 0, b.width, b.height, mx, true)
+                    }
+                }
             } catch (e: Throwable) {
                 android.util.Log.e("PnMedia", "photo failed", e)
             }

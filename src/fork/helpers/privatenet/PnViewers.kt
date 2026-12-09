@@ -519,7 +519,7 @@ class PnZipFragment(private val file: File, private val title: String, private v
         root.addView(rv, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT.toFloat()))
         fragmentView = root
         try {
-            val z = ZipFile(file)
+            val z = try { ZipFile(file) } catch (_: Throwable) { ZipFile(file, java.nio.charset.Charset.forName("windows-1256")) }
             zip = z
             val out = ArrayList<Pair<String, java.util.zip.ZipEntry>>()
             val en = z.entries()

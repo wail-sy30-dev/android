@@ -41,6 +41,7 @@ class PnVaultFragment : BaseFragment() {
     private var infoView: TextView? = null
     private var shown: List<PnVault.Entry> = emptyList()
     private var menuAdded = false
+    private var childOpen = false
 
     override fun onFragmentCreate(): Boolean {
         PnVault.retain()
@@ -56,7 +57,9 @@ class PnVaultFragment : BaseFragment() {
 
     override fun onResume() {
         super.onResume()
-        if (pausedAt > 0 && System.currentTimeMillis() - pausedAt > 30000 && PnVault.isUnlocked()) {
+        val limit = if (childOpen) 600000L else 30000L
+        childOpen = false
+        if (pausedAt > 0 && System.currentTimeMillis() - pausedAt > limit && PnVault.isUnlocked()) {
             PnVault.lock()
             showGate()
         }
@@ -263,6 +266,7 @@ class PnVaultFragment : BaseFragment() {
     // ---- actions ----
     private fun openEntry(e: PnVault.Entry) {
         val act = parentActivity ?: return
+        childOpen = true
         if (e.kind == "photo" || e.kind == "video" || e.kind == "audio") {
             val same = shown.filter { it.kind == e.kind }
             val items = same.map { PnMediaFragment.Item(it.name, it.kind, null, it.id) }

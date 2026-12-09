@@ -53,6 +53,12 @@ object PnVault {
     fun tmpDir(): File = File(ctx().filesDir, "cache/pnvault_tmp").also { it.mkdirs() }
     private val rnd = SecureRandom()
 
+    init {
+        // a killed process can leave decrypted temp copies behind: wipe on first use
+        try { tmpDir().listFiles()?.forEach { it.delete() } } catch (_: Throwable) {}
+        try { File(ctx().filesDir, "cache").listFiles { f -> f.name.startsWith("pnzip_") }?.forEach { it.deleteRecursively() } } catch (_: Throwable) {}
+    }
+
     @Volatile private var master: SecretKey? = null
     private var holders = 0
     private var entries: ArrayList<Entry>? = null
@@ -341,8 +347,19 @@ object PnVault {
             }
         }
         if (bmp == null) return null
-        val sc = 320f / maxOf(bmp.width, bmp.height)
-        val t = if (sc < 1f) android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * sc).toInt().coerceAtLeast(1), (bmp.height * sc).toInt().coerceAtLeast(1), true) else bmp
+        if (kind == "photo") {
+            try {
+                val deg = when (android.media.ExifInterface(src.path).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) { 3 -> 180; 6 -> 90; 8 -> 270; else -> 0 }
+                if (deg != 0) {
+                    val mx = android.graphics.Matrix()
+                    mx.postRotate(deg.toFloat())
+                    bmp = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, mx, true)
+                }
+            } catch (_: Throwable) {}
+        }
+        val bmp2: android.graphics.Bitmap = bmp!!
+        val sc = 320f / maxOf(bmp2.width, bmp2.height)
+        val t = if (sc < 1f) android.graphics.Bitmap.createScaledBitmap(bmp2, (bmp2.width * sc).toInt().coerceAtLeast(1), (bmp2.height * sc).toInt().coerceAtLeast(1), true) else bmp2
         val bo = java.io.ByteArrayOutputStream()
         t.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, bo)
         return bo.toByteArray()

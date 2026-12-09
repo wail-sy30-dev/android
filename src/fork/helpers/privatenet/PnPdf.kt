@@ -35,6 +35,7 @@ class PnPdfDoc private constructor(val doc: PdfDocument, val pfd: ParcelFileDesc
         cancelSearch.set(true)
         searchExec.shutdown()
         exec.execute {
+            try { searchExec.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS) } catch (_: Throwable) {}
             try { doc.close() } catch (_: Throwable) {}
             try { pfd.close() } catch (_: Throwable) {}
         }
@@ -338,7 +339,10 @@ class PnPdfView(ctx: Context, private val pd: PnPdfDoc) : View(ctx) {
         return true
     }
 
+    private val failed = java.util.Collections.synchronizedSet(HashSet<Int>())
+
     private fun requestBase(i: Int) {
+        if (failed.contains(i)) return
         if (!pending.add(i)) return
         val w = width
         val h = (aspect[i] * w).toInt().coerceAtLeast(1)
@@ -346,6 +350,7 @@ class PnPdfView(ctx: Context, private val pd: PnPdfDoc) : View(ctx) {
             var bmp: Bitmap? = null
             try {
                 if (!pd.closed.get() && w > 0 && isRelevant(i, 2)) {
+                    if (h > 12000) throw IllegalStateException("page too tall")
                     bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                     val page = pd.doc.openPage(i)
                     try {
@@ -356,6 +361,7 @@ class PnPdfView(ctx: Context, private val pd: PnPdfDoc) : View(ctx) {
                 }
             } catch (e: Throwable) {
                 android.util.Log.e("PnPdf", "render failed", e)
+                failed.add(i)
                 bmp = null
             }
             val b = bmp
