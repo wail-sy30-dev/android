@@ -64,7 +64,8 @@ object PnUpdater {
     @JvmStatic fun onResume(act: LaunchActivity) {
         val now = System.currentTimeMillis()
         if (busy || now - lastCheck < CHECK_EVERY_MS) return
-        lastCheck = now
+        // v14.4: lastCheck is set only once the server really answered (see check), so a check that lost the race with the
+        // connection at app start is retried on the next resume instead of being blocked for 6 hours.
         check(act)
     }
 
@@ -73,13 +74,23 @@ object PnUpdater {
         check(act) { whenDone(it) }
     }
 
-    private fun check(act: Activity, report: ((String) -> Unit)? = null) {
+    private fun check(act: Activity, report: ((String) -> Unit)? = null, retry: Boolean = true) {
         if (busy) return
         busy = true
         try {
-            PnClient.request("update.get", emptyMap()) { res ->
+            // v14.4: wait for the server connection instead of failing at once with "not_connected"
+            PnClient.requestWhenReady("update.get", emptyMap()) { res ->
                 Utilities.globalQueue.postRunnable {
                     try {
+                        val answered = res.get("ok")?.let { it.isJsonPrimitive && it.asBoolean } == true
+                        if (!answered) {
+                            // no real answer (offline / timeout): do not burn the 6 h gate; retry once shortly, else on the next resume
+                            busy = false
+                            if (report != null) report("error")
+                            else if (retry) AndroidUtilities.runOnUIThread({ if (!busy) check(act, null, false) }, 15_000)
+                            return@postRunnable
+                        }
+                        lastCheck = System.currentTimeMillis()
                         val info = verify(res)
                         if (info == null) { report?.invoke("none"); return@postRunnable }
                         AndroidUtilities.runOnUIThread {

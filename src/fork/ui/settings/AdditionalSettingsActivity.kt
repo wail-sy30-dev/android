@@ -71,6 +71,10 @@ class AdditionalSettingsActivity : SettingsPageActivity(), NotificationCenter.No
         )
         items.add(UItem.asShadow(null))
 
+        items.add(UItem.asHeader(desu.inugram.helpers.privatenet.PnReels.t("App updates", "تحديث التطبيق")))
+        items.add(UItem.asButton(BUTTON_PN_UPDATE, R.drawable.entiny_about, desu.inugram.helpers.privatenet.PnReels.t("Check for updates", "التحقق من وجود تحديث")))
+        items.add(UItem.asShadow(null))
+
         items.add(UItem.asHeader(LocaleController.getString(R.string.InuLogs)))
         items.add(
             UItem.asCheck(
@@ -191,6 +195,20 @@ class AdditionalSettingsActivity : SettingsPageActivity(), NotificationCenter.No
                 BulletinFactory.of(this).createCopyBulletin(
                     LocaleController.getString(R.string.InuLogsSystemInfoCopied)
                 ).show()
+            }
+
+            BUTTON_PN_UPDATE -> {
+                val act = parentActivity ?: return
+                desu.inugram.helpers.privatenet.PnUpdater.checkNow(act) { r ->
+                    org.telegram.messenger.AndroidUtilities.runOnUIThread {
+                        val msg = when (r) {
+                            "none" -> desu.inugram.helpers.privatenet.PnReels.t("You have the latest version", "أنت على آخر إصدار")
+                            "error" -> desu.inugram.helpers.privatenet.PnReels.t("Could not check for updates", "تعذر التحقق من التحديث")
+                            else -> null
+                        }
+                        if (msg != null) try { android.widget.Toast.makeText(act, msg, android.widget.Toast.LENGTH_SHORT).show() } catch (_: Throwable) {}
+                    }
+                }
             }
 
             BUTTON_DONATE -> presentFragment(DonateActivity())
@@ -458,6 +476,7 @@ class AdditionalSettingsActivity : SettingsPageActivity(), NotificationCenter.No
         private val TOGGLE_PN_KEEP_ALIVE = InuUtils.generateId()
         private val TOGGLE_LOGS_ENABLED = InuUtils.generateId()
         private val TOGGLE_LOGS_REDACT = InuUtils.generateId()
+        private val BUTTON_PN_UPDATE = InuUtils.generateId()
         private val BUTTON_DONATE = InuUtils.generateId()
         private val BUTTON_CHANNEL_LINK = InuUtils.generateId()
         private val BUTTON_GITHUB = InuUtils.generateId()
