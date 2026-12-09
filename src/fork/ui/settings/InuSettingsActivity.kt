@@ -143,7 +143,8 @@ class InuSettingsActivity : SettingsPageActivity() {
         // #if PLUGINS
         items.add(mkSubPageButton(BUTTON_PLUGINS, R.drawable.entiny_plugins, SettingsBadge.title(LocaleController.getString(R.string.InuPlugins), experimental = true)))
         // #endif
-        // "About" row removed; background update checks keep their stored settings
+        items.add(mkSubPageButton(BUTTON_PN_VAULT, R.drawable.entiny_privacy, desu.inugram.helpers.privatenet.PnTx.t("Vault", "الخزنة")))
+        items.add(mkSubPageButton(CAT_ABOUT, R.drawable.entiny_app_controls, desu.inugram.helpers.privatenet.PnTx.t("About and updates", "حول التطبيق والتحديثات")))
         items.add(UItem.asShadow(null))
     }
 
@@ -182,6 +183,7 @@ class InuSettingsActivity : SettingsPageActivity() {
             BUTTON_PN_MIGRATE_SRV -> desu.inugram.helpers.privatenet.PnMigrateServer.showDialog(ctx)
             BUTTON_PN_MIGRATE_SRV_BETA -> desu.inugram.helpers.privatenet.PnMigrateServer.showDialog(ctx, true)
             CAT_ABOUT -> presentFragment(AdditionalSettingsActivity())
+            BUTTON_PN_VAULT -> presentFragment(desu.inugram.helpers.privatenet.PnVaultFragment())
             // #if PLUGINS
             BUTTON_PLUGINS -> presentFragment(PluginsActivity())
             // #endif
@@ -209,6 +211,7 @@ class InuSettingsActivity : SettingsPageActivity() {
         private val CAT_SYSTEM = InuUtils.generateId()
         private val BUTTON_PLUGINS = InuUtils.generateId()
         private val CAT_ABOUT = InuUtils.generateId()
+        private val BUTTON_PN_VAULT = InuUtils.generateId()
         private val BUTTON_WHATS_NEW = InuUtils.generateId()
         private val BUTTON_ACCT_BACKUP = InuUtils.generateId()
         private val BUTTON_PRIVATENET = InuUtils.generateId()

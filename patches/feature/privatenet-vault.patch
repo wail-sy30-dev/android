@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 16:50:00 +0300
+Subject: privatenet: vault, in-app PDF/text/zip viewers (hooks)
+
+diff --git a/TMessagesProj/build.gradle b/TMessagesProj/build.gradle
+index fefed83..9bf7db5 100644
+--- a/TMessagesProj/build.gradle
++++ b/TMessagesProj/build.gradle
+@@ -77,6 +77,7 @@ dependencies {
+     implementation 'com.google.mlkit:language-id:17.0.6'
+     implementation 'com.android.billingclient:billing:8.0.0'
+     implementation 'com.google.code.gson:gson:2.11.0'
++    implementation 'io.legere:pdfiumandroid:1.0.35' // privatenet: in-app PDF viewer (pdfium, Apache-2.0)
+     implementation('com.google.guava:guava:31.1-android') {
+         // NOT excluding jsr305 or error_prone_annotations: stock code imports
+         // javax.annotation.Nonnull/Nullable (exoplayer2, GroupCallMessage, WebInstantView,
+diff --git a/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java b/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+index 3b52c2d..902b27a 100644
+--- a/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
++++ b/TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+@@ -4384,6 +4384,9 @@ public class AndroidUtilities {
+     }
+ 
+     public static boolean openForView(File f, String fileName, String mimeType, final Activity activity, Theme.ResourcesProvider resourcesProvider, boolean restrict) {
++        if (desu.inugram.helpers.privatenet.PnVaultHooks.openForView(f, fileName, mimeType, activity, restrict)) {
++            return true;
++        }
+         if (f != null && f.exists()) {
+             String realMimeType = null;
+             Intent intent = new Intent(Intent.ACTION_VIEW);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+index 33ce34b..167e7ce 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -35572,6 +35572,10 @@ public class ChatActivity extends BaseFragment implements
+         }
+         boolean preserveDim = false;
+         switch (option) {
++            case desu.inugram.helpers.privatenet.PnVaultHooks.OPTION_SAVE: {
++                desu.inugram.helpers.privatenet.PnVaultHooks.saveFromChat(this, selectedObject, selectedObjectGroup);
++                break;
++            }
+             case OPTION_RETRY: {
+                 final MessageObject object = selectedObject;
+                 final MessageObject.GroupedMessages group = selectedObjectGroup;
+@@ -49169,6 +49173,11 @@ public class ChatActivity extends BaseFragment implements
+                     options.add(OPTION_VIEW_IN_TOPIC);
+                     icons.add(R.drawable.msg_viewintopic);
+                 }
++                if (type == 4 && desu.inugram.helpers.privatenet.PnVaultHooks.canSave(selectedObject, getDialogId(), noforwardsOrPaidMedia) && !selectedObject.hasRevealedExtendedMedia() && !selectedObject.needDrawBluredPreview()) {
++                    items.add(desu.inugram.helpers.privatenet.PnTx.t("Save to vault", "\u062d\u0641\u0638 \u0641\u064a \u0627\u0644\u062e\u0632\u0646\u0629"));
++                    options.add(desu.inugram.helpers.privatenet.PnVaultHooks.OPTION_SAVE);
++                    icons.add(R.drawable.msg_archive);
++                }
+                 if (type == 4 && !noforwardsOrPaidMedia && !selectedObject.hasRevealedExtendedMedia() && !selectedObject.needDrawBluredPreview()) {
+                     if (selectedObject.isVideo()) {
+                         items.add(LocaleController.getString(R.string.SaveToGallery));
