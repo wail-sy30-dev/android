@@ -71,7 +71,7 @@ object PnUpdater {
 
     /** Settings entry: check now and say so when there is nothing new. */
     @JvmStatic fun checkNow(act: Activity, whenDone: (String) -> Unit) {
-        check(act) { whenDone(it) }
+        check(act, { r -> whenDone(r) })
     }
 
     private fun check(act: Activity, report: ((String) -> Unit)? = null, retry: Boolean = true) {
