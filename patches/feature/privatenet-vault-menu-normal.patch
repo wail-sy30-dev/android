@@ -1,12 +1,28 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
-Date: Wed, 9 Dec 2026 21:05:00 +0300
-Subject: privatenet: Save to vault in the normal (non-secret) long-press menu
+Date: Wed, 9 Dec 2026 21:10:00 +0300
+Subject: privatenet: Save to vault in the normal long-press menu, hidden-sensitive filter, secret-chat multi-select
 
 diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 --- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
 +++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
-@@ -49246,6 +49246,19 @@
+@@ -11190,6 +11190,7 @@
+             actionModeViews.add(actionMode.addItemWithWidth(share, R.drawable.msg_shareout, dp(48), LocaleController.getString(R.string.ShareFile)));
+             actionModeViews.add(actionMode.addItemWithWidth(delete, R.drawable.msg_delete, dp(48), LocaleController.getString(R.string.Delete)));
+         } else {
++            actionModeViews.add(actionMode.addItemWithWidth(9202, R.drawable.msg_archive, dp(48), desu.inugram.helpers.privatenet.PnTx.t("Save to vault", "\u062d\u0641\u0638 \u0641\u064a \u0627\u0644\u062e\u0632\u0646\u0629")));
+             actionModeViews.add(actionMode.addItemWithWidth(edit, R.drawable.msg_edit, dp(48), LocaleController.getString(R.string.Edit)));
+             actionModeViews.add(actionMode.addItemWithWidth(star, R.drawable.msg_fave, dp(48), LocaleController.getString(R.string.AddToFavorites)));
+             actionModeViews.add(actionMode.addItemWithWidth(copy, R.drawable.msg_copy, dp(48), LocaleController.getString(R.string.Copy)));
+@@ -33226,6 +33227,7 @@
+                         case OPTION_SAVE_TO_GALLERY:
+                         case OPTION_SAVE_TO_GALLERY2:
+                         case OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC:
++                        case desu.inugram.helpers.privatenet.PnVaultHooks.OPTION_SAVE:
+                         case OPTION_SHARE:
+                         case OPTION_FORWARD:
+                         case OPTION_REPLY:
+@@ -49246,6 +49248,19 @@
              ChatHelper.finalizeMessageMenu(items, options, icons, this, selectedObject, selectedObjectGroup, dialog_id, noforwards, true);
          }
  
