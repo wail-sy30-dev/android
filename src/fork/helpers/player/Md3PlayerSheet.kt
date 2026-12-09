@@ -1239,6 +1239,10 @@ class Md3PlayerSheet(context: Context, private val rp: Theme.ResourcesProvider?)
                 o.dismiss()
                 Md3PlayerActions.saveToMusic(a, mo, root, provider)
             }
+            sub.addIf(desu.inugram.helpers.privatenet.PnVaultHooks.canSaveAuto(mo), R.drawable.msg_archive, desu.inugram.helpers.privatenet.PnTx.t("Save to vault", "حفظ في الخزنة")) {
+                o.dismiss()
+                desu.inugram.helpers.privatenet.PnVaultHooks.saveFromViewer(a, mo)
+            }
             o.add(R.drawable.msg_stories_save, str(R.string.AudioSaveTo)) { o.openSwipeback(sub) }
             o.getLast()?.setRightIcon(R.drawable.msg_arrowright)
             o.add(R.drawable.msg_forward, str(R.string.Forward)) {

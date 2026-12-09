@@ -128,7 +128,7 @@ class PnVaultFragment : BaseFragment() {
         col.addView(note)
         val pin = EditText(ctx)
         pin.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        pin.hint = PnTx.t("PIN (4 to 12 digits)", "الرمز (4 إلى 12 رقما)")
+        pin.hint = PnTx.t("Enter the code here", "ادخل الرمز هنا")
         pin.gravity = Gravity.CENTER
         pin.filters = arrayOf(android.text.InputFilter.LengthFilter(12))
         stylePin(pin)
@@ -476,7 +476,7 @@ class PnVaultFragment : BaseFragment() {
         old.hint = PnTx.t("Current PIN", "الرمز الحالي")
         val nw = EditText(act)
         nw.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        nw.hint = PnTx.t("New PIN (4 to 12 digits)", "الرمز الجديد (4 إلى 12 رقما)")
+        nw.hint = PnTx.t("New PIN", "الرمز الجديد")
         val l = LinearLayout(act)
         l.orientation = LinearLayout.VERTICAL
         l.setPadding(AndroidUtilities.dp(20f), 0, AndroidUtilities.dp(20f), 0)

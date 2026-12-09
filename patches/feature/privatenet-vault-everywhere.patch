@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 22:30:00 +0300
+Subject: privatenet: Save to vault at every save/download entry point (not-downloaded, voice, rich docs, admin log, search)
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -42607,6 +42607,7 @@
+             cell.setScrimBlockBounds(blockBounds);
+             ItemOptions.makeOptions(ChatActivity.this, cell)
+                 .add(R.drawable.msg_download, getString(isMusic ? R.string.SaveToMusic : R.string.SaveToDownloads), () -> saveRichDocument(cell, document))
++                .add(R.drawable.msg_archive, desu.inugram.helpers.privatenet.PnTx.t("Save to vault", "\u062d\u0641\u0638 \u0641\u064a \u0627\u0644\u062e\u0632\u0646\u0629"), () -> pnSaveRichDocumentToVault(cell, document))
+                 .setOnDismiss(() -> AndroidUtilities.runOnUIThread(() -> {
+                     if (cell.getScrimBlockBounds() == blockBounds) {
+                         cell.setScrimBlockBounds(null);
+@@ -42615,6 +42616,32 @@
+                 .show();
+         }
+ 
++        private void pnSaveRichDocumentToVault(ChatMessageCell cell, TLRPC.Document document) {
++            final MessageObject source = cell == null ? null : cell.getMessageObject();
++            if (getParentActivity() == null || document == null || source == null || source.messageOwner == null) {
++                return;
++            }
++            final TLRPC.TL_message message = new TLRPC.TL_message();
++            message.out = source.isOutOwner();
++            message.id = source.getId();
++            message.realId = source.getRealId();
++            message.dialog_id = source.getDialogId();
++            message.peer_id = source.messageOwner.peer_id;
++            message.from_id = source.messageOwner.from_id;
++            message.date = source.messageOwner.date;
++            message.message = "";
++            message.media = new TLRPC.TL_messageMediaDocument();
++            message.media.flags |= 3;
++            message.media.document = document;
++            message.flags |= TLRPC.MESSAGE_FLAG_HAS_MEDIA;
++            if (message.from_id != null) {
++                message.flags |= TLRPC.MESSAGE_FLAG_HAS_FROM_ID;
++            }
++            final ArrayList<MessageObject> pnList = new ArrayList<>();
++            pnList.add(new MessageObject(currentAccount, message, false, true));
++            desu.inugram.helpers.privatenet.PnVaultHooks.saveMessages(getParentActivity(), pnList);
++        }
++
+         private void saveRichDocument(ChatMessageCell cell, TLRPC.Document document) {
+             if (getParentActivity() == null || document == null) {
+                 return;
+@@ -49248,11 +49275,11 @@
+             ChatHelper.finalizeMessageMenu(items, options, icons, this, selectedObject, selectedObjectGroup, dialog_id, noforwards, true);
+         }
+ 
+-        if ((type == 4 || type == 5 || type == 6 || type == 10) && !options.contains(desu.inugram.helpers.privatenet.PnVaultHooks.OPTION_SAVE)
++        if (!options.contains(desu.inugram.helpers.privatenet.PnVaultHooks.OPTION_SAVE) && selectedObject != null
+                 && desu.inugram.helpers.privatenet.PnVaultHooks.canSave(selectedObject, getDialogId(), noforwardsOrPaidMedia) && !selectedObject.hasRevealedExtendedMedia() && !selectedObject.needDrawBluredPreview()) {
+             for (int pnI = 0; pnI < options.size(); pnI++) {
+-                int pnO = options.get(pnI);
+-                if (pnO == OPTION_SAVE_TO_GALLERY || pnO == OPTION_SAVE_TO_GALLERY2 || pnO == OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC) {
++                Integer pnO = options.get(pnI);
++                if (pnO != null && (pnO == OPTION_SAVE_TO_GALLERY || pnO == OPTION_SAVE_TO_GALLERY2 || pnO == OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC || pnO == ChatHelper.OPTION_SAVE_VOICE_TO_DOWNLOADS)) {
+                     options.add(pnI, desu.inugram.helpers.privatenet.PnVaultHooks.OPTION_SAVE);
+                     items.add(pnI, desu.inugram.helpers.privatenet.PnTx.t("Save to vault", "\u062d\u0641\u0638 \u0641\u064a \u0627\u0644\u062e\u0632\u0646\u0629"));
+                     icons.add(pnI, R.drawable.msg_archive);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChannelAdminLogActivity.java
+@@ -1885,6 +1885,17 @@
+                 options.add(OPTION_CALL);
+             }
+         }
++        if (selectedObject != null && desu.inugram.helpers.privatenet.PnVaultHooks.canSaveAuto(selectedObject)) {
++            for (int pnI = 0; pnI < options.size(); pnI++) {
++                Integer pnO = options.get(pnI);
++                if (pnO != null && (pnO == OPTION_SAVE_TO_GALLERY || pnO == OPTION_SAVE_TO_GALLERY2 || pnO == OPTION_SAVE_TO_DOWNLOADS_OR_MUSIC)) {
++                    options.add(pnI, desu.inugram.helpers.privatenet.PnVaultHooks.OPTION_SAVE);
++                    items.add(pnI, desu.inugram.helpers.privatenet.PnTx.t("Save to vault", "\u062d\u0641\u0638 \u0641\u064a \u0627\u0644\u062e\u0632\u0646\u0629"));
++                    icons.add(pnI, R.drawable.msg_archive);
++                    break;
++                }
++            }
++        }
+         AdminLogHelper.addMenuItems(items, options, icons, selectedObject);
+ 
+         boolean callbackSent = false;
+@@ -2151,6 +2162,10 @@
+             return;
+         }
+         switch (option) {
++            case desu.inugram.helpers.privatenet.PnVaultHooks.OPTION_SAVE: {
++                desu.inugram.helpers.privatenet.PnVaultHooks.saveFromChat(this, selectedObject, null);
++                break;
++            }
+             case OPTION_COPY: {
+                 AndroidUtilities.addToClipboard(getMessageContent(selectedObject, 0, true));
+                 BulletinFactory.of(ChannelAdminLogActivity.this).createCopyBulletin(getString(R.string.MessageCopied)).show();
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/SearchViewPager.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/SearchViewPager.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/SearchViewPager.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/SearchViewPager.java
+@@ -129,6 +129,7 @@
+     public final static int deleteItemId = 202;
+     public final static int speedItemId = 203;
+     public final static int inuSaveItemId = 204;
++    public final static int pnVaultSaveItemId = 9205;
+ 
+     private ActionBarMenuItem speedItem;
+     private ActionBarMenuItem gotoItem;
+@@ -884,6 +885,7 @@
+             if (desu.inugram.InuConfig.SAVE_SELECTED_FILES.getValue()) {
+                 actionMode.addItemWithWidth(inuSaveItemId, R.drawable.msg_download, AndroidUtilities.dp(54), getString(R.string.SaveToDownloads));
+             }
++            actionMode.addItemWithWidth(pnVaultSaveItemId, R.drawable.msg_archive, AndroidUtilities.dp(54), desu.inugram.helpers.privatenet.PnTx.t("Save to vault", "\u062d\u0641\u0638 \u0641\u064a \u0627\u0644\u062e\u0632\u0646\u0629"));
+             deleteItem = actionMode.addItemWithWidth(deleteItemId, R.drawable.msg_delete, AndroidUtilities.dp(54), getString(R.string.Delete));
+         }
+         if (selectedMessagesCountTextView != null) {
+@@ -942,6 +944,11 @@
+     }
+ 
+     public void onActionBarItemClick(int id) {
++        if (id == pnVaultSaveItemId) {
++            desu.inugram.helpers.privatenet.PnVaultHooks.saveCollection(parent, selectedFiles.values());
++            hideActionMode();
++            return;
++        }
+         if (id == inuSaveItemId) {
+             desu.inugram.helpers.chat.SaveSelectedFilesHelper.save(parent, selectedFiles.values());
+             hideActionMode();

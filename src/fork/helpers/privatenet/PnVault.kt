@@ -60,6 +60,9 @@ object PnVault {
     }
 
     @Volatile private var master: SecretKey? = null
+    /** Save-while-locked: the Keystore-unwrapped key lives only in this thread-local during one save; the vault stays locked for viewing. */
+    private val tlKey = ThreadLocal<SecretKey?>()
+    private fun key(): SecretKey = tlKey.get() ?: master ?: throw IllegalStateException("locked")
     private var holders = 0
     private var entries: ArrayList<Entry>? = null
 
@@ -194,7 +197,7 @@ object PnVault {
     // ---- low-level crypto ----
     private fun gcm(mode: Int, nonce: ByteArray): Cipher {
         val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(mode, master ?: throw IllegalStateException("locked"), GCMParameterSpec(128, nonce))
+        c.init(mode, key(), GCMParameterSpec(128, nonce))
         return c
     }
 
@@ -272,7 +275,7 @@ object PnVault {
     /** Copies a file into the vault (the original stays where it is). Runs on the caller thread. */
     @Synchronized
     fun addFile(src: File, name: String, mime: String?, source: String): Entry {
-        check(isUnlocked()) { "locked" }
+        check(isUnlocked() || tlKey.get() != null) { "locked" }
         require(src.exists() && src.length() > 0) { "empty" }
         val id = java.lang.Long.toHexString(System.currentTimeMillis()) + java.lang.Long.toHexString(rnd.nextLong() and 0xffffffffL)
         val nonce = ByteArray(8).also { rnd.nextBytes(it) }
@@ -324,6 +327,27 @@ object PnVault {
         entries!!.add(e)
         saveIndex()
         return e
+    }
+
+    /**
+     * Adds a file whether or not the vault is unlocked. When locked, the master key is unwrapped from the
+     * Keystore for this call only; nothing becomes readable in the UI and the vault stays locked.
+     */
+    @Synchronized
+    fun addFileAny(src: File, name: String, mime: String?, source: String): Entry {
+        if (isUnlocked()) return addFile(src, name, mime, source)
+        val raw = Base64.decode(prefs().getString("mk", "")!!, Base64.NO_WRAP)
+        val c = Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE, wrapKey(), GCMParameterSpec(128, raw, 0, 12))
+        val mk = c.doFinal(raw, 12, raw.size - 12)
+        tlKey.set(SecretKeySpec(mk, "AES"))
+        try {
+            loadIndex()
+            return addFile(src, name, mime, source)
+        } finally {
+            tlKey.set(null)
+            if (master == null) entries = null
+        }
     }
 
     private fun makeThumb(src: File, kind: String): ByteArray? {

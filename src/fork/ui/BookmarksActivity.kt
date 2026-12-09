@@ -243,6 +243,9 @@ class BookmarksActivity(private val dialogId: Long) : BaseFragment() {
                 val ctx = parentActivity ?: return@addIf
                 MediaController.saveFilesFromMessages(ctx, accountInstance, arrayListOf(message), null)
             }
+            .addIf(desu.inugram.helpers.privatenet.PnVaultHooks.canSaveAuto(message), R.drawable.msg_archive, desu.inugram.helpers.privatenet.PnTx.t("Save to vault", "حفظ في الخزنة")) {
+                desu.inugram.helpers.privatenet.PnVaultHooks.saveFromViewer(parentActivity, message)
+            }
             .addIf(link != null, R.drawable.msg_link, LocaleController.getString(R.string.OpenLink)) {
                 parentActivity?.let { Browser.openUrl(it, link) }
             }
