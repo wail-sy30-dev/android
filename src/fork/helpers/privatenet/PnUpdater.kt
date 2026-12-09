@@ -85,7 +85,9 @@ object PnUpdater {
                         AndroidUtilities.runOnUIThread {
                             if (report == null && shownCode == info.code) return@runOnUIThread
                             shownCode = info.code
-                            offer(act, info)
+                            // v14.2 (M4): never open a dialog on a screen that is closing (that throws and used to crash the app)
+                            if (act.isFinishing || (Build.VERSION.SDK_INT >= 17 && act.isDestroyed)) { report?.invoke("none"); return@runOnUIThread }
+                            try { offer(act, info) } catch (_: Throwable) { report?.invoke("error"); return@runOnUIThread }
                             report?.invoke("found")
                         }
                     } catch (_: Throwable) {
@@ -163,17 +165,23 @@ object PnUpdater {
             addView(label); addView(bar)
         }
         val d = AlertDialog.Builder(act).setTitle(if (a) "تحديث" else "Update").setView(box).create()
-        d.setCancelable(false); d.show()
+        d.setCancelable(false)
+        if (act.isFinishing || (Build.VERSION.SDK_INT >= 17 && act.isDestroyed)) return
+        try { d.show() } catch (_: Throwable) { return }
         val progress = { p: Float -> AndroidUtilities.runOnUIThread { bar.progress = (p * 1000).toInt().coerceIn(0, 1000) } }
         Utilities.globalQueue.postRunnable {
             var out: File? = null
             var err: String? = null
             try { out = fetch(info, progress) { msg -> AndroidUtilities.runOnUIThread { label.text = msg } } } catch (t: Throwable) { err = t.message ?: t.javaClass.simpleName }
             AndroidUtilities.runOnUIThread {
-                d.dismiss()
-                if (out != null) ApkInstaller.installFromFile(act, out)
-                else AlertDialog.Builder(act).setTitle(if (a) "فشل التحديث" else "Update failed")
-                    .setMessage((if (a) "لم يتم تغيير التطبيق. " else "Nothing was changed. ") + (err ?: "")).setPositiveButton("OK", null).show()
+                try { d.dismiss() } catch (_: Throwable) {}
+                // v14.2 (M4): the screen may be gone by now; then there is nothing to show (the file stays valid for the next try)
+                if (act.isFinishing || (Build.VERSION.SDK_INT >= 17 && act.isDestroyed)) return@runOnUIThread
+                try {
+                    if (out != null) ApkInstaller.installFromFile(act, out)
+                    else AlertDialog.Builder(act).setTitle(if (a) "فشل التحديث" else "Update failed")
+                        .setMessage((if (a) "لم يتم تغيير التطبيق. " else "Nothing was changed. ") + (err ?: "")).setPositiveButton("OK", null).show()
+                } catch (_: Throwable) {}
             }
         }
     }
@@ -184,6 +192,8 @@ object PnUpdater {
 
     private fun fetch(info: Info, progress: (Float) -> Unit, say: (String) -> Unit): File {
         val ar = ar()
+        // v14.2 (M5): clear every leftover from earlier tries / installs before downloading
+        try { dir().listFiles()?.forEach { it.delete() } } catch (_: Throwable) {}
         val dest = File(dir(), "new-${info.code}.apk")
         dest.delete()
         var done = false
@@ -193,7 +203,7 @@ object PnUpdater {
                 if (sha256(base) == info.patchBase) {
                     say(if (ar) "تنزيل ملف الفرق..." else "Downloading the patch...")
                     val pf = File(dir(), "patch.pnp"); pf.delete()
-                    get(info.patchUrl, pf, info.patchSha, progress)
+                    get(info.patchUrl, pf, info.patchSha, progress, 120L * 1024 * 1024)
                     say(if (ar) "تطبيق الفرق..." else "Applying the patch...")
                     applyPatch(base, pf, dest)
                     pf.delete()
@@ -203,14 +213,14 @@ object PnUpdater {
         }
         if (!done) {
             say(if (ar) "تنزيل الملف الكامل..." else "Downloading the full file...")
-            get(info.fullUrl, dest, info.fullSha, progress)
+            get(info.fullUrl, dest, info.fullSha, progress, if (info.fullSize > 0) info.fullSize + 1024 else 400L * 1024 * 1024)
         }
         checkApk(dest, info.code)
         return dest
     }
 
     /** https GET with manual redirects; every hop must stay on an allowed host. sha256 must match. */
-    private fun get(url: String, to: File, sha: String, progress: (Float) -> Unit) {
+    private fun get(url: String, to: File, sha: String, progress: (Float) -> Unit, maxBytes: Long) {
         var u = url
         for (hop in 0..5) {
             if (!urlOk(u)) throw IllegalStateException("host not allowed")
@@ -221,6 +231,7 @@ object PnUpdater {
                 if (code in 300..399) { u = c.getHeaderField("Location") ?: throw IllegalStateException("bad redirect"); continue }
                 if (code != 200) throw IllegalStateException("http $code")
                 val total = c.contentLengthLong
+                if (total > maxBytes) throw IllegalStateException("file too large")
                 val md = MessageDigest.getInstance("SHA-256")
                 c.inputStream.use { ins ->
                     FileOutputStream(to).use { os ->
@@ -228,6 +239,7 @@ object PnUpdater {
                         while (true) {
                             val r = ins.read(buf); if (r < 0) break
                             os.write(buf, 0, r); md.update(buf, 0, r); n += r
+                            if (n > maxBytes) { to.delete(); throw IllegalStateException("file too large") }
                             if (total > 0) progress(n.toFloat() / total)
                         }
                     }

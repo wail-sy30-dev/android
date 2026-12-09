@@ -220,8 +220,11 @@ class PnSession(var slot: Int) {
         // full43: no client-initiated resume sync (server-signal only)
         if (ws != null || serverUrl.isEmpty()) return
         manualClose = false
+        var self: PnWs? = null
         val socket = PnWs(serverUrl, object : PnWs.Listener {
             override fun onOpen() {
+                // v14.2 (M1): a socket that is no longer the current one must not act (it would flip state of the live one)
+                if (ws !== self) { try { self?.close() } catch (_: Throwable) {}; return }
                 reconnectAttempts = 0
                 main.post { PnCtx.with(this@PnSession) { listener?.onConnectionChanged(true) } }
                 val t = token
@@ -230,10 +233,12 @@ class PnSession(var slot: Int) {
                 else main.post { setReady(true) } // no account yet: the open socket is enough for auth.request_code / auth.sign_in
             }
 
-            override fun onMessage(text: String) = dispatch(text)
-            override fun onBinary(data: ByteArray) { PnRelayAudio.onFrame(data) }
+            override fun onMessage(text: String) { if (ws === self) safeRun("dispatch") { dispatch(text) } }
+            override fun onBinary(data: ByteArray) { if (ws === self) safeRun("binary") { PnRelayAudio.onFrame(data) } }
 
             override fun onClosed(reason: String) {
+                // v14.2 (M1): a late close from an OLD socket (ws already replaced by a newer one) is ignored
+                if (ws != null && ws !== self) return
                 ws = null
                 isReady = false
                 PnFresh.clear()
@@ -244,6 +249,7 @@ class PnSession(var slot: Int) {
                 if (!manualClose) scheduleReconnect()
             }
         })
+        self = socket
         ws = socket
         socket.connect()
     }
@@ -336,12 +342,14 @@ class PnSession(var slot: Int) {
     fun request(type: String, params: Map<String, Any?> = emptyMap(), cb: (JsonObject) -> Unit) {
         val socket = ws
         if (socket == null) {
-            cb(errObj("not_connected"))
+            safeRun("cb:$type") { cb(errObj("not_connected")) }
             return
         }
         val id = nextId.getAndIncrement()
-        val wrapped: (JsonObject) -> Unit = { r -> main.post { PnCtx.with(this) { cb(r) } } }
+        // v14.2 (H3): one broken/null field in a reply must never take the whole app down. The callback runs inside a catch-all.
+        val wrapped: (JsonObject) -> Unit = { r -> main.post { safeRun("cb:$type") { PnCtx.with(this) { cb(r) } } } }
         pending[id] = wrapped
+        val sentAt = System.currentTimeMillis()
         val obj = JsonObject()
         obj.addProperty("id", id)
         obj.addProperty("type", type)
@@ -360,13 +368,25 @@ class PnSession(var slot: Int) {
             }
         }
         socket.send(obj.toString())
-        if (type.startsWith("auth.")) {
-            // a login request must never leave the screen spinning forever (e.g. the server restarting mid-request)
-            main.postDelayed({
-                val p = pending.remove(id)
-                if (p != null) p(errObj("timeout"))
-            }, 20_000)
-        }
+        // v14.2 (M2): every request gets a timeout (auth 20 s as before, the rest 45 s), so a half-open connection can never leave a screen or callback waiting forever.
+        main.postDelayed({
+            val p = pending.remove(id)
+            if (p != null) {
+                p(errObj("timeout"))
+                // nothing at all came back since this request went out: after two such timeouts in a row the socket is dead, so reconnect
+                if (lastRx < sentAt) {
+                    if (++timeoutStreak >= 2) { timeoutStreak = 0; if (ws === socket) try { socket.close(1000, "timeout") } catch (_: Throwable) {} }
+                }
+            }
+        }, if (type.startsWith("auth.")) 20_000L else 45_000L)
+    }
+
+    @Volatile private var lastRx = 0L
+    @Volatile private var timeoutStreak = 0
+
+    /** v14.2 (H3): runs a callback; any Throwable is logged and swallowed instead of crashing the process. */
+    private fun safeRun(tag: String, f: () -> Unit) {
+        try { f() } catch (t: Throwable) { android.util.Log.e("PnSession", "guarded $tag: ${t.javaClass.simpleName}: ${t.message}", t) }
     }
 
     private fun dispatch(text: String) {
@@ -375,11 +395,13 @@ class PnSession(var slot: Int) {
         } catch (_: Exception) {
             return
         }
+        lastRx = System.currentTimeMillis(); timeoutStreak = 0
+        if (obj == null) return
         if (obj.has("event")) {
-            main.post { PnCtx.with(this) { deliverEvent(obj) } }
+            main.post { safeRun("event") { PnCtx.with(this) { deliverEvent(obj) } } }
             return
         }
-        val id = obj.get("id")?.asInt ?: return
+        val id = try { obj.get("id")?.takeIf { it.isJsonPrimitive }?.asInt } catch (_: Throwable) { null } ?: return
         pending.remove(id)?.invoke(obj)
     }
 
