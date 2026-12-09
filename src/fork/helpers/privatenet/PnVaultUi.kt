@@ -109,16 +109,18 @@ class PnVaultFragment : BaseFragment() {
         col.setPadding(AndroidUtilities.dp(28f), AndroidUtilities.dp(40f), AndroidUtilities.dp(28f), 0)
         val setup = !PnVault.hasPin()
         val title = TextView(ctx)
-        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18f)
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20f)
+        title.typeface = AndroidUtilities.bold()
         title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
         title.gravity = Gravity.CENTER
         title.text = if (setup) PnTx.t("Create a vault PIN", "أنشئ رمز PIN للخزنة") else PnTx.t("Enter the vault PIN", "أدخل رمز PIN للخزنة")
         col.addView(title)
         val note = TextView(ctx)
-        note.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
+        note.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
         note.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText))
         note.gravity = Gravity.CENTER
-        note.setPadding(0, AndroidUtilities.dp(8f), 0, AndroidUtilities.dp(16f))
+        note.setLineSpacing(AndroidUtilities.dp(2f).toFloat(), 1f)
+        note.setPadding(0, AndroidUtilities.dp(10f), 0, AndroidUtilities.dp(20f))
         note.text = if (setup)
             PnTx.t("This PIN is separate from the app passcode. Files are encrypted on this phone. Clearing app data, uninstalling or resetting the phone deletes the vault and it cannot be recovered. A forgotten PIN cannot be reset.",
                 "هذا الرمز مستقل عن رمز قفل التطبيق. الملفات مشفّرة على هذا الهاتف. مسح بيانات التطبيق أو حذفه أو إعادة ضبط الهاتف يحذف الخزنة ولا يمكن استرجاعها. لا يمكن إعادة تعيين الرمز إذا نُسي.")
@@ -129,6 +131,7 @@ class PnVaultFragment : BaseFragment() {
         pin.hint = PnTx.t("PIN (4 to 12 digits)", "الرمز (4 إلى 12 رقما)")
         pin.gravity = Gravity.CENTER
         pin.filters = arrayOf(android.text.InputFilter.LengthFilter(12))
+        stylePin(pin)
         col.addView(pin, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         var pin2: EditText? = null
         if (setup) {
@@ -137,15 +140,18 @@ class PnVaultFragment : BaseFragment() {
             p2.hint = PnTx.t("Repeat the PIN", "أعد كتابة الرمز")
             p2.gravity = Gravity.CENTER
             p2.filters = arrayOf(android.text.InputFilter.LengthFilter(12))
+            stylePin(p2)
             col.addView(p2, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             pin2 = p2
         }
         val msg = TextView(ctx)
-        msg.setTextColor(0xFFD32F2F.toInt())
+        msg.setTextColor(Theme.getColor(Theme.key_text_RedRegular))
+        msg.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
         msg.gravity = Gravity.CENTER
         msg.setPadding(0, AndroidUtilities.dp(8f), 0, 0)
         col.addView(msg)
         val ok = Button(ctx)
+        styleMainButton(ok)
         ok.text = if (setup) PnTx.t("Create vault", "إنشاء الخزنة") else PnTx.t("Unlock", "فتح")
         ok.setOnClickListener {
             val p = pin.text.toString()
@@ -162,14 +168,44 @@ class PnVaultFragment : BaseFragment() {
                 }
             }
         }
-        col.addView(ok, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        col.addView(ok, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(48f)).also { it.topMargin = AndroidUtilities.dp(16f) })
         if (!setup && PnVault.biometricOn()) {
             val bio = Button(ctx)
+            styleTextButton(bio)
             bio.text = PnTx.t("Use biometrics", "استخدام البصمة")
             bio.setOnClickListener { promptBiometric { showGate() } }
-            col.addView(bio, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            col.addView(bio, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(48f)).also { it.topMargin = AndroidUtilities.dp(8f) })
         }
         c.addView(col, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP))
+    }
+
+    private fun stylePin(e: EditText) {
+        e.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22f)
+        e.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))
+        e.setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText))
+        e.letterSpacing = 0.15f
+        e.setSingleLine(true)
+        e.setPadding(0, AndroidUtilities.dp(12f), 0, AndroidUtilities.dp(12f))
+        try {
+            e.background?.mutate()?.setColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteInputField), android.graphics.PorterDuff.Mode.SRC_IN)
+        } catch (_: Throwable) {}
+    }
+
+    private fun styleMainButton(b: Button) {
+        b.isAllCaps = false
+        b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
+        b.typeface = AndroidUtilities.bold()
+        b.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText))
+        b.stateListAnimator = null
+        b.background = Theme.createSimpleSelectorRoundRectDrawable(AndroidUtilities.dp(8f), Theme.getColor(Theme.key_featuredStickers_addButton), Theme.getColor(Theme.key_featuredStickers_addButtonPressed))
+    }
+
+    private fun styleTextButton(b: Button) {
+        b.isAllCaps = false
+        b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
+        b.stateListAnimator = null
+        b.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText))
+        b.background = Theme.getSelectorDrawable(false)
     }
 
     private fun promptBiometric(onOk: () -> Unit) {
@@ -225,10 +261,14 @@ class PnVaultFragment : BaseFragment() {
         }
         for (v in tabViews) styleTab(v)
         col.addView(tabs)
+        val div = View(ctx)
+        div.setBackgroundColor(Theme.getColor(Theme.key_divider))
+        col.addView(div, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
         val info = TextView(ctx)
-        info.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12f)
-        info.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText))
-        info.setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(4f), AndroidUtilities.dp(16f), AndroidUtilities.dp(6f))
+        info.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f)
+        info.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader))
+        info.typeface = AndroidUtilities.bold()
+        info.setPadding(AndroidUtilities.dp(20f), AndroidUtilities.dp(14f), AndroidUtilities.dp(20f), AndroidUtilities.dp(6f))
         infoView = info
         col.addView(info)
         val rv = RecyclerView(ctx)
@@ -241,6 +281,8 @@ class PnVaultFragment : BaseFragment() {
         e.text = PnTx.t("The vault is empty.\nLong-press a photo, video or file in any chat and choose Save to vault, or tap + to add from the phone.",
             "الخزنة فارغة.\nاضغط مطولا على صورة أو فيديو أو ملف في أي محادثة واختر حفظ في الخزنة، أو اضغط + للإضافة من الهاتف.")
         e.gravity = Gravity.CENTER
+        e.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15f)
+        e.setLineSpacing(AndroidUtilities.dp(3f).toFloat(), 1f)
         e.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText))
         e.setPadding(AndroidUtilities.dp(32f), 0, AndroidUtilities.dp(32f), 0)
         empty = e
@@ -459,14 +501,19 @@ class PnVaultFragment : BaseFragment() {
             row.orientation = LinearLayout.HORIZONTAL
             row.gravity = Gravity.CENTER_VERTICAL
             row.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            row.setPadding(AndroidUtilities.dp(16f), AndroidUtilities.dp(8f), AndroidUtilities.dp(16f), AndroidUtilities.dp(8f))
+            row.setPadding(AndroidUtilities.dp(20f), AndroidUtilities.dp(8f), AndroidUtilities.dp(20f), AndroidUtilities.dp(8f))
+            row.background = Theme.getSelectorDrawable(false)
             val iv = ImageView(c)
+            iv.clipToOutline = true
+            iv.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, AndroidUtilities.dp(8f).toFloat()) }
+            }
             iv.scaleType = ImageView.ScaleType.CENTER_CROP
             iv.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray))
-            row.addView(iv, LinearLayout.LayoutParams(AndroidUtilities.dp(52f), AndroidUtilities.dp(52f)))
+            row.addView(iv, LinearLayout.LayoutParams(AndroidUtilities.dp(56f), AndroidUtilities.dp(56f)))
             val col = LinearLayout(c)
             col.orientation = LinearLayout.VERTICAL
-            col.setPadding(AndroidUtilities.dp(12f), 0, 0, 0)
+            col.setPadding(AndroidUtilities.dp(14f), 0, 0, 0)
             val a = TextView(c)
             a.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f)
             a.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText))

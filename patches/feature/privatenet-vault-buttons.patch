@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 19:20:00 +0300
+Subject: privatenet: Save to vault in the photo viewer menu and the multi-select bar
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+index 167e7ce..9b9b964 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+@@ -3987,6 +3987,17 @@ public class ChatActivity extends BaseFragment implements
+                             BulletinFactory.of(ChatActivity.this).createDownloadBulletin(isMusic ? BulletinFactory.FileType.AUDIOS : BulletinFactory.FileType.UNKNOWNS, count, themeDelegate).show();
+                         }
+                     });
++                } else if (id == 9202) {
++                    ArrayList<MessageObject> pnVaultMsgs = new ArrayList<>();
++                    for (int a = 1; a >= 0; a--) {
++                        for (int b = 0; b < selectedMessagesIds[a].size(); b++) {
++                            pnVaultMsgs.add(selectedMessagesIds[a].valueAt(b));
++                        }
++                    }
++                    desu.inugram.helpers.privatenet.PnVaultHooks.saveMany(ChatActivity.this, pnVaultMsgs, isPeerNoForwards() || hasSelectedNoforwardsMessage());
++                    hideActionMode();
++                    updatePinnedMessageView(true);
++                    updateVisibleRows();
+                 } else if (id == pn_voice_fx) {
+                     if (getParentActivity() != null) showDialog(desu.inugram.helpers.privatenet.PnVoiceFx.pickerDialog(getParentActivity()));
+                 } else if (id == inu_add_to_folder) {
+@@ -11178,6 +11189,7 @@ public class ChatActivity extends BaseFragment implements
+         if (currentEncryptedChat == null) {
+             final boolean isSavedMessages = getDialogId() == getUserConfig().getClientUserId() && (chatMode == 0 || chatMode == MODE_SAVED);
+             actionModeViews.add(actionMode.addItemWithWidth(save_to, R.drawable.msg_download, dp(48), LocaleController.getString(R.string.SaveToMusic)));
++            actionModeViews.add(actionMode.addItemWithWidth(9202, R.drawable.msg_archive, dp(48), desu.inugram.helpers.privatenet.PnTx.t("Save to vault", "\u062d\u0641\u0638 \u0641\u064a \u0627\u0644\u062e\u0632\u0646\u0629")));
+             actionModeViews.add(actionMode.addItemWithWidth(edit, R.drawable.msg_edit, dp(48), LocaleController.getString(R.string.Edit)));
+             if (isSavedMessages) {
+                 actionModeViews.add(actionMode.addItemWithWidth(tag_message, R.drawable.menu_tag_edit, dp(48), LocaleController.getString(R.string.AccDescrTagMessage)));
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+index cbda84f..90e1566 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+@@ -5933,6 +5933,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
+         galleryGap.setColor(0xff181818);
+         menuItem.addSubItem(gallery_menu_openin, R.drawable.msg_openin, getString(R.string.OpenInExternalApp)).setColors(0xfffafafa, 0xfffafafa);
+         desu.inugram.helpers.media.PhotoViewerHelper.addMenuItems(menuItem);
++        menuItem.addSubItem(9203, R.drawable.msg_archive, desu.inugram.helpers.privatenet.PnTx.t("Save to vault", "\u062d\u0641\u0638 \u0641\u064a \u0627\u0644\u062e\u0632\u0646\u0629")).setColors(0xfffafafa, 0xfffafafa).setOnClickListener(v -> {
++            desu.inugram.helpers.privatenet.PnVaultHooks.saveFromViewer(parentActivity, currentMessageObject);
++            menuItem.toggleSubMenu();
++        });
+         pipItem = menuItem.addSubItem(gallery_menu_pip, R.drawable.menu_video_pip, getString(R.string.PipMinimize)).setColors(0xfffafafa, 0xfffafafa);
+         allMediaItem = menuItem.addSubItem(gallery_menu_showall, R.drawable.msg_media, getString(R.string.ShowAllMedia));
+         allMediaItem.setColors(0xfffafafa, 0xfffafafa);

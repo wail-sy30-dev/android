@@ -67,6 +67,57 @@ object PnVaultHooks {
         f.showDialog(b.create())
     }
 
+    private fun toast(act: Activity, en: String, ar: String) {
+        android.widget.Toast.makeText(act, PnTx.t(en, ar), android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    private fun protectedMsg(m: MessageObject): Boolean = try {
+        m.messageOwner?.noforwards == true ||
+            org.telegram.messenger.MessagesController.getInstance(m.currentAccount).isPeerNoForwards(m.dialogId)
+    } catch (_: Throwable) { false }
+
+    /** PhotoViewer "Save to vault" item: saves the message media that is open. */
+    @JvmStatic
+    fun saveFromViewer(act: Activity?, m: MessageObject?) {
+        if (act == null) return
+        if (m == null || !PnVault.switchOn("vault")) { toast(act, "Save to vault is only for chat media", "الحفظ في الخزنة لوسائط المحادثات فقط"); return }
+        if (!canSave(m, m.dialogId, protectedMsg(m))) { toast(act, "This file cannot be saved to the vault", "لا يمكن حفظ هذا الملف في الخزنة"); return }
+        saveGeneric(act, listOf(m), { d -> d.show() }, null)
+    }
+
+    /** Multi-select action bar: saves every selected message that is allowed. */
+    @JvmStatic
+    fun saveMany(f: BaseFragment, list: List<MessageObject>, noforwards: Boolean) {
+        val act = f.parentActivity ?: return
+        val ok = list.filter { canSave(it, it.dialogId, noforwards) }
+        if (ok.isEmpty()) { toast(act, "Nothing here can be saved to the vault", "لا يوجد ما يمكن حفظه في الخزنة"); return }
+        saveGeneric(act, ok, { d -> f.showDialog(d) }, { f.presentFragment(PnVaultFragment()) })
+    }
+
+    private fun saveGeneric(act: Activity, msgs: List<MessageObject>, show: (AlertDialog) -> Unit, openVault: (() -> Unit)?) {
+        if (!PnVault.hasPin()) {
+            toast(act, "Create your vault PIN first (Settings > Vault), then save again", "أنشئ رمز الخزنة أولا (الإعدادات > الخزنة) ثم أعد الحفظ")
+            openVault?.invoke()
+            return
+        }
+        if (PnVault.isUnlocked()) { doSave(act, msgs, false); return }
+        val et = android.widget.EditText(act)
+        et.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        et.hint = PnTx.t("Vault PIN", "رمز الخزنة")
+        val b = AlertDialog.Builder(act)
+        b.setTitle(PnTx.t("Unlock the vault to save", "افتح الخزنة للحفظ"))
+        b.setView(et)
+        b.setPositiveButton(PnTx.t("Save", "حفظ")) { _, _ ->
+            when (PnVault.unlockWithPin(et.text.toString())) {
+                0 -> doSave(act, msgs, true)
+                2 -> toast(act, "Too many attempts, try later", "محاولات كثيرة، حاول لاحقا")
+                else -> toast(act, "Wrong PIN", "رمز خاطئ")
+            }
+        }
+        b.setNegativeButton(PnTx.t("Cancel", "إلغاء"), null)
+        show(b.create())
+    }
+
     private fun doSave(act: Activity, msgs: List<MessageObject>, relock: Boolean) {
         PnVault.retain()
         Thread {
