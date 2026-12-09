@@ -103,6 +103,8 @@ object PnMigrateServer {
         var jobActive = false
         var lastLoginMsg = ""
         var lastJobMsg = ""
+        var statusFails = 0
+        var queuedSince = 0L
         fun ui(f: () -> Unit) = AndroidUtilities.runOnUIThread { try { f() } catch (_: Throwable) { } }
         fun show(e: EditText, hint: String, type: Int, vis: Boolean) {
             e.visibility = if (vis) android.view.View.VISIBLE else android.view.View.GONE
@@ -120,7 +122,7 @@ object PnMigrateServer {
             val errLine = if (err.isNotEmpty()) "\n" + t("Last error: ", "آخر خطأ: ") + err else ""
             val runner = login.get("runner_online")?.asBoolean ?: false
             val loginTest = login.get("test")?.takeIf { !it.isJsonNull }?.asBoolean ?: false
-            val rn = if (!runner && st != "none") "\n" + t("(runner offline, waiting)", "(المنفّذ غير متصل، بالانتظار)") else ""
+            val rn = if (!runner && st != "none") "\n" + t("(executor offline: it is restarted automatically within a few minutes, keep waiting)", "(المنفّذ غير متصل: يُعاد تشغيله تلقائيًا خلال دقائق، انتظر)") else ""
             ui {
                 when (st) {
                     "none", "error", "" -> {
@@ -260,9 +262,22 @@ object PnMigrateServer {
                 if (jobId != 0L) {
                     PnClient.requestWhenReady("migrate.status", mapOf("job" to jobId)) { sr ->
                         val j = if (PnClient.ok(sr)) sr.getAsJsonObject("job") else null
-                        if (j != null) {
-                            msg(lastLoginMsg, statusText(j))
-                            PnMigrateService.update(statusText(j))
+                        if (j == null) {
+                            statusFails++
+                            if (statusFails >= 3) {
+                                val w = t("Can't reach the server, retrying. The transfer keeps running on the server.", "تعذّر الاتصال بالخادم، نعيد المحاولة. النقل مستمر على الخادم.")
+                                msg(lastLoginMsg, w)
+                                PnMigrateService.update(w)
+                            }
+                        } else {
+                            statusFails = 0
+                            if (jstr(j, "status") == "queued") {
+                                if (queuedSince == 0L) queuedSince = System.currentTimeMillis()
+                            } else queuedSince = 0L
+                            val slow = if (queuedSince != 0L && System.currentTimeMillis() - queuedSince > 10 * 60_000L)
+                                "\n" + t("Still queued after 10 minutes: the executor is not picking it up. Tell the admin.", "ما زال في الانتظار بعد 10 دقائق: المنفّذ لا يلتقط المهمة. أبلغ المشرف.") else ""
+                            msg(lastLoginMsg, statusText(j) + slow)
+                            PnMigrateService.update(statusText(j) + slow)
                             val st = jstr(j, "status")
                             if (st == "done" || st == "failed" || st == "cancelled") {
                                 jobActive = false; jobId = 0L; mode = "ready"
