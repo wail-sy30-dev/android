@@ -696,7 +696,11 @@ object PnApi4 {
             }
             is TL_account.updatePasswordSettings -> {
                 val ns = req.new_settings
-                val newPw = PnSrpHook.last()
+                // the setup screens hash the new password with currentPassword.new_algo, which is the
+                // same object they put in new_settings.new_algo: match the capture by its salt so the
+                // new password is picked deterministically, never an earlier (current) password
+                val newSalt = (ns?.new_algo as? TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow)?.salt1
+                val newPw = PnSrpHook.forSalt(newSalt) ?: PnSrpHook.last()
                 if (ns == null || ns.new_algo == null || newPw == null) {
                     // turning the password off is not offered: the password is the account's login password
                     PnApi.reply(onComplete, ts, null, PnApi.error("NEW_SETTINGS_INVALID"))
