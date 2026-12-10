@@ -618,7 +618,7 @@ object PnStore {
                FROM messages m
                INNER JOIN (
                  SELECT peer_type, peer_id, MAX(id) AS max_id FROM messages GROUP BY peer_type, peer_id
-               ) last ON last.max_id = m.id
+               ) last ON last.peer_type = m.peer_type AND last.peer_id = m.peer_id AND last.max_id = m.id
                ORDER BY m.ts DESC""",
             null,
         ).use { c ->

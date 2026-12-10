@@ -158,7 +158,7 @@ object PnBridge {
 
     private class DialogBits(val d: TLRPC.TL_dialog, val msg: TLRPC.Message, val chat: TLRPC.Chat?, val user: TLRPC.User?)
 
-    private fun dialogBits(peerType: String, peerId: Long): DialogBits? {
+    private fun dialogBits(peerType: String, peerId: Long, settings: PnStore.DSettings? = null): DialogBits? {
         val last = PnStore.history(peerType, peerId, 1).lastOrNull() ?: return null
         val isChannel = peerType == "channel"
         if (!isChannel && !PnStore.hasUser(peerId)) return null // unresolved peer: show it once its name arrives, never as "deleted account"
@@ -181,7 +181,7 @@ object PnBridge {
         d.peer = peer
         d.top_message = msg.id
         d.last_message_date = msg.date
-        val ds = PnStore.dsettings(peerType, peerId)
+        val ds = settings ?: PnStore.dsettings(peerType, peerId)
         d.unread_count = ds.unread
         d.read_inbox_max_id = if (ds.unread > 0) 0 else msg.id
         d.read_outbox_max_id = PnStore.lastReadOutbox(peerType, peerId)
@@ -209,8 +209,11 @@ object PnBridge {
             res.users.add(makeUser(me.id, me.name.ifEmpty { me.number }, me.username, me.number))
             seenUsers.add(me.id)
         }
-        for (c in PnStore.conversations().sortedByDescending { PnStore.dsettings(it.peerType, it.peerId).pinRank }) {
-            val b = dialogBits(c.peerType, c.peerId) ?: continue
+        // Read each conversation's settings once, not during every sort comparison.
+        val ordered = PnStore.conversations().map { it to PnStore.dsettings(it.peerType, it.peerId) }
+            .sortedByDescending { it.second.pinRank }
+        for ((c, settings) in ordered) {
+            val b = dialogBits(c.peerType, c.peerId, settings) ?: continue
             b.chat?.let { res.chats.add(it) }
             if (b.user != null && seenUsers.add(c.peerId)) res.users.add(b.user)
             res.messages.add(b.msg)
