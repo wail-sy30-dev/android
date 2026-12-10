@@ -12,7 +12,11 @@ if (!base || !appVerCode) throw new Error('failed to read APP_VERSION_NAME / APP
 const track: Track = process.env.PRERELEASE === 'true' ? 'beta' : 'release'
 const shortSha = (process.env.GITHUB_SHA ?? '').slice(0, 7)
 
-const now = new Date()
+// The build matrix shares one UTC timestamp so no leg crosses a slot or date by itself.
+const versionTime = process.env.INU_VERSION_TIME
+if (process.env.GITHUB_ACTIONS === 'true' && !versionTime) throw new Error('missing shared CI version timestamp')
+const now = versionTime ? new Date(versionTime) : new Date()
+if (Number.isNaN(now.getTime())) throw new Error('invalid shared version timestamp')
 const date = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}${String(now.getUTCDate()).padStart(2, '0')}`
 
 // INU_DAY_STATE = "YYYYMMDD:N", N is how many builds shipped today (the versionCode slot)
