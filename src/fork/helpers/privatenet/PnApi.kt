@@ -45,8 +45,7 @@ object PnApi {
         fun str(k: String) = snap.get(k)?.takeIf { !it.isJsonNull }?.asString ?: ""
         val full = TLRPC.TL_userFull()
         full.id = PnVirtualAccount.ID_BASE + sid
-        var title = PnStore.userTitle(sid)
-        if (title == sid.toString() && str("name").isNotEmpty()) title = str("name")
+        val title = PnStore.userTitle(sid)
         val user = PnBridge.makeUser(sid, title, PnStore.userUsername(sid) ?: str("uname").ifEmpty { null }, "")
         full.user = user
         full.about = str("about")
@@ -81,9 +80,20 @@ object PnApi {
             try {
                 if (PnClient.ok(res)) {
                     val u = res.getAsJsonArray("users")?.firstOrNull()?.asJsonObject
-                    snap.addProperty("about", u?.get("about")?.takeIf { !it.isJsonNull }?.asString ?: "")
-                    u?.get("name")?.takeIf { !it.isJsonNull }?.asString?.let { snap.addProperty("name", it) }
-                    u?.get("username")?.takeIf { !it.isJsonNull }?.asString?.let { snap.addProperty("uname", it) }
+                    if (u?.get("id")?.asLong == sid) {
+                        val user = PnClient.parseUser(u)
+                        if (user != null) {
+                            val name = user.name.trim()
+                            if (user.deleted) PnStore.saveUser(user)
+                            else if (name.isNotEmpty() && name != "User $sid" && name != "\u0645\u0633\u062a\u062e\u062f\u0645 $sid") {
+                                PnStore.saveProfileName(sid, name)
+                            }
+                            // A verified blank is distinct from an old cache or a failed lookup.
+                            snap.addProperty("nameChecked", true)
+                        }
+                        snap.addProperty("about", u.get("about")?.takeIf { !it.isJsonNull }?.asString ?: "")
+                        u.get("username")?.takeIf { !it.isJsonNull }?.asString?.let { snap.addProperty("uname", it) }
+                    }
                 } else if (!snap.has("about")) snap.addProperty("about", "")
             } catch (_: Throwable) {
             }
@@ -513,9 +523,12 @@ object PnApi {
                 if (cached != null) {
                     // cache-first: answer at once from the stored copy; ask the server again in the background only when it is old
                     reply(onComplete, ts, userFullFrom(sid, cached.first), null)
-                    if (!PnCache.isFresh(cached.second)) {
+                    val previousTitle = PnStore.userTitle(sid)
+                    // A snapshot can be recent even though a previous version never wrote the missing name.
+                    val needsName = !PnStore.userDeleted(sid) && PnBridge.isPlaceholderName(previousTitle) && !cached.first.has("nameChecked")
+                    if (needsName || !PnCache.isFresh(cached.second)) {
                         fetchUserSnap(sid, cached.first) { snap ->
-                            val changed = snap.toString() != cached.first.toString()
+                            val changed = snap.toString() != cached.first.toString() || PnStore.userTitle(sid) != previousTitle
                             PnCache.put(key, snap)
                             if (changed) PnCache.refreshOpenUser(slot, sid)
                         }

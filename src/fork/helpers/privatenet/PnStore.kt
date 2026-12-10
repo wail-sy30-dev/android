@@ -635,6 +635,18 @@ object PnStore {
         return out
     }
 
+    /** A profile may hydrate a name before other user fields arrive. Never copy number or profile metadata here. */
+    @Synchronized
+    fun saveProfileName(userId: Long, name: String) {
+        val v = ContentValues().apply { put("name", name) }
+        val userIdArgs = arrayOf(userId.toString())
+        if (db.update("users", v, "id = ? AND deleted = 0", userIdArgs) == 0) {
+            v.put("id", userId)
+            v.put("number", "")
+            db.insertWithOnConflict("users", null, v, SQLiteDatabase.CONFLICT_IGNORE)
+        }
+    }
+
     fun userTitle(userId: Long): String =
         db.rawQuery("SELECT name, number FROM users WHERE id = ?", arrayOf(userId.toString())).use { c ->
             if (c.moveToFirst()) c.getString(0).ifEmpty { PnBridge.anonName(userId) } else PnBridge.anonName(userId)
