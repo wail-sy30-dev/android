@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: wail-sy30-dev <wail-sy30-dev@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 22:30:00 +0300
+Subject: privatenet: skip the add-backup-email step when changing the verification password
+
+---
+ TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java
+index 0000000..0000000 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/TwoStepVerificationSetupActivity.java
+@@ -1621,7 +1621,8 @@
+     }
+ 
+     private void onHintDone() {
+-        if (!currentPassword.has_recovery) {
++        // our server account: no recovery email exists, so skip the "add backup email" step and save directly
++        if (!currentPassword.has_recovery && !desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
+             TwoStepVerificationSetupActivity fragment = new TwoStepVerificationSetupActivity(currentAccount, TYPE_ENTER_EMAIL, currentPassword);
+             fragment.fromRegistration = fromRegistration;
+             fragment.setCurrentPasswordParams(currentPasswordHash, currentSecretId, currentSecret, emailOnly);
