@@ -778,3 +778,4 @@ feature/privatenet-vault-entrypoints.patch
 feature/privatenet-vault-menu-normal.patch
 feature/privatenet-vault-everywhere.patch
 entiny/privatenet-emoji-call-privacy.patch
+entiny/privatenet-emoji-picker-navigation.patch

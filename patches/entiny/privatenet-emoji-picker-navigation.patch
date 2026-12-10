@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AboOthmanGram <build@aboothmangram.invalid>
+Date: Thu, 10 Dec 2026 15:09:00 +0300
+Subject: Preserve ordinary and custom emoji picker navigation
+
+---
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
+@@ -1903,25 +1903,20 @@
+                 if (emojiSearchField != null && emojiSearchField.categoriesListView != null) {
+                     emojiSearchField.categoriesListView.selectCategory(null);
+                 }
+-                for (int i = 0; i < emojiAdapter.packStartPosition.size() && i < emojipacksProcessed.size(); i++) {
+-                    EmojiPack pack = emojipacksProcessed.get(i);
+-                    if (pack.set != null && pack.set.id == packId) {
+-                        int position = emojiAdapter.packStartPosition.get(i);
+-                        emojiScrollHelper.cancel();
+-                        emojiGridView.stopScroll();
+-                        emojiSmoothScrolling = false;
+-                        emojiLayoutManager.scrollToPositionWithOffset(position, 0);
+-                        updateEmojiTabsPosition(position);
+-                        checkEmojiTabY(null, 0);
+-                        return true;
+-                    }
+-                }
+-                return false;
++                if (jumpToPrivateEmojiPack(packId)) {
++                    return true;
++                }
++                // The tab can outlive a snapshot taken while the IME was animating.
++                // Re-read installed packs once; never map a missing pack to an unrelated category.
++                emojiAdapter.notifyDataSetChanged(true);
++                jumpToPrivateEmojiPack(packId);
++                return true;
+             }
+ 
+             @Override
+             protected boolean onTabClick(int index) {
+-                if (emojiSmoothScrolling) {
++                final boolean privatePicker = desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount);
++                if (emojiSmoothScrolling && !privatePicker) {
+                     return false;
+                 }
+                 if (emojiSearchAdapter != null) {
+@@ -1962,10 +1957,14 @@
+                     }
+                 }
+                 if (position != null) {
+-                    emojiGridView.stopScroll();
+-                    updateEmojiTabsPosition(position);
+-                    scrollEmojisToPosition(position, offset);
+-                    checkEmojiTabY(null, 0);
++                    if (privatePicker) {
++                        jumpToPrivateEmojiPosition(position);
++                    } else {
++                        emojiGridView.stopScroll();
++                        updateEmojiTabsPosition(position);
++                        scrollEmojisToPosition(position, offset);
++                        checkEmojiTabY(null, 0);
++                    }
+                 }
+                 return true;
+             }
+@@ -3826,6 +3825,27 @@
+     private void updateEmojiTabsPosition() {
+         updateEmojiTabsPosition(emojiLayoutManager.findFirstCompletelyVisibleItemPosition());
+     }
++    private boolean jumpToPrivateEmojiPack(long packId) {
++        for (int i = 0; i < emojiAdapter.packStartPosition.size() && i < emojipacksProcessed.size(); i++) {
++            EmojiPack pack = emojipacksProcessed.get(i);
++            if (pack.set != null && pack.set.id == packId) {
++                jumpToPrivateEmojiPosition(emojiAdapter.packStartPosition.get(i));
++                return true;
++            }
++        }
++        return false;
++    }
++
++    private void jumpToPrivateEmojiPosition(int position) {
++        emojiScrollHelper.cancel();
++        emojiGridView.stopScroll();
++        emojiSmoothScrolling = false;
++        firstEmojiAttach = false; // initial search-row layout must not overwrite the user's jump
++        emojiLayoutManager.scrollToPositionWithOffset(position, 0);
++        updateEmojiTabsPosition(position);
++        checkEmojiTabY(null, 0);
++    }
++
+     private void updateEmojiTabsPosition(int position) {
+         if (!emojiSmoothScrolling && position != RecyclerView.NO_POSITION) {
+             int tab = 0;
+@@ -7755,7 +7775,8 @@
+             if (updateEmojipacks || frozenEmojiPacks == null) {
+                 frozenEmojiPacks = new ArrayList<>(mediaDataController.getStickerSets(MediaDataController.TYPE_EMOJIPACKS));
+             }
+-            ArrayList<TLRPC.TL_messages_stickerSet> installedEmojipacks = frozenEmojiPacks;
++            // Partitioning free and group packs below must not mutate the next refresh's input.
++            ArrayList<TLRPC.TL_messages_stickerSet> installedEmojipacks = new ArrayList<>(frozenEmojiPacks);
+             boolean isPremium = UserConfig.getInstance(currentAccount).isPremium() || allowEmojisForNonPremium;
+             int index = 0;
+ 
