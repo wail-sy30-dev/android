@@ -700,14 +700,18 @@ object PnApi4 {
                 // same object they put in new_settings.new_algo: match the capture by its salt so the
                 // new password is picked deterministically, never an earlier (current) password
                 val newSalt = (ns?.new_algo as? TLRPC.TL_passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow)?.salt1
-                val newPw = PnSrpHook.forSalt(newSalt) ?: PnSrpHook.last()
+                // fail closed: without a capture tagged with the new algo's salt we cannot tell which
+                // typed password was meant as the new one, so refuse rather than risk re-setting the old one
+                val newPw = PnSrpHook.forSalt(newSalt)
                 if (ns == null || ns.new_algo == null || newPw == null) {
                     // turning the password off is not offered: the password is the account's login password
                     PnApi.reply(onComplete, ts, null, PnApi.error("NEW_SETTINGS_INVALID"))
                     return true
                 }
                 val hint = ns.hint ?: ""
-                val candidates = (PnSrpHook.others(newPw) + newPw).distinct()
+                // never try the new password as the old one: a match would be a no-op change that
+                // reports success while the password stays the same
+                val candidates = PnSrpHook.others(newPw)
                 fun attempt(i: Int) {
                     if (i >= candidates.size) {
                         PnSrpHook.clear()
