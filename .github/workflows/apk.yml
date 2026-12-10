@@ -19,6 +19,11 @@ on:
         required: false
         default: false
         type: boolean
+      upload_unsigned_apks:
+        description: 'Allow unsigned APK artifacts on this repository for this run.'
+        required: false
+        default: false
+        type: boolean
       build_arm7:
         description: 'Also build an armeabi-v7a (32-bit) APK — rare, for old devices only. Not seen by the in-app updater.'
         required: false
@@ -308,7 +313,9 @@ jobs:
             | sort -r | tail -n +3 | cut -f2 \
             | while read -r id; do gh api -X DELETE "repos/${{ github.repository }}/actions/caches/$id" --silent && echo "deleted cache $id"; done
 
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - name: Upload unsigned APK
+        if: ${{ inputs.upload_unsigned_apks == true }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ${{ env.ARTIFACT_NAME }}-unsigned-${{ matrix.name }}
           path: out/*.apk
@@ -329,6 +336,7 @@ jobs:
   # ── 3. SIGN ─────────────────────────────────────────────────────────────────
   sign:
     name: Sign
+    if: ${{ false }} # APKs are signed locally and released separately.
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -501,6 +509,7 @@ jobs:
   # ── 5. UPLOAD ───────────────────────────────────────────────────────────────
   upload:
     name: Upload
+    if: ${{ false }} # APKs are signed locally and released separately.
     needs: [sign, meta]
     runs-on: ubuntu-24.04
     timeout-minutes: 15

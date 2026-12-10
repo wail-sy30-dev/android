@@ -104,19 +104,25 @@ object PnStickerUi {
         d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             val link = e.text.toString().trim()
             if (link.isEmpty()) return@setOnClickListener
+            d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).isEnabled = false
             d.setMessage(t("Copying... this can take a minute for big packs.", "جارٍ النسخ... قد يستغرق دقيقة للحزم الكبيرة."))
             PnStickers.importFrom(link) { pack ->
                 AndroidUtilities.runOnUIThread {
-                    if (pack != null) {
-                        PnClient.requestWhenReady("sticker.install", mapOf("pack" to pack.get("id").asLong.toString())) { _ ->
-                            reloadStock(); reloadEmoji()
-                            val n = pack.get("count")?.asInt ?: 0
-                            val isEmoji = pack.get("emoji")?.asBoolean == true
-                            AndroidUtilities.runOnUIThread {
-                                d.setMessage(if (isEmoji) t("Done: ", "تم: ") + (pack.get("title")?.asString ?: "") + " (" + n + ")" else t("This link is a sticker pack, not an emoji pack. It was added to your stickers instead: ", "هذا الرابط حزمة ملصقات وليس ايموجي. أُضيفت إلى ملصقاتك: ") + (pack.get("title")?.asString ?: ""))
-                            }
-                        }
-                    } else d.setMessage(t("Could not copy this pack. Check the link.", "تعذّر نسخ هذه الحزمة. تحقق من الرابط."))
+                    if (!d.isShowing) return@runOnUIThread
+                    d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).isEnabled = true
+                    if (pack == null) {
+                        d.setMessage(t("Could not copy this pack. Check the link and try again.", "تعذّر نسخ هذه الحزمة. تحقق من الرابط وحاول مجددًا."))
+                        return@runOnUIThread
+                    }
+                    val n = pack.get("count")?.asInt ?: 0
+                    val name = pack.get("title")?.asString.orEmpty()
+                    if (pack.get("emoji")?.asBoolean == true) {
+                        reloadEmoji()
+                        d.setMessage(t("Added to your emoji: ", "أُضيفت إلى رموزك التعبيرية: ") + "$name ($n)")
+                    } else {
+                        reloadStock()
+                        d.setMessage(t("This is a sticker pack. It was added to your stickers: ", "هذه حزمة ملصقات. أُضيفت إلى ملصقاتك: ") + name)
+                    }
                 }
             }
         }

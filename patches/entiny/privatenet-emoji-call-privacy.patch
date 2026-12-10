@@ -1,0 +1,398 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: AboOthmanGram <build@aboothmangram.invalid>
+Date: Thu, 10 Dec 2026 13:11:53 +0300
+Subject: Fix private-network emoji pack navigation and add direct call privacy settings.
+
+---
+ .../ui/Components/EmojiTabsStrip.java         | 14 ++++-
+ .../org/telegram/ui/Components/EmojiView.java | 60 ++++++++++++++++---
+ .../org/telegram/ui/ContentPreviewViewer.java |  6 +-
+ .../org/telegram/ui/GroupCreateActivity.java  |  8 ++-
+ .../telegram/ui/PrivacyControlActivity.java   | 25 ++++++--
+ .../telegram/ui/PrivacySettingsActivity.java  |  7 ++-
+ 6 files changed, 100 insertions(+), 20 deletions(-)
+
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiTabsStrip.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiTabsStrip.java
+index 0000000..0000000 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiTabsStrip.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiTabsStrip.java
+@@ -573,6 +573,8 @@ public class EmojiTabsStrip extends ScrollableHorizontalScrollView {
+                     currentPackButton.updateColor();
+                     currentPackButton.setLock(null, false);
+                 }
++                currentPackButton.stickerPackId = null;
++                currentPackButton.setContentDescription(null);
+             } else {
+                 final boolean free = newPack.free;
+                 if (newPack.thumbDocumentId != null) {
+@@ -597,6 +599,8 @@ public class EmojiTabsStrip extends ScrollableHorizontalScrollView {
+                     }
+                 }
+                 currentPackButton.id = newPack.forGroup ? (long) "forGroup".hashCode() : null;
++                currentPackButton.stickerPackId = newPack.set == null ? null : newPack.set.id;
++                currentPackButton.setContentDescription(newPack.set == null ? null : newPack.set.title);
+                 currentPackButton.updateSelect(selected == i, false);
+                 if (currentType == SelectAnimatedEmojiDialog.TYPE_AVATAR_CONSTRUCTOR) {
+                     currentPackButton.setLock(!isPremium && !free ? true : null, false);
+@@ -642,7 +646,10 @@ public class EmojiTabsStrip extends ScrollableHorizontalScrollView {
+             } else if (child != null) {
+                 final int index = j;
+                 child.setOnClickListener(e -> {
+-                    onTabClick(index);
++                    Long packId = child instanceof EmojiTabButton ? ((EmojiTabButton) child).stickerPackId : null;
++                    if (packId == null || !onPackTabClick(packId)) {
++                        onTabClick(index);
++                    }
+                 });
+             }
+         }
+@@ -655,6 +662,10 @@ public class EmojiTabsStrip extends ScrollableHorizontalScrollView {
+         }
+     }
+ 
++    protected boolean onPackTabClick(long packId) {
++        return false;
++    }
++
+     protected boolean onTabClick(int index) {
+         return true;
+     }
+@@ -794,6 +805,7 @@ public class EmojiTabsStrip extends ScrollableHorizontalScrollView {
+         public boolean shown = true;
+ 
+         public Long id;
++        private Long stickerPackId;
+         public boolean newly;
+         public boolean keepAttached;
+         private boolean isAnimatedEmoji;
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
+index 0000000..0000000 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
+@@ -666,11 +666,19 @@ public class EmojiView extends FrameLayout implements
+         @Override
+         public boolean needSend(int contentType) {
+             if (contentType == ContentPreviewViewer.CONTENT_TYPE_EMOJI) {
+-                return fragment instanceof ChatActivity && ((ChatActivity) fragment).canSendMessage() && (UserConfig.getInstance(UserConfig.selectedAccount).isPremium() || ((ChatActivity) fragment).getCurrentUser() != null && UserObject.isUserSelf(((ChatActivity) fragment).getCurrentUser()));
++                return fragment instanceof ChatActivity && ((ChatActivity) fragment).canSendMessage() && (UserConfig.getInstance(currentAccount).isPremium() || ((ChatActivity) fragment).getCurrentUser() != null && UserObject.isUserSelf(((ChatActivity) fragment).getCurrentUser()));
+             }
+             return true;
+         }
+ 
++        @Override
++        public boolean needSend(int contentType, TLRPC.Document document) {
++            if (contentType == ContentPreviewViewer.CONTENT_TYPE_EMOJI && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) && MessageObject.isFreeEmoji(document)) {
++                return fragment instanceof ChatActivity && ((ChatActivity) fragment).canSendMessage();
++            }
++            return needSend(contentType);
++        }
++
+         @Override
+         public boolean canEditSticker() {
+             return true;
+@@ -1401,9 +1409,12 @@ public class EmojiView extends FrameLayout implements
+                 if (document == null) {
+                     document = AnimatedEmojiDrawable.findDocument(currentAccount, documentId);
+                 }
+-                if (emoticon == null && document != null) {
++                if (document != null) {
+                     emoticon = MessageObject.findAnimatedEmojiEmoticon(document);
+                 }
++                if (TextUtils.isEmpty(emoticon)) {
++                    emoticon = "\uD83D\uDE00";
++                }
+                 if (!MessageObject.isFreeEmoji(document) && !UserConfig.getInstance(currentAccount).isPremium() && !(delegate != null && delegate.isUserSelf()) && !allowEmojisForNonPremium && !isGroupEmojis) {
+                     showBottomTab(false, true);
+                     BulletinFactory factory = fragment != null ? BulletinFactory.of(fragment) : BulletinFactory.of(bulletinContainer, resourcesProvider);
+@@ -1452,6 +1463,9 @@ public class EmojiView extends FrameLayout implements
+         shownBottomTabAfterClick = SystemClock.elapsedRealtime();
+         showBottomTab(true, true);
+         String code = override != null ? override : (String) imageViewEmoji.getTag();
++        if (TextUtils.isEmpty(code)) {
++            return;
++        }
+         SpannableStringBuilder builder = new SpannableStringBuilder();
+         builder.append(code);
+         if (override == null) {
+@@ -1880,6 +1894,31 @@ public class EmojiView extends FrameLayout implements
+                 return !(featuredEmojiSets.size() > 0 && featuredEmojiSets.get(0).set != null && MessagesController.getEmojiSettings(currentAccount).getLong("emoji_featured_hidden", 0) != featuredEmojiSets.get(0).set.id && UserConfig.getInstance(UserConfig.selectedAccount).isPremium());
+             }
+ 
++            @Override
++            protected boolean onPackTabClick(long packId) {
++                if (!desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
++                    return false;
++                }
++                emojiSearchAdapter.search(null);
++                if (emojiSearchField != null && emojiSearchField.categoriesListView != null) {
++                    emojiSearchField.categoriesListView.selectCategory(null);
++                }
++                for (int i = 0; i < emojiAdapter.packStartPosition.size() && i < emojipacksProcessed.size(); i++) {
++                    EmojiPack pack = emojipacksProcessed.get(i);
++                    if (pack.set != null && pack.set.id == packId) {
++                        int position = emojiAdapter.packStartPosition.get(i);
++                        emojiScrollHelper.cancel();
++                        emojiGridView.stopScroll();
++                        emojiSmoothScrolling = false;
++                        emojiLayoutManager.scrollToPositionWithOffset(position, 0);
++                        updateEmojiTabsPosition(position);
++                        checkEmojiTabY(null, 0);
++                        return true;
++                    }
++                }
++                return false;
++            }
++
+             @Override
+             protected boolean onTabClick(int index) {
+                 if (emojiSmoothScrolling) {
+@@ -3016,7 +3055,9 @@ public class EmojiView extends FrameLayout implements
+             ignoreLayout = true;
+             int width = MeasureSpec.getSize(widthSpec);
+             int wasSpanCount = emojiLayoutManager.getSpanCount();
+-            emojiLayoutManager.setSpanCount(Math.max(1, width / AndroidUtilities.dp(AndroidUtilities.isTablet() ? 60 : 45)));
++            final boolean privatePanel = desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount);
++            final int cellSize = AndroidUtilities.isTablet() ? (privatePanel ? 52 : 60) : (privatePanel ? 40 : 45);
++            emojiLayoutManager.setSpanCount(Math.max(1, width / AndroidUtilities.dp(cellSize)));
+             ignoreLayout = false;
+             super.onMeasure(widthSpec, heightSpec);
+             if (wasSpanCount != emojiLayoutManager.getSpanCount()) {
+@@ -3630,7 +3671,7 @@ public class EmojiView extends FrameLayout implements
+                     }
+                 }
+             }
+-            return super.dispatchTouchEvent(ev) || !cancel && touches.size() > 0;
++            return super.dispatchTouchEvent(ev) || !cancel && touches != null && touches.size() > 0;
+         }
+ 
+         private Path lockPath;
+@@ -4207,7 +4248,8 @@ public class EmojiView extends FrameLayout implements
+ 
+             this.pack = pack;
+             this.divider = divider;
+-            headerView.setText(pack.set.title);
++            headerView.setText(desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) && !TextUtils.isEmpty(pack.set.short_name)
++                    ? pack.set.title + "  @" + pack.set.short_name : pack.set.title);
+             markView.setVisibility(pack.forGroup ? View.VISIBLE : View.GONE);
+ 
+             if (pack.installed && !pack.set.official) {
+@@ -4471,7 +4513,7 @@ public class EmojiView extends FrameLayout implements
+                 outRect.left = -emojiGridView.getPaddingLeft();
+                 outRect.right = -emojiGridView.getPaddingRight();
+                 if (view instanceof EmojiPackHeader) {
+-                    outRect.top = AndroidUtilities.dp(8);
++                    outRect.top = AndroidUtilities.dp(desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) ? 4 : 8);
+ //                    if (parent.getChildAdapterPosition(view) == emojiAdapter.firstTrendingRow) {
+ //                        outRect.top = AndroidUtilities.dp(32);
+ //                    }
+@@ -8571,7 +8613,7 @@ public class EmojiView extends FrameLayout implements
+                                         }, null, SharedConfig.suggestAnimatedEmoji || UserConfig.getInstance(currentAccount).isPremium(), false, true, 25);
+                                 },
+                                 next -> {
+-                                    if (SharedConfig.suggestAnimatedEmoji || UserConfig.getInstance(currentAccount).isPremium()) {
++                                    if (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) || SharedConfig.suggestAnimatedEmoji || UserConfig.getInstance(currentAccount).isPremium()) {
+                                         final String q = translitSafe((query + "").toLowerCase());
+                                         final ArrayList<TLRPC.TL_messages_stickerSet> sets = MediaDataController.getInstance(currentAccount).getStickerSets(MediaDataController.TYPE_EMOJIPACKS);
+ 
+@@ -8583,7 +8625,7 @@ public class EmojiView extends FrameLayout implements
+                                                     continue;
+                                                 }
+                                                 final String title = translitSafe(set.set.title.toLowerCase());
+-                                                if (title.startsWith(q) || title.contains(" " + q)) {
++                                                if (title.startsWith(q) || title.contains(" " + q) || (desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) && set.set.short_name != null && set.set.short_name.toLowerCase(java.util.Locale.ROOT).startsWith(q.startsWith("@") ? q.substring(1) : q))) {
+                                                     packsResult.add(new EmojiPackInfo(set, set.documents));
+                                                     addedSets.add(set.set.id);
+                                                 }
+@@ -10349,7 +10391,7 @@ public class EmojiView extends FrameLayout implements
+         if (wasFrozen && !freeze) {
+             if (currentPage == 0) {
+                 if (emojiAdapter != null) {
+-                    emojiAdapter.notifyDataSetChanged();
++                    emojiAdapter.notifyDataSetChanged(desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount));
+                 }
+             } else if (currentPage == 1) {
+                 if (gifAdapter != null) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/ContentPreviewViewer.java b/TMessagesProj/src/main/java/org/telegram/ui/ContentPreviewViewer.java
+index 0000000..0000000 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/ContentPreviewViewer.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/ContentPreviewViewer.java
+@@ -152,6 +152,10 @@ public class ContentPreviewViewer {
+             return false;
+         }
+ 
++        default boolean needSend(int contentType, TLRPC.Document document) {
++            return needSend(contentType);
++        }
++
+         default void stickerSetSelected(TLRPC.StickerSet set, String emoji) {
+ 
+         }
+@@ -924,7 +928,7 @@ public class ContentPreviewViewer {
+                 final ArrayList<Integer> actions = new ArrayList<>();
+                 ArrayList<Integer> icons = new ArrayList<>();
+ 
+-                if (delegate.needSend(currentContentType)) {
++                if (delegate.needSend(currentContentType, currentDocument)) {
+                     items.add(LocaleController.getString(R.string.SendEmojiPreview));
+                     icons.add(R.drawable.msg_send);
+                     actions.add(0);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateActivity.java
+index 0000000..0000000 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/GroupCreateActivity.java
+@@ -144,6 +144,7 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
+     private boolean searchWas;
+     private boolean searching;
+     private final int chatAddType;
++    private final boolean pnCallUsersOnly;
+     private final boolean allowPremium;
+     private final boolean allowMiniApps;
+     private final boolean inu_allowChannels;
+@@ -240,6 +241,7 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
+         isCall = args.getBoolean("isCall", false);
+         addToGroup = args.getBoolean("addToGroup", false);
+         chatAddType = args.getInt("chatAddType", 0);
++        pnCallUsersOnly = args.getBoolean("pnCallUsersOnly", false);
+         allowPremium = args.getBoolean("allowPremium", false);
+         allowMiniApps = args.getBoolean("allowMiniapps", false);
+         inu_allowChannels = args.getBoolean("inu_allowChannels", false);
+@@ -1218,7 +1220,7 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
+             }
+             if (isNeverShare || isAlwaysShare || isCall) {
+                 ArrayList<TLRPC.Dialog> dialogs = getMessagesController().getAllDialogs();
+-                if (isCall) {
++                if (isCall || pnCallUsersOnly) {
+                     for (int a = 0, N = dialogs.size(); a < N; a++) {
+                         TLRPC.Dialog dialog = dialogs.get(a);
+                         if (!DialogObject.isUserDialog(dialog.id) || addedContacts.contains(dialog.id)) {
+@@ -1614,12 +1616,12 @@ public class GroupCreateActivity extends BaseFragment implements NotificationCen
+             searchResult.clear();
+             searchResultNames.clear();
+             searchAdapterHelper.mergeResults(null);
+-            searchAdapterHelper.queryServerSearch(null, true, isAlwaysShare || isNeverShare, false, false, false, 0, false, 0, 0);
++            searchAdapterHelper.queryServerSearch(null, true, !pnCallUsersOnly && (isAlwaysShare || isNeverShare), false, false, false, 0, false, 0, 0);
+             notifyDataSetChanged();
+ 
+             if (!TextUtils.isEmpty(query)){
+                 Utilities.searchQueue.postRunnable(searchRunnable = () -> AndroidUtilities.runOnUIThread(() -> {
+-                    searchAdapterHelper.queryServerSearch(query, true, isAlwaysShare || isNeverShare, true, false, false, 0, false, 0, 0);
++                    searchAdapterHelper.queryServerSearch(query, true, !pnCallUsersOnly && (isAlwaysShare || isNeverShare), true, false, false, 0, false, 0, 0);
+                     Utilities.searchQueue.postRunnable(searchRunnable = () -> {
+                         String search1 = query.trim().toLowerCase();
+                         if (search1.isEmpty()) {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PrivacyControlActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/PrivacyControlActivity.java
+index 0000000..0000000 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PrivacyControlActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PrivacyControlActivity.java
+@@ -736,6 +736,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
+                 Bundle args = new Bundle();
+                 args.putBoolean(position == neverShareRow ? "isNeverShare" : "isAlwaysShare", true);
+                 args.putInt("chatAddType", rulesType != PRIVACY_RULES_TYPE_LASTSEEN ? 1 : 0);
++                args.putBoolean("pnCallUsersOnly", rulesType == PRIVACY_RULES_TYPE_CALLS && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount));
+                 if (position == alwaysShareRow && rulesType == PRIVACY_RULES_TYPE_INVITE) {
+                     args.putBoolean("allowPremium", true);
+                 }
+@@ -950,6 +951,13 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
+     }
+ 
+     private void applyCurrentPrivacySettings() {
++        if (rulesType == PRIVACY_RULES_TYPE_CALLS && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) && currentType == TYPE_CONTACTS && currentPlus.isEmpty()) {
++            doneButton.setLoading(false, true);
++            new AlertDialog.Builder(getContext(), resourceProvider)
++                    .setMessage(desu.inugram.helpers.privatenet.PnCall.selectCallUsersHint())
++                    .setPositiveButton(LocaleController.getString(R.string.OK), null).show();
++            return;
++        }
+         if (rulesType == PRIVACY_RULES_TYPE_MESSAGES) {
+ 
+             final boolean[] done = new boolean[2];
+@@ -1101,7 +1109,7 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
+             req.key = new TLRPC.TL_inputPrivacyKeyStatusTimestamp();
+         }
+         desu.inugram.helpers.security.ParanoiaHelper.restorePrivacyExceptions(currentAccount, rulesType, currentPlus, currentMinus);
+-        if (currentType != 0 && currentPlus.size() > 0) {
++        if (currentType != 0 && currentPlus.size() > 0 && !(rulesType == PRIVACY_RULES_TYPE_CALLS && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) && currentType == TYPE_NOBODY)) {
+             TLRPC.TL_inputPrivacyValueAllowUsers usersRule = new TLRPC.TL_inputPrivacyValueAllowUsers();
+             TLRPC.TL_inputPrivacyValueAllowChatParticipants chatsRule = new TLRPC.TL_inputPrivacyValueAllowChatParticipants();
+             for (int a = 0; a < currentPlus.size(); a++) {
+@@ -1147,7 +1155,11 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
+         } else if (currentType == TYPE_NOBODY) {
+             req.rules.add(new TLRPC.TL_inputPrivacyValueDisallowAll());
+         } else if (currentType == TYPE_CONTACTS) {
+-            req.rules.add(new TLRPC.TL_inputPrivacyValueAllowContacts());
++            if (rulesType == PRIVACY_RULES_TYPE_CALLS && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
++                req.rules.add(new TLRPC.TL_inputPrivacyValueDisallowAll());
++            } else {
++                req.rules.add(new TLRPC.TL_inputPrivacyValueAllowContacts());
++            }
+         }
+         if (currentType != 0 && currentPlusPremium[currentType == TYPE_CONTACTS ? 0 : 1]) {
+             req.rules.add(new TLRPC.TL_inputPrivacyValueAllowPremium());
+@@ -1363,6 +1375,9 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
+             } else if (type == TYPE_NOBODY || type == -1 && (currentPlus.size() > 0 || miniapps != null && miniapps)) {
+                 currentType = TYPE_NOBODY;
+             }
++            if (rulesType == PRIVACY_RULES_TYPE_CALLS && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) && currentType == TYPE_NOBODY && !currentPlus.isEmpty()) {
++                currentType = TYPE_CONTACTS;
++            }
+             int a = currentType == TYPE_CONTACTS ? 0 : 1;
+             currentPlusPremium[a] = initialPlusPremium[a] = premium;
+             currentPlusMiniapps[currentType] = initialPlusMiniapps[currentType] = miniapps != null;
+@@ -1576,14 +1591,14 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
+             }
+         } else if (rulesType != PRIVACY_RULES_TYPE_VOICE_MESSAGES || getUserConfig().isPremium()) {
+             shareSectionRow = rowCount++;
+-            if (currentType == TYPE_NOBODY || currentType == TYPE_CONTACTS) {
++            if (currentType == TYPE_CONTACTS || (currentType == TYPE_NOBODY && !(rulesType == PRIVACY_RULES_TYPE_CALLS && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)))) {
+                 alwaysShareRow = rowCount++;
+             }
+             if (currentType == TYPE_EVERYBODY || currentType == TYPE_CONTACTS) {
+                 neverShareRow = rowCount++;
+             }
+             shareDetailRow = rowCount++;
+-            if (rulesType == PRIVACY_RULES_TYPE_CALLS) {
++            if (rulesType == PRIVACY_RULES_TYPE_CALLS && !desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
+                 p2pSectionRow = rowCount++;
+                 p2pRow = rowCount++;
+                 p2pDetailRow = rowCount++;
+@@ -2216,6 +2231,8 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
+                             }
+                             if (rulesType == PRIVACY_RULES_TYPE_P2P) {
+                                 radioCell.setText(LocaleController.getString(R.string.P2PContacts), currentType == TYPE_CONTACTS, nobodyRow != -1 || payRow != -1);
++                            } else if (rulesType == PRIVACY_RULES_TYPE_CALLS && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount)) {
++                                radioCell.setText(desu.inugram.helpers.privatenet.PnCall.specificUsersTitle(), currentType == TYPE_CONTACTS, true);
+                             } else if (rulesType == PRIVACY_RULES_TYPE_MESSAGES) {
+                                 radioCell.setText(LocaleController.getString(R.string.PrivacyMessagesContactsAndPremium), currentType == TYPE_CONTACTS, nobodyRow != -1 || payRow != -1);
+                             } else {
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java b/TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
+index 0000000..0000000 100644
+--- a/TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/PrivacySettingsActivity.java
+@@ -762,7 +762,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
+         lastSeenRow = rowCount++;
+         profilePhotoRow = pn ? -1 : rowCount++;
+         forwardsRow = pn ? -1 : rowCount++;
+-        callsRow = pn ? -1 : rowCount++;
++        callsRow = rowCount++;
+         groupsDetailRow = -1;
+         if (!pn && (!getMessagesController().premiumFeaturesBlocked() || getUserConfig().isPremium())) {
+             voicesRow = rowCount++;
+@@ -944,6 +944,9 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
+                 }
+             }
+         }
++        if (rulesType == ContactsController.PRIVACY_RULES_TYPE_CALLS && type == 1 && plus > 0 && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(accountInstance.getCurrentAccount())) {
++            return desu.inugram.helpers.privatenet.PnCall.specificUsersTitle() + " (" + plus + ")";
++        }
+         if (rulesType == ContactsController.PRIVACY_RULES_TYPE_GIFTS && global != null && global.disallowed_stargifts != null && (global.disallowed_stargifts.disallow_unique_stargifts && global.disallowed_stargifts.disallow_unlimited_stargifts && global.disallowed_stargifts.disallow_limited_stargifts && !global.disallowed_stargifts.disallow_premium_gifts)) {
+             return getString(R.string.PrivacyValueGiftsOnlyPremium);
+         } else if (rulesType == ContactsController.PRIVACY_RULES_TYPE_GIFTS && global != null && global.disallowed_stargifts != null && (global.disallowed_stargifts.disallow_unique_stargifts && global.disallowed_stargifts.disallow_unlimited_stargifts && global.disallowed_stargifts.disallow_limited_stargifts && global.disallowed_stargifts.disallow_premium_gifts)) {
+@@ -1142,7 +1145,7 @@ public class PrivacySettingsActivity extends BaseFragment implements Notificatio
+                         } else {
+                             value = formatRulesString(getAccountInstance(), ContactsController.PRIVACY_RULES_TYPE_CALLS);
+                         }
+-                        textCell.setTextAndValue(getString("Calls", R.string.Calls), value, true);
++                        textCell.setTextAndValue(desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount) ? getString(R.string.WhoCanCallMe) : getString("Calls", R.string.Calls), value, true);
+                     } else if (position == profilePhotoRow) {
+                         if (getContactsController().getLoadingPrivacyInfo(ContactsController.PRIVACY_RULES_TYPE_PHOTO)) {
+                             showLoading = true;

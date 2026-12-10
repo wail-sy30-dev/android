@@ -20,6 +20,54 @@ object PnApi2 {
         else -> null
     }
 
+    private fun callPrivacyResponse(res: com.google.gson.JsonObject): TL_account.privacyRules? {
+        val privacy = res.getAsJsonObject("privacy") ?: return null
+        val base = privacy.get("who_call")?.asString ?: return null
+        if (base != "nobody" && base != "everyone") return null
+        val out = TL_account.privacyRules()
+        val deny = TLRPC.TL_privacyValueDisallowUsers()
+        val allow = TLRPC.TL_privacyValueAllowUsers()
+        privacy.getAsJsonArray("call_deny")?.forEach { deny.users.add(PnBridge.userPeerId(it.asLong)) }
+        privacy.getAsJsonArray("call_allow")?.forEach { allow.users.add(PnBridge.userPeerId(it.asLong)) }
+        if (deny.users.isNotEmpty()) out.rules.add(deny)
+        if (allow.users.isNotEmpty()) out.rules.add(allow)
+        out.rules.add(if (base == "nobody") TLRPC.TL_privacyValueDisallowAll() else TLRPC.TL_privacyValueAllowAll())
+        res.getAsJsonArray("users")?.forEach {
+            PnClient.parseUser(it.asJsonObject)?.let { u ->
+                val user = PnBridge.makeUser(u.id, u.name.ifEmpty { PnBridge.anonName(u.id) }, u.username, "")
+                PnAvatar.userPhoto(u.photo)?.let { photo -> user.photo = photo; user.flags = user.flags or 32 }
+                out.users.add(user)
+            }
+        }
+        return out
+    }
+
+    private fun callPrivacyParams(rules: List<TLRPC.InputPrivacyRule>): Map<String, Any>? {
+        var base: String? = null
+        val allow = linkedSetOf<Long>()
+        val deny = linkedSetOf<Long>()
+        for (rule in rules) {
+            when (rule) {
+                is TLRPC.TL_inputPrivacyValueAllowAll -> { if (base != null) return null; base = "everyone" }
+                is TLRPC.TL_inputPrivacyValueDisallowAll -> { if (base != null) return null; base = "nobody" }
+                is TLRPC.TL_inputPrivacyValueAllowChatParticipants -> if (rule.chats.isNotEmpty()) return null
+                is TLRPC.TL_inputPrivacyValueDisallowChatParticipants -> if (rule.chats.isNotEmpty()) return null
+                is TLRPC.TL_inputPrivacyValueAllowUsers -> for (u in rule.users) {
+                    val id = u.user_id - PnVirtualAccount.ID_BASE
+                    if (id <= 0) return null
+                    allow.add(id)
+                }
+                is TLRPC.TL_inputPrivacyValueDisallowUsers -> for (u in rule.users) {
+                    val id = u.user_id - PnVirtualAccount.ID_BASE
+                    if (id <= 0) return null
+                    deny.add(id)
+                }
+                else -> return null
+            }
+        }
+        return mapOf("who_call" to (base ?: return null), "call_allow" to allow.toList(), "call_deny" to deny.toList())
+    }
+
     /** The server ended this session (log out from another device, account deleted): sign out locally. */
     fun localLogout() {
         val slot = PnVirtualAccount.virtualSlot()
@@ -95,6 +143,13 @@ object PnApi2 {
                 return true
             }
             is TL_account.getPrivacy -> {
+                if (req.key is TLRPC.TL_inputPrivacyKeyPhoneCall) {
+                    PnClient.requestWhenReady("user.privacy_get", mapOf("calls" to true)) { res ->
+                        val rules = if (PnClient.ok(res)) callPrivacyResponse(res) else null
+                        PnApi.reply(onComplete, ts, rules, if (rules == null) PnApi.error("PRIVACY_RULES_UNAVAILABLE") else null)
+                    }
+                    return true
+                }
                 val field = privacyField(req.key)
                 PnClient.requestWhenReady("user.privacy_get") { res ->
                     val out = TL_account.privacyRules()
@@ -108,6 +163,18 @@ object PnApi2 {
                 return true
             }
             is TL_account.setPrivacy -> {
+                if (req.key is TLRPC.TL_inputPrivacyKeyPhoneCall) {
+                    val params = callPrivacyParams(req.rules)
+                    if (params == null) {
+                        PnApi.reply(onComplete, ts, null, PnApi.error("PRIVACY_VALUE_INVALID"))
+                        return true
+                    }
+                    PnClient.requestWhenReady("user.privacy_set", params) { res ->
+                        val rules = if (PnClient.ok(res)) callPrivacyResponse(res) else null
+                        PnApi.reply(onComplete, ts, rules, if (rules == null) PnApi.error("PRIVACY_RULES_NOT_SAVED") else null)
+                    }
+                    return true
+                }
                 val field = privacyField(req.key)
                 if (field == null) {
                     PnApi.reply(onComplete, ts, null, PnApi.error("PRIVACY_KEY_INVALID"))

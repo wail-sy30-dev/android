@@ -17,6 +17,11 @@ entinygram is built on top of [inugram](https://github.com/teidesu/inugram). for
 | [proxy, plugins & performance](#proxy-plugins--performance) | plugin market, osmdroid map, smaller apk |
 | [debloat & premium noise](#debloat--premium-noise) | hide gifts, premium badges, upsells and banners |
 
+## AboOthmanGram private network
+
+- Custom emoji packs in the chat picker, with inline sending, long-press preview, and pack management.
+- Call privacy: Everyone, Nobody, or Specific users, with per-user exceptions checked by the server before dialing.
+
 ## entinygram additions
 
 ### privacy & protection

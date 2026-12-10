@@ -39,7 +39,7 @@ object PnStickers {
             // custom emoji of our own server: always free, so no Premium is needed to send or show them
             val ce = TLRPC.TL_documentAttributeCustomEmoji()
             ce.free = true
-            ce.alt = s.get("emoji")?.asString ?: ""
+            ce.alt = s.get("emoji")?.asString?.takeUnless { it.isBlank() } ?: "\uD83D\uDE00"
             ce.stickerset = set
             doc.attributes.add(ce)
         } else {
@@ -81,8 +81,11 @@ object PnStickers {
         s.hash = p.get("ver")?.asInt ?: 1
         s.emojis = p.get("emoji")?.asBoolean ?: false
         s.official = p.get("official")?.asBoolean ?: false
-        s.installed_date = ((p.get("ts")?.asLong ?: 0L) / 1000).toInt().coerceAtLeast(1)
-        s.flags = s.flags or 1
+        s.installed = !s.emojis || p.get("installed")?.asBoolean != false
+        if (s.installed) {
+            s.installed_date = ((p.get("ts")?.asLong ?: 0L) / 1000).toInt().coerceAtLeast(1)
+            s.flags = s.flags or 1
+        }
         if (thumb != null) {
             s.thumb_document_id = thumb
             s.flags = s.flags or 256
@@ -129,7 +132,8 @@ object PnStickers {
             val id = pack.get("id").asLong
             val fin = {
                 PnClient.requestWhenReady("sticker.pack", mapOf("pack" to id.toString())) { r2 ->
-                    done(if (PnClient.ok(r2)) r2.getAsJsonObject("pack") else null)
+                    val p2 = if (PnClient.ok(r2)) r2.getAsJsonObject("pack") else null
+                    done(p2?.takeIf { it.get("status")?.asString == "ready" && (it.get("count")?.asInt ?: 0) > 0 })
                 }
             }
             if (res.get("done")?.asBoolean == true) { fin(); return@requestWhenReady }
@@ -226,7 +230,10 @@ object PnStickers {
             }
             is TLRPC.TL_messages_uninstallStickerSet -> {
                 val k = idOf(req.stickerset) ?: return false
-                PnClient.requestWhenReady("sticker.install", mapOf(k.first to k.second, "off" to true)) { _ -> ok(onComplete, ts) }
+                PnClient.requestWhenReady("sticker.install", mapOf(k.first to k.second, "off" to true)) { res ->
+                    if (PnClient.ok(res)) ok(onComplete, ts)
+                    else PnApi.reply(onComplete, ts, null, PnApi.error("STICKERSET_INVALID"))
+                }
                 return true
             }
             is TLRPC.TL_messages_reorderStickerSets -> {
