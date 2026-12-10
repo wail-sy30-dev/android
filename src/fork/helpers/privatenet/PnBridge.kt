@@ -514,6 +514,7 @@ object PnBridge {
                     "pre" -> TLRPC.TL_messageEntityPre().also { it.language = o.get("g")?.asString ?: "" }
                     "quote" -> TLRPC.TL_messageEntityBlockquote()
                     "link" -> TLRPC.TL_messageEntityTextUrl().also { it.url = o.get("u")?.asString ?: "" }
+                    "emoji" -> TLRPC.TL_messageEntityCustomEmoji().also { it.document_id = try { java.lang.Long.parseUnsignedLong(o.get("d")?.asString ?: "", 16) } catch (_: Throwable) { 0L } }
                     "mention" -> TLRPC.TL_messageEntityMentionName().also { it.user_id = userPeerId(o.get("n")?.asLong ?: 0L) }
                     else -> continue
                 }

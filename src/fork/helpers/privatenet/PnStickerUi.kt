@@ -38,6 +38,7 @@ object PnStickerUi {
     }
 
     fun importTitle() = t("Import sticker pack by link", "استيراد حزمة ملصقات بالرابط")
+    fun emojiTitle() = t("Transfer custom emoji", "نقل ايموجيات مميزة")
     fun createTitle() = t("Create sticker pack", "إنشاء حزمة ملصقات")
 
     private fun field(ctx: Context, hint: String): EditText {
@@ -83,6 +84,50 @@ object PnStickerUi {
                     } else d.setMessage(t("Could not import this pack.", "تعذّر استيراد هذه الحزمة."))
                 }
             }
+        }
+    }
+
+    /** Settings row "Transfer custom emoji": paste a t.me/addemoji link; the server copies the pack (free for everyone on this server) and installs it for the user. */
+    fun showEmojiImport(ctx: Context) {
+        val e = field(ctx, "t.me/addemoji/...")
+        val box = LinearLayout(ctx)
+        box.setPadding(AndroidUtilities.dp(24f), 0, AndroidUtilities.dp(24f), 0)
+        box.addView(e, LinearLayout.LayoutParams(-1, AndroidUtilities.dp(48f)))
+        val d = AlertDialog.Builder(ctx)
+            .setTitle(emojiTitle())
+            .setMessage(t("Paste a t.me/addemoji link. The emoji pack is copied to this server and added to your emoji, free for everyone here. Up to 200 emoji per pack. Make sure you may copy the pack.", "الصق رابط t.me/addemoji. تُنسخ حزمة الايموجي إلى هذا الخادم وتُضاف إلى ايموجياتك، ومجانية للجميع هنا. حتى 200 ايموجي للحزمة. تأكد أنك مخوّل بنسخ الحزمة."))
+            .setView(box)
+            .setPositiveButton(t("Transfer", "نقل"), null)
+            .setNegativeButton(t("Close", "إغلاق"), null)
+            .create()
+        d.show()
+        d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val link = e.text.toString().trim()
+            if (link.isEmpty()) return@setOnClickListener
+            d.setMessage(t("Copying... this can take a minute for big packs.", "جارٍ النسخ... قد يستغرق دقيقة للحزم الكبيرة."))
+            PnStickers.importFrom(link) { pack ->
+                AndroidUtilities.runOnUIThread {
+                    if (pack != null) {
+                        PnClient.requestWhenReady("sticker.install", mapOf("pack" to pack.get("id").asLong.toString())) { _ ->
+                            reloadStock(); reloadEmoji()
+                            val n = pack.get("count")?.asInt ?: 0
+                            val isEmoji = pack.get("emoji")?.asBoolean == true
+                            AndroidUtilities.runOnUIThread {
+                                d.setMessage(if (isEmoji) t("Done: ", "تم: ") + (pack.get("title")?.asString ?: "") + " (" + n + ")" else t("This link is a sticker pack, not an emoji pack. It was added to your stickers instead: ", "هذا الرابط حزمة ملصقات وليس ايموجي. أُضيفت إلى ملصقاتك: ") + (pack.get("title")?.asString ?: ""))
+                            }
+                        }
+                    } else d.setMessage(t("Could not copy this pack. Check the link.", "تعذّر نسخ هذه الحزمة. تحقق من الرابط."))
+                }
+            }
+        }
+    }
+
+    fun reloadEmoji() {
+        AndroidUtilities.runOnUIThread {
+            try {
+                val slot = PnVirtualAccount.virtualSlot().let { if (it >= 0) it else org.telegram.messenger.UserConfig.selectedAccount }
+                org.telegram.messenger.MediaDataController.getInstance(slot).loadStickers(org.telegram.messenger.MediaDataController.TYPE_EMOJIPACKS, false, true)
+            } catch (_: Throwable) { }
         }
     }
 

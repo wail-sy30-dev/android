@@ -13,7 +13,7 @@ object PnStickers {
     private const val DC = 2
     private val shorts = ConcurrentHashMap<Long, String>()
 
-    fun docOf(s: JsonObject, packId: Long): TLRPC.TL_document? {
+    fun docOf(s: JsonObject, packId: Long, emoji: Boolean = false): TLRPC.TL_document? {
         val mid = s.get("media_id")?.asString ?: return null
         if (mid.length != 32) return null
         val (id, hash) = try { PnMedia.idsOf(mid) } catch (_: Throwable) { return null }
@@ -32,13 +32,22 @@ object PnStickers {
         sz.w = w
         sz.h = h
         doc.attributes.add(sz)
-        val st = TLRPC.TL_documentAttributeSticker()
-        st.alt = s.get("emoji")?.asString ?: ""
         val set = TLRPC.TL_inputStickerSetID()
         set.id = packId
         set.access_hash = packId
-        st.stickerset = set
-        doc.attributes.add(st)
+        if (emoji) {
+            // custom emoji of our own server: always free, so no Premium is needed to send or show them
+            val ce = TLRPC.TL_documentAttributeCustomEmoji()
+            ce.free = true
+            ce.alt = s.get("emoji")?.asString ?: ""
+            ce.stickerset = set
+            doc.attributes.add(ce)
+        } else {
+            val st = TLRPC.TL_documentAttributeSticker()
+            st.alt = s.get("emoji")?.asString ?: ""
+            st.stickerset = set
+            doc.attributes.add(st)
+        }
         if (mime == "video/webm") {
             val v = TLRPC.TL_documentAttributeVideo()
             v.w = w
@@ -97,11 +106,11 @@ object PnStickers {
         return ArrayList(by.values)
     }
 
-    private fun stickerList(res: JsonObject, key: String = "stickers"): List<Pair<TLRPC.TL_document, String>> {
+    private fun stickerList(res: JsonObject, key: String = "stickers", emoji: Boolean = false): List<Pair<TLRPC.TL_document, String>> {
         val out = ArrayList<Pair<TLRPC.TL_document, String>>()
         res.getAsJsonArray(key)?.forEach {
             val o = it.asJsonObject
-            docOf(o, o.get("pack")?.asLong ?: 0L)?.let { d -> out.add(d to (o.get("emoji")?.asString ?: "")) }
+            docOf(o, o.get("pack")?.asLong ?: 0L, emoji)?.let { d -> out.add(d to (o.get("emoji")?.asString ?: "")) }
         }
         return out
     }
@@ -154,6 +163,30 @@ object PnStickers {
                 }
                 return true
             }
+            is TLRPC.TL_messages_getEmojiStickers -> {
+                PnClient.requestWhenReady("sticker.my_packs", emptyMap()) { res ->
+                    val all = TLRPC.TL_messages_allStickers()
+                    var h = 0L
+                    res.getAsJsonArray("packs")?.forEach {
+                        val p = it.asJsonObject
+                        if (p.get("emoji")?.asBoolean != true) return@forEach
+                        all.sets.add(setOf(p, thumbIdOf(p)))
+                        h = h * 31 + (p.get("ver")?.asLong ?: 1L) + p.get("id").asLong
+                    }
+                    all.hash2 = if (all.sets.isEmpty()) 0L else h
+                    PnApi.reply(onComplete, ts, all, null)
+                }
+                return true
+            }
+            is TLRPC.TL_messages_getCustomEmojiDocuments -> {
+                val ids = req.document_id.map { String.format("%016x", it) }
+                PnClient.requestWhenReady("emoji.docs", mapOf("ids" to ids)) { res ->
+                    val out = org.telegram.tgnet.Vector<TLRPC.Document>(TLRPC.Document::TLdeserialize)
+                    stickerList(res, "stickers", true).forEach { out.objects.add(it.first) }
+                    PnApi.reply(onComplete, ts, out, null)
+                }
+                return true
+            }
             is TLRPC.TL_messages_getMaskStickers -> {
                 PnApi.reply(onComplete, ts, TLRPC.TL_messages_allStickers(), null)
                 return true
@@ -164,7 +197,7 @@ object PnStickers {
                     if (p == null) {
                         PnApi.reply(onComplete, ts, null, PnApi.error("STICKERSET_INVALID"))
                     } else {
-                        val docs = stickerList(p)
+                        val docs = stickerList(p, "stickers", p.get("emoji")?.asBoolean == true)
                         val r = TLRPC.TL_messages_stickerSet()
                         r.set = setOf(p, thumbIdOf(p))
                         r.packs = packsFor(docs)

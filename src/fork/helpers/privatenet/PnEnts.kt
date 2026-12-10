@@ -27,6 +27,7 @@ object PnEnts {
                     val uid = (e.user_id as? TLRPC.TL_inputUser)?.user_id ?: continue
                     o.addProperty("t", "mention"); o.addProperty("n", uid - PnVirtualAccount.ID_BASE)
                 }
+                is TLRPC.TL_messageEntityCustomEmoji -> { o.addProperty("t", "emoji"); o.addProperty("d", String.format("%016x", e.document_id)) }
                 is TLRPC.TL_messageEntityMentionName -> { o.addProperty("t", "mention"); o.addProperty("n", e.user_id - PnVirtualAccount.ID_BASE) }
                 else -> continue
             }
