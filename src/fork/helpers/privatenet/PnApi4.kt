@@ -691,7 +691,27 @@ object PnApi4 {
                 return true
             }
             is TL_account.getPasswordSettings -> {
-                PnApi.reply(onComplete, ts, TL_account.passwordSettings(), null)
+                // the gate and the setup verify step type the current password right before this
+                // request: verify it against the server instead of letting any password through.
+                // The hook is not cleared here: the change flow still needs the old password as a candidate.
+                val pin = PnSrpHook.last()
+                if (pin == null) {
+                    PnApi.reply(onComplete, ts, null, PnApi.error("PASSWORD_HASH_INVALID"))
+                    return true
+                }
+                PnClient.requestWhenReady("user.check_pin", mapOf("pin" to pin)) { res ->
+                    if (PnClient.ok(res)) {
+                        PnApi.reply(onComplete, ts, TL_account.passwordSettings(), null)
+                        return@requestWhenReady
+                    }
+                    // fail closed on every error: a gate that cannot verify must not open
+                    PnApi.reply(onComplete, ts, null, PnApi.error(when (PnClient.errorCode(res)) {
+                        "wrong_pin" -> "PASSWORD_HASH_INVALID"
+                        "too_many_attempts" -> "FLOOD_WAIT_3600"
+                        // missing endpoint (deploy order violated) or no connection: clear retry/update message
+                        else -> "Could not verify the password. Check your connection and try again; if it keeps failing, update the app."
+                    }))
+                }
                 return true
             }
             is TL_account.updatePasswordSettings -> {
