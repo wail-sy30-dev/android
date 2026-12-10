@@ -1,0 +1,66 @@
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/AnimatedEmojiDrawable.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/AnimatedEmojiDrawable.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/AnimatedEmojiDrawable.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/AnimatedEmojiDrawable.java
+@@ -663,7 +663,13 @@
+             }
+         }
+ 
+-        if (absolutePath != null) {
++        final boolean privateWebpEmoji = "image/webp".equals(document.mime_type)
++                && MessageObject.isAnimatedEmoji(document)
++                && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(currentAccount);
++        if (privateWebpEmoji && absolutePath == null) {
++            // This pack has only the original WebP, not a separate thumbnail. Fetch/cache by full document ID.
++            imageReceiver.setImage(ImageLocation.getForDocument(document), sizedp + "_" + sizedp, null, null, thumbDrawable, document.size, null, document, 1);
++        } else if (absolutePath != null) {
+             imageReceiver.setImageBitmap(new AnimatedFileDrawable(new File(absolutePath), true, 0, 0, null, null, null, 0, currentAccount, true, 512, 512, null));
+         } else if (cacheType == STANDARD_LOTTIE_FRAME) {
+             imageReceiver.setImage(null, null, mediaLocation, mediaFilter, null, null, thumbDrawable, document.size, null, document, 1);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/AnimatedEmojiSpan.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/AnimatedEmojiSpan.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/AnimatedEmojiSpan.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/AnimatedEmojiSpan.java
+@@ -664,6 +664,10 @@
+     }
+ 
+     public static LongSparseArray<AnimatedEmojiDrawable> update(int cacheType, View holder, AnimatedEmojiSpan[] spans, LongSparseArray<AnimatedEmojiDrawable> prev) {
++        return updateForAccount(UserConfig.selectedAccount, cacheType, holder, spans, prev);
++    }
++
++    public static LongSparseArray<AnimatedEmojiDrawable> updateForAccount(int account, int cacheType, View holder, AnimatedEmojiSpan[] spans, LongSparseArray<AnimatedEmojiDrawable> prev) {
+         if (spans == null) {
+             return prev;
+         }
+@@ -704,9 +708,9 @@
+                     AnimatedEmojiDrawable drawable;
+                     int localCacheType = span.standard ? AnimatedEmojiDrawable.STANDARD_LOTTIE_FRAME : (span.cacheType < 0 ? cacheType : span.cacheType);
+                     if (span.document != null) {
+-                        drawable = AnimatedEmojiDrawable.make(UserConfig.selectedAccount, localCacheType, span.document);
++                        drawable = AnimatedEmojiDrawable.make(account, localCacheType, span.document);
+                     } else {
+-                        drawable = AnimatedEmojiDrawable.make(UserConfig.selectedAccount, localCacheType, span.documentId);
++                        drawable = AnimatedEmojiDrawable.make(account, localCacheType, span.documentId);
+                     }
+                     drawable.addView(holder);
+                     prev.put(span.getDocumentId(), drawable);
+diff --git a/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiPacksAlert.java b/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiPacksAlert.java
+--- a/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiPacksAlert.java
++++ b/TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiPacksAlert.java
+@@ -237,6 +237,9 @@
+     private EmojiPacksAlert(BaseFragment fragment, Context context, Theme.ResourcesProvider resourceProvider, ArrayList<TLRPC.InputStickerSet> stickerSets, TLObject parentObject) {
+         super(context, false, resourceProvider = fragment != null && fragment.getResourceProvider() != null ? fragment.getResourceProvider() : resourceProvider);
+         this.fragment = fragment;
++        if (fragment != null && desu.inugram.helpers.privatenet.PnVirtualAccount.isVirtual(fragment.getCurrentAccount())) {
++            currentAccount = fragment.getCurrentAccount();
++        }
+         fixNavigationBar();
+ 
+         if (stickerSets != null) {
+@@ -804,7 +807,7 @@
+         }
+ 
+         public void updateEmojiDrawables() {
+-            animatedEmojiDrawables = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, this, getAnimatedEmojiSpans(), animatedEmojiDrawables);
++            animatedEmojiDrawables = AnimatedEmojiSpan.updateForAccount(currentAccount, AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, this, getAnimatedEmojiSpans(), animatedEmojiDrawables);
+         }
+ 
+         @Override

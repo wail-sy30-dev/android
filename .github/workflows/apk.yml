@@ -290,6 +290,18 @@ jobs:
           CCACHE_SLOPPINESS: time_macros,file_macro,include_file_mtime,include_file_ctime,locale,system_headers
           CCACHE_BASEDIR: ${{ github.workspace }}/${{ matrix.worktree }}
         run: |
+          # Disable Gradle's built-in release signing when an unsigned artifact is authorized.
+          if [[ "${{ inputs.upload_unsigned_apks == true }}" == true ]]; then
+            python3 - <<'PYTHON'
+          from pathlib import Path
+          app = Path("TMessagesProj_App/build.gradle")
+          text = app.read_text()
+          marker = "            jniDebuggable false\n            signingConfig signingConfigs.release\n"
+          if text.count(marker) != 1:
+              raise SystemExit("Expected exactly one release signing assignment")
+          app.write_text(text.replace(marker, "            jniDebuggable false\n            signingConfig null\n"))
+          PYTHON
+          fi
           # Pre-release and stable builds both compile the release buildType.
           ./gradlew --no-daemon :TMessagesProj_App:assembleRelease
           mkdir -p "$GITHUB_WORKSPACE/out"
@@ -313,12 +325,28 @@ jobs:
             | sort -r | tail -n +3 | cut -f2 \
             | while read -r id; do gh api -X DELETE "repos/${{ github.repository }}/actions/caches/$id" --silent && echo "deleted cache $id"; done
 
-      - name: Upload unsigned APK
+      - name: Verify exact unsigned APK before upload
+        id: unsigned
         if: ${{ inputs.upload_unsigned_apks == true }}
+        env:
+          APK: out/${{ steps.info.outputs[matrix.apk] }}
+          EXPECTED_CODE: ${{ steps.info.outputs.ver-code }}
+          EXPECTED_ABI: ${{ matrix.abi }}
+        run: |
+          set -euo pipefail
+          python3 assets/release/assert_unsigned.py "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/unsigned-badging.txt"
+          grep -F "name='ua.entaytion.entinygram' versionCode='$EXPECTED_CODE'" "$RUNNER_TEMP/unsigned-badging.txt"
+          grep -Ex "native-code: '$EXPECTED_ABI'[[:blank:]]*" "$RUNNER_TEMP/unsigned-badging.txt"
+          sha256sum "$APK"
+          echo 'verified=true' >> "$GITHUB_OUTPUT"
+
+      - name: Upload unsigned APK
+        if: ${{ success() && inputs.upload_unsigned_apks == true && steps.unsigned.outputs.verified == 'true' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ${{ env.ARTIFACT_NAME }}-unsigned-${{ matrix.name }}
-          path: out/*.apk
+          path: out/${{ steps.info.outputs[matrix.apk] }}
           if-no-files-found: error
           retention-days: 1
 
