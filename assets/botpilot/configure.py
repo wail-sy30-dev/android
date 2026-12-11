@@ -29,3 +29,16 @@ s = s[:a] + '    var serverUrl: String\n        get() = DEFAULT_SERVER_URL\n    
 s = one(r'^([ \t]*const val DEFAULT_SERVER_URL = )"[^"\n]+"$',r'\1"ws://127.0.0.1:8787/"',s)
 # Write to the disposable checked-out copy only.
 client.write_text(s)
+
+# Apply high-priority debug manifest and runtime entry on the CI worktree only.
+import shutil
+fixture=Path(__file__).parent/'runtime'
+module=root/'TMessagesProj_App'
+debug=module/'src/debug'
+entry=debug/'java/botpilot/smoke'
+entry.mkdir(parents=True,exist_ok=True)
+shutil.copyfile(fixture/'HostedBotSmokeActivity.java',entry/'HostedBotSmokeActivity.java')
+shutil.copyfile(fixture/'smoke-manifest.xml',debug/'AndroidManifest.xml')
+# The upstream app can redirect the debug manifest; override explicitly.
+with project.open('a') as f:
+    f.write("\nandroid.sourceSets.debug.manifest.srcFile('src/debug/AndroidManifest.xml')\n")

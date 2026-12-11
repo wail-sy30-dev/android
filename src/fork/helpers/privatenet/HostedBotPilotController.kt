@@ -2,20 +2,26 @@ package desu.inugram.helpers.privatenet
 
 import com.google.gson.JsonObject
 
+/** Transport boundary used by the no-network synthetic Android smoke test. */
+internal interface HostedBotPilotTransport {
+    val slot: Int
+    fun active(): Boolean
+    fun send(type: String, params: Map<String, Any?>, cb: (JsonObject) -> Unit)
+}
+
 /** Debug-only controller. Must not be exposed from production settings. Main thread only. */
-internal class HostedBotPilotController(private val session: PnSession, private val peerId: Long, private val bot: Long) {
-    private val state = HostedBotConsent(session.slot, bot)
-    private val stopKey = "hosted_fixture_pending_stop_${session.slot}_${peerId}_$bot"
+internal class HostedBotPilotController(private val transport: HostedBotPilotTransport, private val peerId: Long, private val bot: Long) {
+    private val state = HostedBotConsent(transport.slot, bot)
+    private val stopKey = "hosted_fixture_pending_stop_${transport.slot}_${peerId}_$bot"
     private val params = mapOf("bot" to bot, "chat_kind" to "direct")
     private var valid = true
     private var inFlight = false
     private var issued: String? = null
-    private fun active() = valid && session.slot >= 0 && session.isReady && session.me?.id == peerId && PnCtx.cur === session &&
-        PnClient.serverUrl == "ws://127.0.0.1:8787/"
+    private fun active() = valid && transport.active()
     private fun pendingStop() = PnClient.prefs.getBoolean(stopKey, false)
     private fun ok(response: JsonObject) = response.get("ok")?.asBoolean == true
     private fun req(type: String, extras: Map<String, Any?> = emptyMap(), cb: (JsonObject) -> Unit) {
-        session.request("hosted.$type", params + extras) { if (active()) cb(it) }
+        transport.send("hosted.$type", params + extras) { if (active()) cb(it) }
     }
     fun close() { valid = false; issued = null }
     fun takeIssuedFixtureToken(): String? {

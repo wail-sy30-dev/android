@@ -13,13 +13,25 @@ import java.util.Locale
 import java.util.UUID
 
 /** Local debug entry only, for a separate package on a disposable device. */
-internal object HostedBotPilotDialog {
+object HostedBotPilotDialog {
     fun show(activity: Activity, bot: Long) {
         if ((activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0 ||
             !activity.packageName.endsWith(".botpilot") || PnClient.serverUrl != "ws://127.0.0.1:8787/") return
         val s = PnCtx.cur
         val user = s.me?.id ?: return
-        val c = HostedBotPilotController(s, user, bot)
+        val transport = object : HostedBotPilotTransport {
+            override val slot get() = s.slot
+            override fun active() = s.slot >= 0 && s.isReady && s.me?.id == user && PnCtx.cur === s && PnClient.serverUrl == "ws://127.0.0.1:8787/"
+            override fun send(type: String, params: Map<String, Any?>, cb: (com.google.gson.JsonObject) -> Unit) = s.request(type, params, cb)
+        }
+        render(activity, HostedBotPilotController(transport, user, bot))
+    }
+    @JvmStatic fun showSynthetic(activity: Activity) {
+        if ((activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0 || activity.packageName != "ua.entaytion.entinygram.botpilot") return
+        if (activity.checkPermission(android.Manifest.permission.INTERNET, android.os.Process.myPid(), android.os.Process.myUid()) == android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        render(activity, HostedBotPilotController(HostedBotSyntheticPeer(), 7001, 9))
+    }
+    private fun render(activity: Activity, c: HostedBotPilotController) {
         val ar = Locale.getDefault().language == "ar"
         fun t(en: String, arabic: String) = if (ar) arabic else en
         val root = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 12, 24, 12) }

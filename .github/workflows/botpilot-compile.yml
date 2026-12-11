@@ -1,4 +1,4 @@
-name: BotFather Android pilot compile only
+name: BotFather Android synthetic UI smoke
 on:
   push:
     branches: ['botfather-android-pilot']
@@ -32,11 +32,11 @@ jobs:
           python3 assets/botpilot/configure.py worktree-pluginless
       - name: Install native target
         working-directory: worktree-pluginless/TMessagesProj/jni/gram-wallet
-        run: rustup target add aarch64-linux-android
-      - name: Compile one unsigned arm64 pilot
+        run: rustup target add x86_64-linux-android
+      - name: Compile one unsigned x86_64 pilot
         working-directory: worktree-pluginless
         env:
-          ABI_FILTERS: arm64-v8a
+          ABI_FILTERS: x86_64
         run: ./gradlew --no-daemon :TMessagesProj_App:assembleDebug
       - name: Check unsigned artifact in runner only
         run: |
@@ -46,4 +46,25 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/botpilot-badging.txt"
           grep -q "name='ua.entaytion.entinygram.botpilot'" "$RUNNER_TEMP/botpilot-badging.txt"
           grep -q 'application-debuggable' "$RUNNER_TEMP/botpilot-badging.txt"
-          grep -Eq "^native-code: 'arm64-v8a'[[:blank:]]*$" "$RUNNER_TEMP/botpilot-badging.txt"
+          grep -Eq "^native-code: 'x86_64'[[:blank:]]*$" "$RUNNER_TEMP/botpilot-badging.txt"
+          python3 assets/botpilot/runtime/check_apk_abi.py "$apk" x86_64
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$apk" > "$RUNNER_TEMP/botpilot-permissions.txt"
+          if grep -F 'android.permission.INTERNET' "$RUNNER_TEMP/botpilot-permissions.txt"; then exit 1; fi
+      - name: Enable KVM on the disposable runner
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+      - name: Sign in runner with throwaway test key only
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -keystore "$RUNNER_TEMP/pilot.jks" -storepass android -keypass android -alias pilot -keyalg RSA -keysize 2048 -validity 1 -dname CN=Fixture
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          "$bt/zipalign" -f -p 4 worktree-pluginless/TMessagesProj_App/build/outputs/apk/debug/app.apk "$RUNNER_TEMP/pilot-aligned.apk"
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/pilot.jks" --ks-pass pass:android --out "$RUNNER_TEMP/pilot.apk" "$RUNNER_TEMP/pilot-aligned.apk"
+      - uses: ReactiveCircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: adb shell getprop ro.product.cpu.abilist | grep -qw x86_64 && adb install "$RUNNER_TEMP/pilot.apk" && python3 assets/botpilot/runtime/assert_ui.py
