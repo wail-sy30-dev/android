@@ -1,0 +1,49 @@
+name: BotFather Android pilot compile only
+on:
+  push:
+    branches: ['botfather-android-pilot']
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.ref_name == 'botfather-android-pilot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          packages: platforms;android-36 platforms;android-35 build-tools;36.0.0 cmake;3.31.6 ndk;27.2.12479018 ndk;29.0.14206865
+      - name: Assemble source tree
+        run: |
+          git config --global user.name 'BotFather pilot compile'
+          git config --global user.email 'noreply@example.invalid'
+          bun install --frozen-lockfile
+          bun run setup -- --ci --pluginless
+          python3 assets/botpilot/configure.py worktree-pluginless
+      - name: Install native target
+        working-directory: worktree-pluginless/TMessagesProj/jni/gram-wallet
+        run: rustup target add aarch64-linux-android
+      - name: Compile one unsigned arm64 pilot
+        working-directory: worktree-pluginless
+        env:
+          ABI_FILTERS: arm64-v8a
+        run: ./gradlew --no-daemon :TMessagesProj_App:assembleDebug
+      - name: Check unsigned artifact in runner only
+        run: |
+          set -euo pipefail
+          apk=worktree-pluginless/TMessagesProj_App/build/outputs/apk/debug/app.apk
+          python3 assets/release/assert_unsigned.py "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/botpilot-badging.txt"
+          grep -q "name='ua.entaytion.entinygram.botpilot'" "$RUNNER_TEMP/botpilot-badging.txt"
+          grep -q 'application-debuggable' "$RUNNER_TEMP/botpilot-badging.txt"
+          grep -Eq "^native-code: 'arm64-v8a'[[:blank:]]*$" "$RUNNER_TEMP/botpilot-badging.txt"
