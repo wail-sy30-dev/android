@@ -1,15 +1,15 @@
 name: BotFather compile-only validation
 on:
   push:
-    branches: [botfather-validation-20261212]
+    branches: [botfather-validation-sdkfix-20261212]
 permissions:
   contents: read
 concurrency:
-  group: botfather-validation-20261212
+  group: botfather-validation-sdkfix-20261212
   cancel-in-progress: false
 jobs:
   android:
-    if: ${{ github.event.repository.private == false && github.repository == 'wail-sy30-dev/android' && github.ref == 'refs/heads/botfather-validation-20261212' && github.event.created && !github.event.deleted }}
+    if: ${{ github.event.repository.private == false && github.repository == 'wail-sy30-dev/android' && github.ref == 'refs/heads/botfather-validation-sdkfix-20261212' && github.event.created && !github.event.deleted }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -50,7 +50,13 @@ jobs:
       - name: Prepare the pinned Android and Rust components
         run: |
           set -euo pipefail
-          sdkmanager --install 'platforms;android-36' 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'ndk;29.0.14206865' 'cmake;3.31.6' 'cmake;3.22.1'
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          sdk_manager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdk_manager" ]]; then
+            printf 'Android SDK command-line tools missing at %s\n' "$sdk_manager" >&2
+            exit 1
+          fi
+          "$sdk_manager" --sdk_root="$sdk_root" --install 'platforms;android-36' 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'ndk;29.0.14206865' 'cmake;3.31.6' 'cmake;3.22.1'
           rustup toolchain install 1.96.1 --profile minimal
           rustup override set 1.96.1
           case "$ABI_FILTERS" in
