@@ -300,34 +300,6 @@ object ArchiveStore {
         }
     }
 
-    fun loadEditHistory(db: SQLiteDatabase, dialogId: Long, msgId: Int = 0): List<Pair<Int, EditHistoryRow>> {
-        val list = ArrayList<Pair<Int, EditHistoryRow>>()
-        val cursor = db.queryFinalized(
-            "SELECT date, text, media_path, entities, media, id, msg_id, from_id FROM inu_edit_history WHERE dialog_id = ?" +
-                (if (msgId != 0) " AND msg_id = $msgId" else "") + " ORDER BY date ASC, id ASC",
-            dialogId,
-        )
-        try {
-            while (cursor.next()) {
-                val entities = readTl(cursor, 3) { data ->
-                    TLRPC.TL_textWithEntities.TLdeserialize(data, data.readInt32(false), false)?.entities
-                }
-                val media = readTl(cursor, 4) { data ->
-                    TLRPC.MessageMedia.TLdeserialize(data, data.readInt32(false), false)
-                }
-                val row = EditHistoryRow(
-                    cursor.longValue(0), cursor.stringValue(1) ?: "",
-                    if (cursor.isNull(2)) null else cursor.stringValue(2),
-                    entities, media, cursor.longValue(5), cursor.longValue(7),
-                )
-                list.add(cursor.intValue(6) to row)
-            }
-        } finally {
-            cursor.dispose()
-        }
-        return list
-    }
-
     fun deleteEditHistoryRevision(db: SQLiteDatabase, dialogId: Long, msgId: Int, rowId: Long) {
         val mediaPaths = collectMediaPaths(db, "inu_edit_history", "dialog_id = $dialogId AND msg_id = $msgId AND id = $rowId")
         db.exec("DELETE FROM inu_edit_history WHERE dialog_id = ? AND msg_id = ? AND id = ?", dialogId, msgId, rowId)

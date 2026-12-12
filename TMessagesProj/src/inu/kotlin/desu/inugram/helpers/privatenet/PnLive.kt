@@ -83,7 +83,7 @@ object PnLive {
             val chanId = if (peerType == "channel") PnBridge.channelChatId(peerId) else 0L
             val ms = MessagesStorage.getInstance(s)
             // each step on its own: a failure in one must never stop the live UI update (full44)
-            try { ms.markMessagesAsDeleted(did, list, true, true, 0, 0, true) } catch (t: Throwable) { logDel("mark failed " + t) }
+            try { ms.markMessagesAsDeleted(did, list, true, true, 0, 0) } catch (t: Throwable) { logDel("mark failed " + t) }
             try { ms.updateDialogsWithDeletedMessages(did, chanId, list, null) } catch (t: Throwable) { logDel("dialogs failed " + t) }
             try {
                 val nc = NotificationCenter.getInstance(s)
