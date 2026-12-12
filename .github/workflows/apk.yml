@@ -1,10 +1,10 @@
-name: Build one unsigned BotFather candidate
+name: Build one unsigned BotFather armv7 complement
 
 on:
   workflow_dispatch:
     inputs:
       upload_unsigned_apks:
-        description: Allow one verified unsigned arm64 APK and build version metadata.
+        description: Allow one verified unsigned armv7 APK and build version metadata.
         required: true
         default: false
         type: boolean
@@ -25,31 +25,18 @@ jobs:
   # Every APK is built in its own parallel job, so the leg list is computed once
   # from the dispatch inputs instead of being hard-coded into skipped steps.
   prepare:
-    if: ${{ github.ref == 'refs/heads/botfather-release-candidate' && inputs.upload_unsigned_apks == true }}
+    if: ${{ github.ref == 'refs/heads/botfather-armv7-complement' && inputs.upload_unsigned_apks == true }}
     name: Prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
-      version_time: ${{ steps.version_time.outputs.value }}
 
     steps:
-      - name: Freeze version time for all build legs
-        id: version_time
-        run: printf 'value=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-
-      - name: Compute build matrix
+      - name: Pin armv7 matrix and arm64 build version
         id: matrix
         run: |
-          legs=$(jq -cn '[{name:"arm64",worktree:"worktree-pluginless",abi:"arm64-v8a",apk:"apk-arm64",plugins:false}]')
-          if [ "$BUILD_PLUGINS" = 'true' ]; then
-            legs=$(jq -c '. + [{name:"plugins",worktree:"worktree",abi:"arm64-v8a",apk:"apk-plugins",plugins:true}]' <<< "$legs")
-            if [ "$BUILD_ARM7" = 'true' ]; then
-              legs=$(jq -c '. + [{name:"arm7-plugins",worktree:"worktree",abi:"armeabi-v7a",apk:"apk-arm7-plugins",plugins:true}]' <<< "$legs")
-            fi
-          fi
-          echo "matrix={\"include\":$legs}" >> "$GITHUB_OUTPUT"
-          printf '%s\n' "$legs"
+          echo 'matrix={"include":[{"name":"arm7","worktree":"worktree-pluginless","abi":"armeabi-v7a","apk":"apk-arm7","plugins":false}]}' >> "$GITHUB_OUTPUT"
 
   # ── 2. BUILD (one job per APK) ──────────────────────────────────────────────
   build:
@@ -57,7 +44,6 @@ jobs:
     needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 180
-    # actions:write lets the last step prune old ccache entries (the repo cache quota is 10 GB)
     permissions:
       contents: read
     strategy:
@@ -86,6 +72,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: 37e93467c3e3ac79fbf2f3cb8eded021985d1892
           fetch-depth: 0
           persist-credentials: false
 
@@ -144,11 +131,15 @@ jobs:
       - name: Compute build info
         id: info
         env:
-          INU_DAY_STATE: ${{ vars.INU_DAY_STATE || '' }}
-          INU_TRACK_STATE: ${{ vars.INU_TRACK_STATE || '' }}
-          INU_VERSION_TIME: ${{ needs.prepare.outputs.version_time }}
+          INU_DAY_STATE: ''
+          INU_TRACK_STATE: ''
+          INU_VERSION_TIME: '2026-12-12T04:23:00Z'
+          PINNED_SOURCE: 37e93467c3e3ac79fbf2f3cb8eded021985d1892
           PRERELEASE: 'false'
-        run: bun run tsx assets/release/version.ts
+        run: |
+          test "$(git rev-parse HEAD)" = "$PINNED_SOURCE"
+          env GITHUB_SHA="$PINNED_SOURCE" bun run tsx assets/release/version.ts
+          jq -e '."ver-code" == "2026121218" and ."ver-name" == "13.3.1-37e9346" and .track == "release"' out/version.json
 
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
         with:
@@ -206,7 +197,7 @@ jobs:
       - name: Build ${{ matrix.name }}
         working-directory: ${{ matrix.worktree }}
         env:
-          COMMIT_ID: ${{ github.sha }}
+          COMMIT_ID: 37e93467c3e3ac79fbf2f3cb8eded021985d1892
           INU_BUILD: ${{ steps.info.outputs.ver-code }}
           INU_BUILD_TYPE: release
           ABI_FILTERS: ${{ matrix.abi }}
@@ -246,7 +237,7 @@ jobs:
           set -euo pipefail
           python3 assets/release/assert_unsigned.py "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/unsigned-badging.txt"
-          grep -F "name='ua.entaytion.entinygram' versionCode='$EXPECTED_CODE'" "$RUNNER_TEMP/unsigned-badging.txt"
+          grep -F "name='ua.entaytion.entinygram' versionCode='$EXPECTED_CODE' versionName='13.3.1-37e9346'" "$RUNNER_TEMP/unsigned-badging.txt"
           grep -Ex "native-code: '$EXPECTED_ABI'[[:blank:]]*" "$RUNNER_TEMP/unsigned-badging.txt"
           ! grep -Fq "application-debuggable" "$RUNNER_TEMP/unsigned-badging.txt"
           sha256sum "$APK"
