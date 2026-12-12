@@ -214,6 +214,8 @@ class PnSession(var slot: Int) {
         } catch (_: Throwable) {}
     }
 
+    internal fun hostedConnectionReady(): Boolean = isReady && ws?.verifiedOfficialTls == true
+
     fun sendBinary(data: ByteArray): Boolean { val w = ws ?: return false; if (!isReady) return false; w.sendBinary(data); return true }
 
     fun connect() {
@@ -341,7 +343,7 @@ class PnSession(var slot: Int) {
 
     fun request(type: String, params: Map<String, Any?> = emptyMap(), cb: (JsonObject) -> Unit) {
         val socket = ws
-        if (socket == null) {
+        if (socket == null || (type.startsWith("hosted.") && (!isReady || !socket.verifiedOfficialTls))) {
             safeRun("cb:$type") { cb(errObj("not_connected")) }
             return
         }

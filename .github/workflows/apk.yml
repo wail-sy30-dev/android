@@ -1,42 +1,16 @@
-name: Build APK
+name: Build one unsigned BotFather candidate
 
 on:
   workflow_dispatch:
     inputs:
-      mode:
-        description: |
-          Build mode:
-            release         — GitHub release only (APKs also go to @entinyGramCI)
-            release+tg      — GitHub release + post to @entinyGram main channel
-        required: false
-        default: release
-        type: choice
-        options:
-          - release
-          - release+tg
-      prerelease:
-        description: 'Mark as a pre-release build (CI-channel-only, no GitHub release, adds a pre-release warning to the post)'
-        required: false
-        default: false
-        type: boolean
       upload_unsigned_apks:
-        description: 'Allow unsigned APK artifacts on this repository for this run.'
-        required: false
-        default: false
-        type: boolean
-      build_arm7:
-        description: 'Also build an armeabi-v7a (32-bit) APK — rare, for old devices only. Not seen by the in-app updater.'
-        required: false
-        default: false
-        type: boolean
-      build_plugins:
-        description: 'Also build an arm64 APK with plugins. Offered only to plugins builds by the in-app updater.'
-        required: false
+        description: Allow one verified unsigned arm64 APK and build version metadata.
+        required: true
         default: false
         type: boolean
 
 concurrency:
-  group: build-apk-${{ github.ref }}
+  group: botfather-release-${{ github.ref }}
   cancel-in-progress: true
 
 permissions: {}
@@ -51,6 +25,7 @@ jobs:
   # Every APK is built in its own parallel job, so the leg list is computed once
   # from the dispatch inputs instead of being hard-coded into skipped steps.
   prepare:
+    if: ${{ github.ref == 'refs/heads/botfather-release-candidate' && inputs.upload_unsigned_apks == true }}
     name: Prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -65,15 +40,8 @@ jobs:
 
       - name: Compute build matrix
         id: matrix
-        env:
-          # Boolean input quirk: `== 'true'` never matches a real boolean, so accept both shapes.
-          BUILD_ARM7: ${{ inputs.build_arm7 == true || inputs.build_arm7 == 'true' }}
-          BUILD_PLUGINS: ${{ inputs.build_plugins == true || inputs.build_plugins == 'true' }}
         run: |
           legs=$(jq -cn '[{name:"arm64",worktree:"worktree-pluginless",abi:"arm64-v8a",apk:"apk-arm64",plugins:false}]')
-          if [ "$BUILD_ARM7" = 'true' ]; then
-            legs=$(jq -c '. + [{name:"arm7",worktree:"worktree-pluginless",abi:"armeabi-v7a",apk:"apk-arm7",plugins:false}]' <<< "$legs")
-          fi
           if [ "$BUILD_PLUGINS" = 'true' ]; then
             legs=$(jq -c '. + [{name:"plugins",worktree:"worktree",abi:"arm64-v8a",apk:"apk-plugins",plugins:true}]' <<< "$legs")
             if [ "$BUILD_ARM7" = 'true' ]; then
@@ -92,7 +60,6 @@ jobs:
     # actions:write lets the last step prune old ccache entries (the repo cache quota is 10 GB)
     permissions:
       contents: read
-      actions: write
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
@@ -120,6 +87,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Configure git identity
         run: |
@@ -148,7 +116,7 @@ jobs:
             ${{ runner.os }}-
           max-size: 5G
           verbose: 2
-          save: true
+          save: false
 
       - name: Set up worktree
         run: |
@@ -179,19 +147,16 @@ jobs:
           INU_DAY_STATE: ${{ vars.INU_DAY_STATE || '' }}
           INU_TRACK_STATE: ${{ vars.INU_TRACK_STATE || '' }}
           INU_VERSION_TIME: ${{ needs.prepare.outputs.version_time }}
-          PRERELEASE: ${{ (inputs.prerelease == true || inputs.prerelease == 'true') && 'true' || 'false' }}
+          PRERELEASE: 'false'
         run: bun run tsx assets/release/version.ts
 
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
         with:
-          cache-cleanup: always
-          # speed: setup-gradle only WRITES its cache on the default branch (main). This repo builds on privatenet, so
-          # the Gradle home (dependencies, wrapper dist, transforms) was empty on every run and every dependency was
-          # downloaded again (that is also what triggered the Maven 429s). Write it from here.
-          cache-read-only: false
+          cache-cleanup: never
+          cache-read-only: true
 
       - name: Cache Android NDK & CMake
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
@@ -229,53 +194,6 @@ jobs:
           settingsEvaluated { s -> s.pluginManagement.repositories.configureEach(swap); s.dependencyResolutionManagement.repositories.configureEach(swap) }
           GRADLE
 
-      # The plugin engine is Rust: rquickjs-sys runs bindgen, which needs libclang (the runner image ships only the
-      # clang drivers), and cargo-ndk drives the Android cross build.
-      - name: Install libclang
-        if: ${{ matrix.plugins }}
-        timeout-minutes: 10
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          # the azure mirror sometimes stalls mid-download, so use the main archive and cap every attempt
-          sudo sed -i -E 's|^URIs: mirror\+file:/etc/apt/apt-mirrors.txt|URIs: http://archive.ubuntu.com/ubuntu/|' /etc/apt/sources.list.d/ubuntu.sources 2>/dev/null || true
-          sudo sed -i 's|azure.archive.ubuntu.com|archive.ubuntu.com|' /etc/apt/sources.list 2>/dev/null || true
-          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=20"
-          ok=0
-          for i in 1 2 3; do
-            if sudo -E timeout 120 apt-get $APT_OPTS update -qq && sudo -E timeout 180 apt-get $APT_OPTS install -y --no-install-recommends libclang-dev; then
-              ok=1
-              break
-            fi
-            echo "apt attempt $i failed"
-            sleep 5
-          done
-          if [ "$ok" != 1 ]; then
-            echo "apt failed, falling back to the pip libclang wheel"
-            python3 -m pip install --user --break-system-packages libclang
-            echo "LIBCLANG_PATH=$(python3 -c 'import clang, os; print(os.path.join(os.path.dirname(clang.__file__), "native"))')" >> "$GITHUB_ENV"
-          fi
-
-      - name: Cache cargo
-        if: ${{ matrix.plugins }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            ~/.cargo/bin/cargo-ndk
-            src/native/target
-          key: ${{ runner.os }}-cargo-${{ matrix.name }}-${{ hashFiles('src/native/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-${{ matrix.name }}-
-            ${{ runner.os }}-cargo-
-
-      - name: Install Android Rust toolchain
-        if: ${{ matrix.plugins }}
-        run: |
-          rustup target add aarch64-linux-android armv7-linux-androideabi
-          cargo install cargo-ndk --version 4.1.2 --locked --force
-
       # entiny: wallet-engine builds from source in every variant; run inside gram-wallet so the
       # targets land on the toolchain its rust-toolchain.toml pins, not the runner default
       - name: Install wallet engine Rust targets
@@ -290,7 +208,7 @@ jobs:
         env:
           COMMIT_ID: ${{ github.sha }}
           INU_BUILD: ${{ steps.info.outputs.ver-code }}
-          INU_BUILD_TYPE: ${{ (inputs.prerelease == true || inputs.prerelease == 'true') && 'beta' || 'release' }}
+          INU_BUILD_TYPE: release
           ABI_FILTERS: ${{ matrix.abi }}
           CCACHE_COMPILERCHECK: content
           CCACHE_SLOPPINESS: time_macros,file_macro,include_file_mtime,include_file_ctime,locale,system_headers
@@ -317,20 +235,6 @@ jobs:
         if: always()
         run: ccache -s -v
 
-      # ccache-action appends a timestamp, so every run adds a new ~400 MB entry. With the 10 GB repo quota that evicts
-      # the Gradle cache. Keep only the 2 newest per leg.
-      - name: Prune old ccache entries
-        if: always()
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PREFIX: ccache-${{ runner.os }}-ndk-27.2-${{ matrix.name }}-release-
-        run: |
-          gh api --paginate "repos/${{ github.repository }}/actions/caches?per_page=100" \
-            --jq ".actions_caches[] | select(.key | startswith(\"$PREFIX\")) | [.created_at, .id] | @tsv" \
-            | sort -r | tail -n +3 | cut -f2 \
-            | while read -r id; do gh api -X DELETE "repos/${{ github.repository }}/actions/caches/$id" --silent && echo "deleted cache $id"; done
-
       - name: Verify exact unsigned APK before upload
         id: unsigned
         if: ${{ inputs.upload_unsigned_apks == true }}
@@ -344,6 +248,7 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/unsigned-badging.txt"
           grep -F "name='ua.entaytion.entinygram' versionCode='$EXPECTED_CODE'" "$RUNNER_TEMP/unsigned-badging.txt"
           grep -Ex "native-code: '$EXPECTED_ABI'[[:blank:]]*" "$RUNNER_TEMP/unsigned-badging.txt"
+          ! grep -Fq "application-debuggable" "$RUNNER_TEMP/unsigned-badging.txt"
           sha256sum "$APK"
           echo 'verified=true' >> "$GITHUB_OUTPUT"
 
@@ -352,312 +257,8 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ${{ env.ARTIFACT_NAME }}-unsigned-${{ matrix.name }}
-          path: out/${{ steps.info.outputs[matrix.apk] }}
+          path: |
+            out/${{ steps.info.outputs[matrix.apk] }}
+            out/version.json
           if-no-files-found: error
           retention-days: 1
-
-      # Every leg computes the same tag/versionCode/day state, but a single copy is enough
-      # for the metadata job -- arm64 is always built.
-      - name: Upload version info
-        if: ${{ matrix.name == 'arm64' }}
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: ${{ env.ARTIFACT_NAME }}-version
-          path: out/version.json
-          if-no-files-found: error
-          retention-days: 1
-
-  # ── 3. SIGN ─────────────────────────────────────────────────────────────────
-  sign:
-    name: Sign
-    if: ${{ false }} # APKs are signed locally and released separately.
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    environment: signing
-    permissions:
-      id-token: write
-      attestations: write
-      artifact-metadata: write
-      contents: read
-
-    steps:
-      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
-        with:
-          packages: build-tools;35.0.0
-
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          pattern: ${{ env.ARTIFACT_NAME }}-unsigned-*
-          path: out
-          merge-multiple: true
-
-      - name: Decode keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::KEYSTORE_BASE64 secret missing"
-            exit 1
-          fi
-          umask 077
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-
-      - name: Sign APKs
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_PASSWORD:      ${{ secrets.KEY_PASSWORD }}
-        run: |
-          apksigner=$ANDROID_HOME/build-tools/35.0.0/apksigner
-          # Signs whatever APKs the build jobs staged (arm64 alone, or any arm64/arm7/plugins combination).
-          for apk in out/*.apk; do
-            "$apksigner" sign \
-              --ks "$RUNNER_TEMP/release.keystore" \
-              --ks-type PKCS12 \
-              --ks-key-alias mrtv \
-              --ks-pass "pass:$KEYSTORE_PASSWORD" \
-              --key-pass "pass:$KEY_PASSWORD" \
-              --v1-signing-enabled false \
-              --in  "$apk" \
-              --out "$apk.signed"
-            "$apksigner" verify --print-certs "$apk.signed"
-            mv "$apk.signed" "$apk"
-          done
-
-      - name: Wipe keystore
-        if: always()
-        run: rm -f "$RUNNER_TEMP/release.keystore"
-
-      - name: Attest signed APKs
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
-        with:
-          subject-path: out/*.apk
-
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: out/*
-          if-no-files-found: error
-          retention-days: 30
-
-  # ── 4. METADATA ─────────────────────────────────────────────────────────────
-  meta:
-    name: Release metadata
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    outputs:
-      tag:         ${{ steps.info.outputs.tag }}
-      day-counter: ${{ steps.info.outputs.day-counter }}
-      date:        ${{ steps.info.outputs.date }}
-      track-state: ${{ steps.info.outputs.track-state }}
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: package.json
-
-      - run: bun install --frozen-lockfile
-
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: ${{ env.ARTIFACT_NAME }}-version
-          path: out
-
-      - name: Read version info
-        id: info
-        run: jq -r 'to_entries[] | "\(.key)=\(.value)"' out/version.json >> "$GITHUB_OUTPUT"
-
-      - name: Stage artifacts
-        env:
-          # Boolean input quirk: `== 'true'` never matches a real boolean, so accept both shapes.
-          LAST_UPLOADED_SHA: ${{ (inputs.prerelease == true || inputs.prerelease == 'true') && vars.LAST_BUILD_SHA || vars.LAST_RELEASE_SHA }}
-        run: |
-          mkdir -p out
-          apk='${{ steps.info.outputs.apk-arm64 }}'
-          build_arm7='${{ inputs.build_arm7 == true || inputs.build_arm7 == 'true' }}'
-          if [ "$build_arm7" = 'true' ]; then
-            apk_files_json=$(jq -cn --arg a "$apk" --arg b '${{ steps.info.outputs.apk-arm7 }}' '[{file:$a},{file:$b}]')
-          else
-            apk_files_json=$(jq -cn --arg f "$apk" '[{file:$f}]')
-          fi
-
-          plugins=''
-          plugins_arm7=''
-          if [ '${{ inputs.build_plugins == true || inputs.build_plugins == 'true' }}' = 'true' ]; then
-            plugins='${{ steps.info.outputs.apk-plugins }}'
-            if [ "$build_arm7" = 'true' ]; then
-              plugins_arm7='${{ steps.info.outputs.apk-arm7-plugins }}'
-            fi
-          fi
-
-          base="$LAST_UPLOADED_SHA"
-          if [ -n "$base" ] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            echo "::warning::last uploaded sha $base not in history, falling back"
-            base=
-          fi
-          if [ -z "$base" ]; then
-            base=$(gh release list --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null || echo "")
-          fi
-          commits_json=$(bun run tsx assets/release/commits.ts "$base" "$GITHUB_SHA")
-
-          jq -n \
-            --arg     verName      '${{ steps.info.outputs.ver-name }}'      \
-            --argjson verCode      '${{ steps.info.outputs.ver-code }}'      \
-            --argjson appVerCode   '${{ steps.info.outputs.app-ver-code }}'  \
-            --arg     buildDate    '${{ steps.info.outputs.date }}'          \
-            --arg     base         '${{ steps.info.outputs.app-ver-name }}'  \
-            --arg     label        '${{ steps.info.outputs.label }}'         \
-            --arg     track        '${{ steps.info.outputs.track }}'         \
-            --argjson apkFiles     "$apk_files_json"                        \
-            --arg     commitSha    "$GITHUB_SHA"                            \
-            --argjson commits      "$commits_json"                          \
-            --arg     repo         "$GITHUB_REPOSITORY"                     \
-            --arg     plugins      "$plugins"                               \
-            --arg     pluginsArm7  "$plugins_arm7"                          \
-            '{verName:$verName,verCode:$verCode,appVerCode:$appVerCode,buildDate:$buildDate,base:$base,label:$label,track:$track,apkFiles:$apkFiles,pluginsApk:(if $plugins == "" then null else {file:$plugins} end),pluginsArm7Apk:(if $pluginsArm7 == "" then null else {file:$pluginsArm7} end),commitSha:$commitSha,commits:$commits,repo:$repo}' \
-            > out/build-info.json
-
-      - name: Generate release notes
-        env:
-          # Boolean input quirk: `== 'true'` never matches a real boolean, so accept both shapes.
-          PRERELEASE: ${{ (inputs.prerelease == true || inputs.prerelease == 'true') && 'true' || 'false' }}
-        run: bun run tsx assets/release/notes.ts out
-
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: ${{ env.ARTIFACT_NAME }}-meta
-          path: out/*
-          if-no-files-found: error
-          retention-days: 1
-
-  # ── 5. UPLOAD ───────────────────────────────────────────────────────────────
-  upload:
-    name: Upload
-    if: ${{ false }} # APKs are signed locally and released separately.
-    needs: [sign, meta]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: package.json
-
-      - run: bun install --frozen-lockfile
-
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: out
-
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: ${{ env.ARTIFACT_NAME }}-meta
-          path: out
-
-      - name: Create GitHub release
-        if: ${{ inputs.prerelease != true && inputs.prerelease != 'true' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag='${{ needs.meta.outputs.tag }}'
-
-          # English notes for GitHub, from changelogs/<buildDate>.md (full markdown).
-          notes_en=''
-          if [ -f "out/release-notes.json" ]; then
-            notes_en=$(jq -r '.md.en // empty' out/release-notes.json)
-          fi
-          if [ -n "$notes_en" ]; then
-            printf '%s' "$notes_en" > release_body.md
-          else
-            printf 'Release %s\n' "$tag" > release_body.md
-          fi
-
-          # Pre-releases skip this step (see `if:` above).
-          prev_tag=$(gh release list --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null || echo "")
-          if [ -n "$prev_tag" ] && [ "$prev_tag" != "$tag" ]; then
-            printf '\n\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' \
-              "$GITHUB_REPOSITORY" "$prev_tag" "$tag" >> release_body.md
-          fi
-
-          # Same compare link goes into the CI channel post (next step).
-          echo "RELEASE_TAG=$tag"        >> "$GITHUB_ENV"
-          echo "PREV_RELEASE_TAG=$prev_tag" >> "$GITHUB_ENV"
-
-          # out/*.apk is arm64 alone, or arm64 + arm7 when build_arm7 was on.
-          gh release create "$tag" \
-            --target "$GITHUB_SHA" \
-            --title  "$tag" \
-            --notes-file release_body.md \
-            out/*.apk || \
-          gh release upload "$tag" \
-            --clobber \
-            out/*.apk
-
-      - name: Upload to Telegram (CI channel + optional main channel)
-        continue-on-error: true
-        env:
-          TELEGRAM_API_ID:       ${{ secrets.TELEGRAM_API_ID }}
-          TELEGRAM_API_HASH:     ${{ secrets.TELEGRAM_API_HASH }}
-          TELEGRAM_BOT_TOKEN:    ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_MAIN_CHANNEL: ${{ vars.TELEGRAM_CHANNEL }}
-          TELEGRAM_CI_CHANNEL:   ${{ vars.TELEGRAM_CI_CHANNEL || vars.TELEGRAM_CHANNEL }}
-          MTPROTO_SESSION:       ${{ secrets.MTPROTO_SESSION }}
-          GH_VARS_TOKEN:         ${{ secrets.GH_VARS_TOKEN }}
-          PRE_RELEASE:           ${{ inputs.prerelease }}
-          RICH_POST:             '1'
-          GH_TOKEN:              ${{ github.token }}
-        run: |
-          # Tags for the compare link. The release step is skipped for pre-releases,
-          # so use the commit SHA as the diff endpoint (the tag never exists on GitHub).
-          if [ -z "${RELEASE_TAG:-}" ]; then
-            # Pre-release diffs start at the previous build (pre-release or stable), not the last stable tag.
-            export PREV_RELEASE_TAG='${{ vars.LAST_BUILD_SHA }}'
-            if [ -z "$PREV_RELEASE_TAG" ]; then
-              export PREV_RELEASE_TAG=$(gh release list --exclude-pre-releases --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null || echo "")
-            fi
-            export RELEASE_TAG="$GITHUB_SHA"
-          fi
-          # CI channel always. Main channel only for stable release+tg.
-          if [ '${{ inputs.mode }}' = 'release+tg' ] && [ '${{ inputs.prerelease }}' != 'true' ]; then
-            bun run tsx assets/release/send.ts out
-          else
-            bun run tsx assets/release/send.ts out --ci-only
-          fi
-
-      - name: Publish changelog to website
-        continue-on-error: true
-        if: ${{ inputs.prerelease != true && inputs.prerelease != 'true' }}
-        env:
-          CHANGELOG_TOKEN: ${{ secrets.CHANGELOG_TOKEN }}
-        run: bun run tsx assets/release/site.ts out
-
-      - name: Bump build variables
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.INU_VARS_TOKEN }}
-          PRE_RELEASE: ${{ inputs.prerelease }}
-        run: |
-          next_day_counter=$((${{ needs.meta.outputs.day-counter }} + 1))
-          gh variable set INU_DAY_STATE --body "${{ needs.meta.outputs.date }}:$next_day_counter"
-          gh variable set INU_TRACK_STATE --body "${{ needs.meta.outputs.track-state }}"
-          head_sha=$(git rev-parse HEAD)
-          # LAST_BUILD_SHA moves on every build; LAST_RELEASE_SHA only on stable.
-          gh variable set LAST_BUILD_SHA --body "$head_sha"
-          if [ "$PRE_RELEASE" != 'true' ]; then
-            gh variable set LAST_RELEASE_SHA --body "$head_sha"
-          fi

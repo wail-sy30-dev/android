@@ -9,6 +9,7 @@ import java.security.SecureRandom
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.SSLSocket
 
 /**
  * Minimal dependency-free WebSocket client (RFC 6455) for the aboOthmanGram
@@ -27,6 +28,9 @@ class PnWs(
         /** Called for every terminal close, expected or not. Exactly once. */
         fun onClosed(reason: String)
     }
+
+    @Volatile internal var verifiedOfficialTls = false
+        private set
 
     private val running = AtomicBoolean(false)
     private val closedNotified = AtomicBoolean(false)
@@ -73,8 +77,14 @@ class PnWs(
             } else {
                 Socket(host, port)
             }
-            raw.tcpNoDelay = true
             socket = raw
+            if (tls && url == PnClient.DEFAULT_SERVER_URL) {
+                val secure = raw as SSLSocket
+                secure.sslParameters = secure.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+                secure.startHandshake()
+                verifiedOfficialTls = true
+            }
+            raw.tcpNoDelay = true
             val inp = BufferedInputStream(raw.getInputStream())
             out = BufferedOutputStream(raw.getOutputStream())
 
@@ -117,6 +127,7 @@ class PnWs(
         } catch (e: Exception) {
             notifyClosed(e.message ?: "error")
         } finally {
+            verifiedOfficialTls = false
             running.set(false)
             try { socket?.close() } catch (_: Exception) {}
         }

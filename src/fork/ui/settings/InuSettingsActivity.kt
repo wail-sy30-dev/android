@@ -113,6 +113,7 @@ class InuSettingsActivity : SettingsPageActivity() {
         }
 
         if (pnOurs && desu.inugram.helpers.privatenet.PnVirtualAccount.anySignedIn()) {
+            items.add(mkSubPageButton(BUTTON_HOSTED_BOTS, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.HostedBots.title()))
             items.add(mkSubPageButton(BUTTON_PN_STK_IMPORT, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnStickerUi.importTitle()))
             items.add(mkSubPageButton(BUTTON_PN_EMOJI_IMPORT, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnStickerUi.emojiTitle()))
             items.add(mkSubPageButton(BUTTON_PN_STK_CREATE, R.drawable.entiny_network_notifications, desu.inugram.helpers.privatenet.PnStickerUi.createTitle()))
@@ -183,6 +184,7 @@ class InuSettingsActivity : SettingsPageActivity() {
             BUTTON_PN_REELS -> desu.inugram.helpers.privatenet.PnReels.open(this)
             BUTTON_PN_STORY_CAP -> desu.inugram.helpers.privatenet.PnStories.pickCap(ctx) { try { listView.adapter.update(true) } catch (_: Throwable) { } }
             BUTTON_PN_HIDE_EXPLORE -> { desu.inugram.helpers.privatenet.PnExplore.toggleHide(); try { listView.adapter.update(true) } catch (_: Throwable) { } }
+            BUTTON_HOSTED_BOTS -> parentActivity?.let { desu.inugram.helpers.privatenet.HostedBots.show(it) }
             BUTTON_PN_MIGRATE -> desu.inugram.helpers.privatenet.PnMigrate.showDialog(ctx)
             BUTTON_PN_MIGRATE_SRV -> desu.inugram.helpers.privatenet.PnMigrateServer.showDialog(ctx)
             BUTTON_PN_MIGRATE_SRV_BETA -> desu.inugram.helpers.privatenet.PnMigrateServer.showDialog(ctx, true)
@@ -219,6 +221,7 @@ class InuSettingsActivity : SettingsPageActivity() {
         private val BUTTON_WHATS_NEW = InuUtils.generateId()
         private val BUTTON_ACCT_BACKUP = InuUtils.generateId()
         private val BUTTON_PRIVATENET = InuUtils.generateId()
+        private val BUTTON_HOSTED_BOTS = InuUtils.generateId()
         private val BUTTON_PN_MIGRATE = InuUtils.generateId()
         private val BUTTON_PN_MIGRATE_SRV = InuUtils.generateId()
         private val BUTTON_PN_MIGRATE_SRV_BETA = InuUtils.generateId()
