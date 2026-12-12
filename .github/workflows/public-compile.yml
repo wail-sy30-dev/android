@@ -1,15 +1,15 @@
-name: BotFather compile-only validation
+name: BotFather unsigned-only handoff
 on:
   push:
-    branches: [botfather-validation-kotlinfix-20261212]
+    branches: [botfather-unsigned-handoff-20261212]
 permissions:
   contents: read
 concurrency:
-  group: botfather-validation-kotlinfix-20261212
+  group: botfather-unsigned-handoff-20261212
   cancel-in-progress: false
 jobs:
   android:
-    if: ${{ github.event.repository.private == false && github.repository == 'wail-sy30-dev/android' && github.ref == 'refs/heads/botfather-validation-kotlinfix-20261212' && github.event.created && !github.event.deleted }}
+    if: ${{ github.event.repository.private == false && github.repository == 'wail-sy30-dev/android' && github.ref == 'refs/heads/botfather-unsigned-handoff-20261212' && github.event.created && !github.event.deleted }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -79,4 +79,18 @@ jobs:
           grep -Ex "native-code: '$ABI_FILTERS'[[:blank:]]*" "$RUNNER_TEMP/apk-badging.txt"
           ! grep -Fq application-debuggable "$RUNNER_TEMP/apk-badging.txt"
           python3 ci/assert-unsigned.py "$apk"
-          rm -f -- "$apk"
+          if "$SDK/apksigner" verify "$apk"; then
+            printf '%s\n' 'Refusing a signed APK' >&2
+            exit 1
+          fi
+          mkdir -m 0700 validated
+          cp -- "$apk" "validated/botfather-${ABI_FILTERS}-unsigned.apk"
+          (cd validated; sha256sum -- *.apk > SHA256SUMS.txt)
+      - name: Retain only checked unsigned APK and its checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: botfather-${{ matrix.abi }}-unsigned
+          path: validated/
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
