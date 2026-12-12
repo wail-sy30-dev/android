@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- privatenet: the vault (encrypted files + prefs) never leaves the device -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="pnvault"/>
+        <exclude domain="file" path="cache"/>
+        <exclude domain="sharedpref" path="pnvault.xml"/>
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="pnvault"/>
+        <exclude domain="file" path="cache"/>
+        <exclude domain="sharedpref" path="pnvault.xml"/>
+    </device-transfer>
+</data-extraction-rules>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- privatenet: the vault (encrypted files + prefs) never leaves the device -->
+<full-backup-content>
+    <exclude domain="file" path="pnvault"/>
+    <exclude domain="file" path="cache"/>
+    <exclude domain="sharedpref" path="pnvault.xml"/>
+</full-backup-content>

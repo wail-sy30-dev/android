@@ -1,0 +1,76 @@
+name: BotFather compile-only validation
+on:
+  push:
+    branches: [botfather-validation-20261212]
+permissions:
+  contents: read
+concurrency:
+  group: botfather-validation-20261212
+  cancel-in-progress: false
+jobs:
+  android:
+    if: ${{ github.event.repository.private == false && github.repository == 'wail-sy30-dev/android' && github.ref == 'refs/heads/botfather-validation-20261212' && github.event.created && !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a]
+    env:
+      ABI_FILTERS: ${{ matrix.abi }}
+      INU_BUILD: '2026121220'
+      INU_BUILD_TYPE: release
+      COMMIT_ID: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check source exclusions and verify compile fixture
+        run: |
+          set -euo pipefail
+          test ! -e TMessagesProj_App/native
+          test ! -e TMessagesProj_App/jni/lsplant
+          grep -Fx 'inu.pluginless=true' inu-build.properties
+          printf '%s  %s\n' 5cca5633120d3238fe0daf906e218a37faca8526ed03517274277421c3ca03fd ci/google-services-compile-fixture.json | sha256sum -c -
+          cp ci/google-services-compile-fixture.json TMessagesProj/google-services.json
+          cp ci/google-services-compile-fixture.json TMessagesProj_App/google-services.json
+      - name: Restore only checksum-pinned public build dependencies
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 300 'https://codeload.github.com/TelegramMessenger/Telegram-Android/tar.gz/5fc363df8fdccbe9bf636a4be1a958c2832f3cd5' --output "$RUNNER_TEMP/telegram-stock.tar.gz"
+          curl --fail --silent --show-error --location --max-time 60 'https://raw.githubusercontent.com/gradle/gradle/v8.13.0/gradle/wrapper/gradle-wrapper.jar' --output "$RUNNER_TEMP/verified-wrapper.jar"
+          python3 ci/restore-build-inputs.py "$RUNNER_TEMP/telegram-stock.tar.gz" "$RUNNER_TEMP/verified-wrapper.jar"
+          rm -f -- "$RUNNER_TEMP/telegram-stock.tar.gz" "$RUNNER_TEMP/verified-wrapper.jar"
+      - name: Prepare the pinned Android and Rust components
+        run: |
+          set -euo pipefail
+          sdkmanager --install 'platforms;android-36' 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'ndk;29.0.14206865' 'cmake;3.31.6' 'cmake;3.22.1'
+          rustup toolchain install 1.96.1 --profile minimal
+          rustup override set 1.96.1
+          case "$ABI_FILTERS" in
+            arm64-v8a) rustup target add aarch64-linux-android ;;
+            armeabi-v7a) rustup target add armv7-linux-androideabi ;;
+            *) exit 1 ;;
+          esac
+      - name: Build the exact unsigned validation APK
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --no-build-cache --max-workers=2 -Pinu.pluginless=true :TMessagesProj_App:assembleRelease
+      - name: Inspect APK identity and exclude a signed artifact
+        run: |
+          set -euo pipefail
+          SDK="$ANDROID_HOME/build-tools/36.0.0"
+          apk=TMessagesProj_App/build/outputs/apk/release/app.apk
+          test -s "$apk"
+          "$SDK/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "name='ua.entaytion.entinygram' versionCode='$INU_BUILD'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -Ex "native-code: '$ABI_FILTERS'[[:blank:]]*" "$RUNNER_TEMP/apk-badging.txt"
+          ! grep -Fq application-debuggable "$RUNNER_TEMP/apk-badging.txt"
+          python3 ci/assert-unsigned.py "$apk"
+          rm -f -- "$apk"

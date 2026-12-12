@@ -1,0 +1,380 @@
+import org.gradle.nativeplatform.platform.internal.DefaultNativePlatform
+
+apply plugin: 'com.android.library'
+apply plugin: 'org.telegram.build-plugin'
+apply plugin: 'idea'
+
+idea {
+    module {
+        excludeDirs += [
+            file('jni/td'),
+            file('jni/third_party/absl'),
+            file('jni/third_party/boringssl'),
+            file('jni/third_party/dav1d'),
+            file('jni/third_party/ffmpeg'),
+            file('jni/third_party/libvpx'),
+            file('jni/third_party/libyuv'),
+            file('jni/third_party/openh264'),
+            file('jni/third_party/xiph'),
+            file('jni/third_party/wamr'),
+            file('jni/third_party/libprisma'),
+            file('jni/third_party/boost-regex'),
+            file('jni/tgcalls'),
+            file('jni/tlottie'),
+            file('jni/voip/webrtc'),
+            file('jni/sqlite')
+        ]
+    }
+}
+apply plugin: 'kotlin-android'
+
+repositories {
+    mavenCentral()
+    google()
+}
+
+configurations {
+    compile.exclude module: 'support-v4'
+}
+
+configurations.all {
+    exclude group: 'com.google.firebase', module: 'firebase-core'
+    exclude group: 'androidx.recyclerview', module: 'recyclerview'
+}
+
+dependencies {
+    implementation project(':InuCore')
+    implementation 'androidx.core:core:1.16.0'
+    implementation 'androidx.collection:collection:1.5.0'
+    implementation 'androidx.palette:palette:1.0.0'
+    implementation 'androidx.exifinterface:exifinterface:1.3.6'
+    implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
+    implementation "androidx.sharetarget:sharetarget:1.2.0"
+    implementation 'androidx.interpolator:interpolator:1.0.0'
+    implementation 'androidx.biometric:biometric:1.1.0'
+    implementation 'androidx.webkit:webkit:1.14.0'
+
+    implementation 'com.google.android.gms:play-services-cast-framework:21.4.0'
+    implementation "androidx.mediarouter:mediarouter:1.7.0"
+    implementation 'com.google.zxing:core:3.5.4'
+    implementation 'com.neovisionaries:nv-websocket-client:2.14'
+
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
+
+    compileOnly 'org.checkerframework:checker-qual:2.5.2'
+    compileOnly 'org.checkerframework:checker-compat-qual:2.5.0'
+    compileOnly 'com.google.j2objc:j2objc-annotations:2.8'
+
+    implementation 'org.unifiedpush.android:connector:3.1.2'
+    implementation 'com.google.android.gms:play-services-maps:18.1.0'
+    implementation 'com.google.android.gms:play-services-auth:20.4.0'
+    implementation 'com.google.android.gms:play-services-vision:20.1.3'
+    implementation 'com.google.android.gms:play-services-wearable:18.0.0'
+    implementation 'com.google.android.gms:play-services-location:21.0.1'
+    implementation 'com.google.android.gms:play-services-wallet:19.1.0'
+    implementation 'com.googlecode.mp4parser:isoparser:1.0.6'
+    implementation 'com.stripe:stripe-android:2.0.2'
+    implementation 'com.google.mlkit:language-id:17.0.6'
+    implementation 'com.android.billingclient:billing:8.0.0'
+    implementation 'com.google.code.gson:gson:2.11.0'
+    implementation('io.legere:pdfiumandroid:1.0.35') { exclude group: 'com.google.guava' } // privatenet: in-app PDF viewer (pdfium, Apache-2.0); keep the fork's own Guava
+    implementation('com.google.guava:guava:31.1-android') {
+        // NOT excluding jsr305 or error_prone_annotations: stock code imports
+        // javax.annotation.Nonnull/Nullable (exoplayer2, GroupCallMessage, WebInstantView,
+        // MusicBrowserService) and com.google.errorprone.annotations.InlineMe (63 files in
+        // exoplayer2) directly, not just transitively through Guava's internals - excluding
+        // either breaks compilation. checker-qual is separately compileOnly'd above, so it's
+        // safe to exclude Guava's own copy; j2objc/animal-sniffer/checker-compat-qual have
+        // zero direct imports in this codebase.
+        exclude group: 'com.google.j2objc', module: 'j2objc-annotations'
+        exclude group: 'org.codehaus.mojo', module: 'animal-sniffer-annotations'
+        exclude group: 'org.checkerframework', module: 'checker-qual'
+        exclude group: 'org.checkerframework', module: 'checker-compat-qual'
+    }
+
+    implementation 'com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1'
+    implementation 'com.google.android.gms:play-services-mlkit-image-labeling:16.0.8'
+
+    // Pinned: firebase-pnv alone would pull credentials 1.5.0 (passkeys were built on 1.6.0-alpha04).
+    implementation "androidx.credentials:credentials:1.6.0-alpha04"
+    implementation "androidx.credentials:credentials-play-services-auth:1.6.0-alpha04"
+
+    // 34.19.0 is the last BoM for minSdk 23: BoM 35.x requires minSdk 24 (33.16.0 was the last for Android 5).
+    api platform('com.google.firebase:firebase-bom:34.19.0')
+    implementation 'com.google.firebase:firebase-messaging'
+
+    implementation "io.noties.markwon:core:4.6.2"
+    implementation "io.noties.markwon:ext-strikethrough:4.6.2"
+    implementation "io.noties.markwon:ext-tables:4.6.2"
+    implementation "io.noties.markwon:html:4.6.2"
+    implementation "io.noties.markwon:inline-parser:4.6.2"
+    implementation("io.noties.markwon:ext-latex:4.6.2") {
+        exclude group: 'ru.noties', module: 'jlatexmath-android'
+    }
+
+    api project(":TMessagesProj_Modules:media3:media-lib-exoplayer")
+    api project(":TMessagesProj_Modules:media3:media-lib-exoplayer-dash")
+    api project(":TMessagesProj_Modules:media3:media-lib-exoplayer-hls")
+    api project(":TMessagesProj_Modules:media3:media-lib-decoder-ffmpeg")
+    api project(":TMessagesProj_Modules:media3:media-lib-session")
+    api project(':jlatexmath')
+
+    // inu
+    // pure-java osm renderer, no native libs (replaces maplibre, which cost ~12MB of .so per ABI)
+    implementation 'org.osmdroid:osmdroid-android:6.1.20'
+    implementation 'com.caverock:androidsvg-aar:1.4'
+    implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:6.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'junit:junit:4.13.2'
+    androidTestImplementation "org.jetbrains.kotlin:kotlin-test:2.1.20"
+    androidTestImplementation "org.jetbrains.kotlin:kotlin-test-junit:2.1.20"
+    // end inu
+
+//    implementation 'com.google.mlkit:translate:17.0.3'
+
+}
+
+def inuSourceDir = file('src/inu/kotlin')
+def inuGeneratedSources = layout.buildDirectory.dir('generated/inu/kotlin')
+def inuSources = fileTree(inuSourceDir) {
+    include '**/*.kt'
+    if (rootProject.ext.inuPluginless) {
+        exclude '**/helpers/plugins/**', '**/ui/settings/Plugin*.kt',
+            '**/ui/settings/GrantPresentations.kt', '**/ui/settings/ButtonCellFactory.kt'
+    }
+}
+def preprocessInuSources = tasks.register('preprocessInuSources') {
+    inputs.files(inuSources).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property('plugins', !rootProject.ext.inuPluginless)
+    outputs.dir(inuGeneratedSources)
+    doLast {
+        def processed = inuSources.files.collectEntries { source ->
+            def stack = []
+            def active = true
+            def output = new StringBuilder()
+            source.getText('UTF-8').split('(?<=\n)', -1).eachWithIndex { line, index ->
+                def directive = line =~ /^[\t ]*\/\/[\t ]*#(\w+)(?:[\t ]+([^\r\n]*?))?[\t ]*(?:\r?\n)?$/
+                def newline = line.endsWith('\r\n') ? '\r\n' : line.endsWith('\n') ? '\n' : ''
+                if (!directive.matches()) {
+                    output.append(active ? line : newline)
+                    return
+                }
+                def argument = directive.group(2)?.trim() ?: ''
+                switch (directive.group(1)) {
+                    case 'if':
+                        if (argument != 'PLUGINS') throw new GradleException("${source}:${index + 1}: expected #if PLUGINS")
+                        stack.add([parent: active, alternate: false, line: index + 1])
+                        active = active && !rootProject.ext.inuPluginless
+                        break
+                    case 'else':
+                        if (argument || stack.empty || stack.last().alternate) throw new GradleException("${source}:${index + 1}: unexpected #else")
+                        stack.last().alternate = true
+                        active = stack.last().parent && rootProject.ext.inuPluginless
+                        break
+                    case 'endif':
+                        if (argument || stack.empty) throw new GradleException("${source}:${index + 1}: unexpected #endif")
+                        active = stack.removeLast().parent
+                        break
+                    default:
+                        throw new GradleException("${source}:${index + 1}: unknown directive #${directive.group(1)}")
+                }
+                output.append(newline)
+            }
+            if (!stack.empty) throw new GradleException("${source}:${stack.last().line}: unclosed #if")
+            [(inuSourceDir.toPath().relativize(source.toPath()).toString()): output.toString()]
+        }
+        def targetDir = inuGeneratedSources.get().asFile
+        delete targetDir
+        processed.each { path, contents ->
+            def target = new File(targetDir, path)
+            target.parentFile.mkdirs()
+            target.setText(contents, 'UTF-8')
+        }
+    }
+}
+
+// wallet-engine carries patches-native, so its committed prebuilt archive and bindings are stale
+def inuWalletEngineDir = layout.buildDirectory.dir('inuWalletEngine').get().asFile
+def buildInuWalletEngine = tasks.register('buildInuWalletEngine', Exec) {
+    def abis = android.defaultConfig.ndk.abiFilters.join(' ')
+    inputs.files(fileTree('jni/wallet-engine') { exclude '**/target/**', '.git' }, fileTree('jni/gram-wallet') { exclude 'target/**' },
+        'jni/prebuild/build_wallet_engine.sh', 'jni/prebuild/common.sh').withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property('abis', abis)
+    inputs.property('ndk', android.ndkVersion)
+    outputs.dirs(new File(inuWalletEngineDir, 'lib'), new File(inuWalletEngineDir, 'include'))
+    outputs.cacheIf { true }
+    def userHome = System.getProperty('user.home')
+    environment 'PATH', [System.getenv('CARGO_HOME') ? "${System.getenv('CARGO_HOME')}/bin" : null, "$userHome/.cargo/bin", System.getenv('PATH')].findAll { it }.join(File.pathSeparator)
+    environment 'ANDROID_NDK_HOME', android.ndkDirectory.absolutePath
+    environment 'ABIS', abis
+    environment 'LIB_DIR', new File(inuWalletEngineDir, 'lib').absolutePath
+    environment 'INCLUDE_DIR', new File(inuWalletEngineDir, 'include').absolutePath
+    environment 'WALLET_ENGINE_BUILD_DIR', new File(inuWalletEngineDir, 'cargo').absolutePath
+    commandLine 'bash', file('jni/prebuild/build_wallet_engine.sh').absolutePath
+}
+tasks.matching { it.name.startsWith('configureCMake') || it.name.startsWith('buildCMake') }.configureEach {
+    dependsOn buildInuWalletEngine
+}
+
+android {
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    ndkVersion "27.2.12479018"
+
+    sourceSets.main.jniLibs.srcDirs = ['./jni/']
+    sourceSets.androidTest.kotlin.srcDirs += ['src/androidTest/kotlin']
+    sourceSets.main.kotlin.srcDir inuGeneratedSources
+    if (rootProject.ext.inuPluginless) {
+        sourceSets.androidTest.kotlin.setSrcDirs([])
+        sourceSets.androidTest.assets.setSrcDirs([])
+    } else {
+        sourceSets.androidTest.jniLibs.srcDirs += ["$rootDir/TMessagesProj_App/build/inuTestJniLibs"]
+    }
+
+    // inu
+    sourceSets.main.java.srcDirs += 'src/main/kotlin-osmdroid'
+    // end inu
+
+    externalNativeBuild {
+        cmake {
+            path 'jni/CMakeLists.txt'
+            version '3.31.6'
+        }
+    }
+
+    // IWidgetEngine: the widget engine's isolated process (WidgetEngineService).
+    buildFeatures {
+        aidl true
+    }
+
+    kotlinOptions {
+        jvmTarget = "1.8"
+    }
+
+    lintOptions {
+        disable 'MissingTranslation'
+        disable 'ExtraTranslation'
+        disable 'BlockedPrivateApi'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+
+    defaultConfig {
+        buildConfigField "boolean", "INU_PLUGINLESS", rootProject.ext.inuPluginless.toString()
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunnerArguments package: "desu.inugram"
+        minSdkVersion 23
+        targetSdkVersion 36
+
+        ndk {
+            def filters = System.getenv('ABI_FILTERS')
+            if (filters == null || filters.isEmpty()) {
+                abiFilters "arm64-v8a"
+            } else if (filters != 'all') {
+                abiFilters filters.split(',') as String[]
+            }
+        }
+
+        externalNativeBuild {
+            cmake {
+                version '3.22.1'
+                arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-26' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                arguments += ["-DINU_WALLET_ENGINE_DIR=${inuWalletEngineDir.absolutePath.replace(File.separator, '/')}"]
+                targets 'tmessages.49', 'twidget'
+                if (!rootProject.ext.inuPluginless) {
+                    arguments += ['-DINU_EXPORT_SQLITE=ON']
+                }
+                if (rootProject.ext.ccachePath) {
+                    arguments += ["-DCMAKE_C_COMPILER_LAUNCHER=${rootProject.ext.ccachePath}", "-DCMAKE_CXX_COMPILER_LAUNCHER=${rootProject.ext.ccachePath}"]
+                }
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            jniDebuggable true
+            shrinkResources false
+            multiDexEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro', '../TMessagesProj/proguard-rules-beta.pro'
+            ndk.debugSymbolLevel = 'FULL'
+            buildConfigField "String", "BUILD_VERSION_STRING", "\"" + rootProject.ext.verName + "\""
+            buildConfigField "String", "BUILD_DATE", "\"" + rootProject.ext.buildDate + "\""
+            buildConfigField "String", "INU_BUILD_TYPE", "\"" + (System.getenv('INU_BUILD_TYPE') ?: 'debug') + "\""
+            buildConfigField "int", "STOCK_VERSION_CODE", String.valueOf(rootProject.ext.stockVerCode)
+            buildConfigField "boolean", "DEBUG_VERSION", "true"
+            buildConfigField "boolean", "DEBUG_PRIVATE_VERSION", "true"
+            buildConfigField "boolean", "BUNDLE", "false"
+        }
+
+        release {
+            jniDebuggable false
+            // Beta/prerelease CI builds now compile this same release buildType (see
+            // apk.yml/BuildVars.isBetaApp) but skip R8 minification -- testers read raw crash
+            // logs (CrashReporter/LogsHelper) and obfuscated class/method names make those
+            // useless without a saved mapping.txt, which defeats the point of a beta channel.
+            minifyEnabled System.getenv('INU_BUILD_TYPE') != 'beta'
+            shrinkResources false
+            multiDexEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
+            ndk.debugSymbolLevel = 'NONE'
+            buildConfigField "String", "BUILD_VERSION_STRING", "\"" + rootProject.ext.verName + "\""
+            buildConfigField "String", "BUILD_DATE", "\"" + rootProject.ext.buildDate + "\""
+            buildConfigField "String", "INU_BUILD_TYPE", "\"" + (System.getenv('INU_BUILD_TYPE') ?: 'debug') + "\""
+            buildConfigField "int", "STOCK_VERSION_CODE", String.valueOf(rootProject.ext.stockVerCode)
+            buildConfigField "boolean", "DEBUG_VERSION", "false"
+            buildConfigField "boolean", "DEBUG_PRIVATE_VERSION", "false"
+            buildConfigField "boolean", "BUNDLE", "false"
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    namespace 'org.telegram.messenger'
+}
+
+
+def getProps(String propName) {
+    def propsFile = rootProject.file('local.properties')
+    if (propsFile.exists()) {
+        def props = new Properties()
+        props.load(new FileInputStream(propsFile))
+        return props[propName]
+    } else {
+        return "";
+    }
+}
+
+task checkVisibility {
+    doFirst {
+        def isPrivateBuild = project.gradle.startParameter.taskNames.find {
+            it.contains("HA_private") || it.contains("HA_hardcore") || it.contains("Debug") || it.contains("Release")
+        }
+        def isPublicAllowed = !project.hasProperty("IS_PRIVATE") || !project.property("IS_PRIVATE").toBoolean()
+        if (!isPrivateBuild && !isPublicAllowed) {
+            throw new GradleException("Building public version of private code!")
+        }
+    }
+    doLast {
+        if (project.gradle.startParameter.taskNames.find { it.contains("HA_public") }) {
+            def privateBuild = file("${projectDir}_AppHockeyApp/afat/HA_private/Telegram-Beta.apk")
+            if (privateBuild.exists()) {
+                privateBuild.delete()
+            }
+        }
+    }
+}
+
+preBuild.dependsOn checkVisibility, preprocessInuSources
+
+if (!rootProject.ext.inuPluginless) {
+    tasks.matching { it.name ==~ /merge.*AndroidTestJniLibFolders/ }.configureEach {
+        dependsOn ':TMessagesProj_App:prepareInuTestJniLibs'
+    }
+}

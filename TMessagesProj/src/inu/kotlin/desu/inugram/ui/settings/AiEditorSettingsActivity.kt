@@ -1,0 +1,145 @@
+package desu.inugram.ui.settings
+
+import android.view.View
+import desu.inugram.InuConfig
+import desu.inugram.SearchRegistry
+import desu.inugram.helpers.InuUtils
+import desu.inugram.helpers.ai.AiComposeHelper
+import desu.inugram.helpers.ai.AiRolesHelper
+import org.telegram.messenger.LocaleController
+import org.telegram.messenger.R
+import org.telegram.ui.Cells.NotificationsCheckCell
+import org.telegram.ui.Components.UItem
+import org.telegram.ui.Components.UniversalAdapter
+
+class AiEditorSettingsActivity : AiTaskSettingsActivity(
+    false,
+    InuConfig.AI_EDITOR_PROVIDER_ID,
+    InuConfig.AI_EDITOR_MODEL,
+    BUTTON_PROVIDER,
+    BUTTON_MODEL,
+) {
+
+    private var temperatureBar: AvatarCornerPreviewCell.AltSeekbar? = null
+
+    override fun getTitle(): CharSequence = LocaleController.getString(R.string.InuAiEditorTitle)
+
+    private fun reasoningLabel(): String = when {
+        !InuConfig.AI_REASONING_ENABLED.value -> LocaleController.getString(R.string.PasswordOff)
+        InuConfig.AI_REASONING_EFFORT.value == "low" -> LocaleController.getString(R.string.InuAiReasoningLow)
+        InuConfig.AI_REASONING_EFFORT.value == "high" -> LocaleController.getString(R.string.InuAiReasoningHigh)
+        else -> LocaleController.getString(R.string.InuAiReasoningMedium)
+    }
+
+    override fun fillItems(items: ArrayList<UItem>, adapter: UniversalAdapter) {
+        val provider = taskProvider()
+        val ready = AiComposeHelper.useOwnEditor()
+        addTaskItems(
+            items,
+            mkTwoLineCheckItem(
+                TOGGLE_ENABLED,
+                R.string.InuAiEditorTitle,
+                if (ready) R.string.InuAiEditorButtonInfo else R.string.InuAiEditorButtonSetupInfo,
+                !InuConfig.HIDE_AI_EDITOR.value,
+            ),
+            provider,
+        ) {
+            it.add(
+                UItem.asButton(
+                    BUTTON_ROLE,
+                    LocaleController.getString(R.string.InuAiRoles),
+                    AiRolesHelper.activeRoleText().trim().ifEmpty { LocaleController.getString(R.string.InuAiRolesAssistant) },
+                )
+            )
+        }
+
+        items.add(UItem.asHeader(LocaleController.getString(R.string.InuAiSectionGeneration)))
+        items.add(mkTwoLineCheckItem(TOGGLE_ONLY_ANSWER, R.string.InuAiOnlyAnswer, R.string.InuAiOnlyAnswerInfo, InuConfig.AI_ONLY_ANSWER.value))
+        items.add(mkTwoLineCheckItem(TOGGLE_QUOTE, R.string.InuAiInsertQuote, R.string.InuAiInsertQuoteInfo, InuConfig.AI_INSERT_QUOTE.value))
+        items.add(UItem.asButton(BUTTON_REASONING, LocaleController.getString(R.string.InuAiReasoning), reasoningLabel()))
+        items.add(UItem.asShadow(LocaleController.getString(R.string.InuAiReasoningInfo)))
+
+        val ctx = context ?: return
+        val bar = temperatureBar ?: AvatarCornerPreviewCell.AltSeekbar(
+            ctx,
+            onDrag = { value, _ -> InuConfig.AI_TEMPERATURE.value = Math.round(value) / 10f },
+            min = 0,
+            max = 20,
+            header = LocaleController.getString(R.string.InuAiSectionTemperature),
+            leftText = "0.0",
+            rightText = "2.0",
+            formatValue = { String.format(java.util.Locale.US, "%.1f", it / 10f) },
+        ).also {
+            it.setProgress(InuConfig.AI_TEMPERATURE.value / 2f)
+            temperatureBar = it
+        }
+        items.add(UItem.asCustom(bar))
+        items.add(UItem.asShadow(LocaleController.getString(R.string.InuAiTemperatureInfo)))
+    }
+
+    override fun onClick(item: UItem, view: View, position: Int, x: Float, y: Float) {
+        if (onTaskClick(item.id)) return
+        when (item.id) {
+            TOGGLE_ENABLED -> {
+                val hidden = InuConfig.HIDE_AI_EDITOR.toggle()
+                (view as? NotificationsCheckCell)?.isChecked = !hidden
+            }
+            BUTTON_ROLE -> presentFragment(AiRolesSettingsActivity())
+            TOGGLE_ONLY_ANSWER -> (view as? NotificationsCheckCell)?.isChecked = InuConfig.AI_ONLY_ANSWER.toggle()
+            TOGGLE_QUOTE -> (view as? NotificationsCheckCell)?.isChecked = InuConfig.AI_INSERT_QUOTE.toggle()
+            BUTTON_REASONING -> {
+                val ctx = parentActivity ?: return
+                val labels = arrayOf<CharSequence>(
+                    LocaleController.getString(R.string.PasswordOff),
+                    LocaleController.getString(R.string.InuAiReasoningLow),
+                    LocaleController.getString(R.string.InuAiReasoningMedium),
+                    LocaleController.getString(R.string.InuAiReasoningHigh),
+                )
+                val efforts = arrayOf("", "low", "medium", "high")
+                val selected = if (!InuConfig.AI_REASONING_ENABLED.value) 0 else efforts.indexOf(InuConfig.AI_REASONING_EFFORT.value).coerceAtLeast(2)
+                showDialog(
+                    RadioDialogBuilder(ctx, resourceProvider)
+                        .setTitle(LocaleController.getString(R.string.InuAiReasoning))
+                        .setItems(labels, selected) { dialog, which ->
+                            if (which == 0) {
+                                InuConfig.AI_REASONING_ENABLED.value = false
+                            } else {
+                                InuConfig.AI_REASONING_ENABLED.value = true
+                                InuConfig.AI_REASONING_EFFORT.value = efforts[which]
+                            }
+                            dialog.dismiss()
+                            listView?.adapter?.update(true)
+                        }
+                        .create()
+                )
+            }
+        }
+    }
+
+    companion object {
+        private val TOGGLE_ENABLED = InuUtils.generateId()
+        private val BUTTON_PROVIDER = InuUtils.generateId()
+        private val BUTTON_MODEL = InuUtils.generateId()
+        private val BUTTON_ROLE = InuUtils.generateId()
+        private val TOGGLE_ONLY_ANSWER = InuUtils.generateId()
+        private val TOGGLE_QUOTE = InuUtils.generateId()
+        private val BUTTON_REASONING = InuUtils.generateId()
+
+        @JvmField
+        val PAGE = SearchRegistry.Page(
+            slug = "ai-editor",
+            titleRes = R.string.InuAiEditorTitle,
+            iconRes = R.drawable.entiny_ai_editor,
+            factory = ::AiEditorSettingsActivity,
+            entries = listOf(
+                SearchRegistry.Entry("ai-editor-button", R.string.InuAiEditorTitle, TOGGLE_ENABLED),
+                SearchRegistry.Entry("ai-editor-provider", R.string.InuAiFeatureProvider, BUTTON_PROVIDER),
+                SearchRegistry.Entry("ai-editor-model", R.string.InuAiTranscribeModel, BUTTON_MODEL),
+                SearchRegistry.Entry("ai-role", R.string.InuAiRoles, BUTTON_ROLE),
+                SearchRegistry.Entry("ai-only-answer", R.string.InuAiOnlyAnswer, TOGGLE_ONLY_ANSWER),
+                SearchRegistry.Entry("ai-insert-quote", R.string.InuAiInsertQuote, TOGGLE_QUOTE),
+                SearchRegistry.Entry("ai-reasoning", R.string.InuAiReasoning, BUTTON_REASONING),
+            ),
+        )
+    }
+}

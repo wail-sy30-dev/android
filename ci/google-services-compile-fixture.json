@@ -1,0 +1,22 @@
+{
+  "project_info": {
+    "project_number": "000000000000",
+    "project_id": "compile-fixture.invalid"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+        "android_client_info": {
+          "package_name": "ua.entaytion.entinygram"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "COMPILE_FIXTURE_ONLY_NOT_AN_API_KEY"
+        }
+      ]
+    }
+  ],
+  "configuration_version": "1"
+}
